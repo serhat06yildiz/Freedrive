@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr" data-v="823b6b8d6c">
+<html lang="tr" data-v="88f82536b9">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -191,7 +191,7 @@ body.touch #fps{bottom:auto;top:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./atmos.js":"./atmos.js?v=a4a5b5f8","./canyon.js":"./canyon.js?v=d0a63c90","./cars.js":"./cars.js?v=65eadb71","./cockpit.js":"./cockpit.js?v=5290f9e2","./farland.js":"./farland.js?v=b5140495","./fx.js":"./fx.js?v=851eeb16","./game.js":"./game.js?v=b31b89c6","./glb.js":"./glb.js?v=64d17a0e","./highway.js":"./highway.js?v=d2b62e70","./journey.js":"./journey.js?v=1e9c290e","./junction.js":"./junction.js?v=6d675d0a","./life.js":"./life.js?v=0ec3253c","./look.js":"./look.js?v=fa61ed04","./mods.js":"./mods.js?v=154a6d0a","./mvt.js":"./mvt.js?v=d9778500","./net.js":"./net.js?v=8db097b0","./physics.js":"./physics.js?v=0025982d","./radio.js":"./radio.js?v=93de8c5b","./route-data.js":"./route-data.js?v=7239110c","./route.js":"./route.js?v=4a6ef9fe","./routemap.js":"./routemap.js?v=d680d4c3","./routeside.js":"./routeside.js?v=911aa1c0","./scenery.js":"./scenery.js?v=21fe9f54","./scenic.js":"./scenic.js?v=8fe4841a","./sideroads.js":"./sideroads.js?v=21e55622","./synth.js":"./synth.js?v=aa05c4fc","./towns.js":"./towns.js?v=7cc3f59b","./track.js":"./track.js?v=d46b516c","./trafficcars.js":"./trafficcars.js?v=662b48ed","./trip.js":"./trip.js?v=7ab3dcc4","./trystero.js":"./trystero.js?v=4878226c","./urban.js":"./urban.js?v=6e961292","./vehicles.js":"./vehicles.js?v=4a6ab619","./wonders.js":"./wonders.js?v=a28f664a","./world.js":"./world.js?v=9b9add28"}}
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./atmos.js":"./atmos.js?v=a4a5b5f8","./canyon.js":"./canyon.js?v=d0a63c90","./cars.js":"./cars.js?v=65eadb71","./cockpit.js":"./cockpit.js?v=5290f9e2","./farland.js":"./farland.js?v=c2c58cbb","./fx.js":"./fx.js?v=851eeb16","./game.js":"./game.js?v=3e622054","./glb.js":"./glb.js?v=64d17a0e","./highway.js":"./highway.js?v=d2b62e70","./journey.js":"./journey.js?v=d94fb4fe","./junction.js":"./junction.js?v=6d675d0a","./life.js":"./life.js?v=0ec3253c","./look.js":"./look.js?v=06adc6a8","./mods.js":"./mods.js?v=154a6d0a","./mvt.js":"./mvt.js?v=d9778500","./net.js":"./net.js?v=8db097b0","./physics.js":"./physics.js?v=0025982d","./radio.js":"./radio.js?v=93de8c5b","./route-data.js":"./route-data.js?v=7239110c","./route.js":"./route.js?v=4a6ef9fe","./routemap.js":"./routemap.js?v=d680d4c3","./routeside.js":"./routeside.js?v=911aa1c0","./scenery.js":"./scenery.js?v=21fe9f54","./scenic.js":"./scenic.js?v=8fe4841a","./sideroads.js":"./sideroads.js?v=21e55622","./synth.js":"./synth.js?v=aa05c4fc","./towns.js":"./towns.js?v=7cc3f59b","./track.js":"./track.js?v=d46b516c","./trafficcars.js":"./trafficcars.js?v=662b48ed","./trip.js":"./trip.js?v=7ab3dcc4","./trystero.js":"./trystero.js?v=4878226c","./urban.js":"./urban.js?v=6e961292","./vehicles.js":"./vehicles.js?v=4a6ab619","./wonders.js":"./wonders.js?v=56030df0","./world.js":"./world.js?v=9b9add28"}}
 </script>
 </head>
 <body>
@@ -288,6 +288,9 @@ body.touch #fps{bottom:auto;top:2px}
         <div class="sec desk"><h2>Tuşlar</h2><dl class="keys"><dt>W / ↑</dt><dd>Gaz</dd><dt>S / ↓</dt><dd>Fren, dururken geri</dd><dt>A D / ← →</dt><dd>Direksiyon</dd><dt>Boşluk</dt><dd>El freni</dd><dt>E / Q</dt><dd>Vites büyüt / küçült</dd><dt>C</dt><dd>Kamera</dd><dt>R</dt><dd>Yola geri koy</dd><dt>L · M · G</dt><dd>Far · ses · vites türü</dd><dt>Esc</dt><dd>Duraklat</dd></dl></div>
         <div class="sec mob"><h2>Dokunmatik</h2><dl class="keys"><dt>Sol baş parmak</dt><dd>Direksiyon</dd><dt>Sağ baş parmak</dt><dd>Gaz, fren, el freni</dd><dt>Sağ üst</dt><dd>Kamera, yola geri koy, duraklat</dd></dl></div>
         <div class="sec"><h2>Drift</h2><p>Gazla kaydır, arka kayınca direksiyonu ters yöne çevirip açıyı tut. Drift uzadıkça çarpan büyür, çarparsan o driftin puanı yanar.</p></div>
+        <div class="sec"><h2>Yolculuk</h2><p>Rota modunda para kazanırsın, yakıt harcarsın. Depoyu doldurmak için benzinlikte pompanın yanında dur. Radardan sınırı aşarak geçersen ceza yersin, uygun geçersen ödül alırsın.</p><p>Yola çıkmadan bir görev seçebilirsin. Ücreti varınca ödenir. Gördüğün yerler ve rozetler Defter'e yazılır.</p></div>
+        <div class="sec"><h2>Üstteki düğmeler</h2><p>Direksiyon: otopilot. Gaza, frene ya da direksiyona dokununca kapanır. Nota: radyo, her basışta sonraki kanal. Kamera: yakın, uzak, kokpit, sinema.</p></div>
+        <div class="sec"><h2>Hava</h2><p>Islak ve karlı yolda araba daha kolay kayar, trafik de yavaşlar. Hava, Sür sekmesinden seçilir. Gerçek hava, rotada bulunduğun yerin o anki havasını indirir.</p></div>
         <div class="sec"><h2>Kalkış</h2><p>Dururken el freni ile gaza birlikte bas, devir tutar. El frenini bırakınca fırlarsın.</p></div>
       </section>
     </div>
@@ -329,6 +332,6 @@ body.touch #fps{bottom:auto;top:2px}
 <div id="flash"></div>
 <div id="photo" hidden><div class="pbar"><div class="seg" id="plook"><button class="opt sel" data-v="0">Doğal</button><button class="opt" data-v="1">Sıcak</button><button class="opt" data-v="2">Siyah beyaz</button><button class="opt" data-v="3">Film</button><button class="opt" data-v="4">Canlı</button></div><label>Yakınlık<input type="range" id="pfov" min="14" max="75" value="45"></label><div class="pgo"><button class="ghost" id="pclose">Kapat</button><button id="pshot">Çek</button></div></div></div>
 
-<script type="module" src="./game.js?v=b31b89c6"></script>
+<script type="module" src="./game.js?v=3e622054"></script>
 </body>
 </html>

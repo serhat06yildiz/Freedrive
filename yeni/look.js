@@ -33,7 +33,7 @@ export function detail(m, opt = {}) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPd, vWNd; uniform vec4 wxA, wxB; uniform vec3 dK;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
   #ifdef USE_INSTANCING
-  { vec3 o = instanceMatrix[3].xyz; transformed *= smoothstep(wxB.x, wxB.x * 0.82, distance(cameraPosition.xz, o.xz));      // they grow out of the ground at the edge of what is drawn
+  { vec3 o = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz; transformed *= 1. - smoothstep(wxB.x * 0.82, wxB.x, distance(cameraPosition.xz, o.xz));      // they grow out of the ground at the edge of what is drawn
     if (dK.z > 0.) { float h = max(0., transformed.y - 1.) * dK.z * wxB.y; transformed.x += sin(wxA.w * 1.3 + o.x * .13 + transformed.z) * h * .022; transformed.z += sin(wxA.w * 1.7 + o.z * .11 + transformed.x) * h * .016; } }
   #endif`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>

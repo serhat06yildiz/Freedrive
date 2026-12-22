@@ -11,7 +11,7 @@ export class FarLand {
     this.rt = rt; this.mid = mid; this.far = far; this.scene = scene; this.rad = Float32Array.from({ length: NR }, (_, i) => R0 * (R1 / R0) ** (i / (NR - 1)));
     const idx = []; for (let r = NR - 2; r >= 0; r--) for (let a = 0; a < NA; a++) { const b = (a + 1) % NA, p = r * NA + a, q = r * NA + b, s = p + NA, t = q + NA; idx.push(s, p, t, t, p, q); } const I = new THREE.BufferAttribute(new Uint16Array(idx), 1);
     this.mat = new THREE.ShaderMaterial({ uniforms: farU, vertexColors: true, fog: false, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide,
-      vertexShader: `varying vec3 vN, vC; varying float vD, vH; void main(){ vN = normal; vC = color; vec4 w = modelMatrix * vec4(position, 1.); vD = distance(w.xyz, cameraPosition); vH = w.y; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = gl_Position.w * .9999997; }`,
+      vertexShader: `varying vec3 vN, vC; varying float vD, vH; void main(){ vN = normal; vC = color; vec4 w = modelMatrix * vec4(position, 1.); vD = distance(w.xyz, cameraPosition); vH = w.y; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = gl_Position.w * .999996; }`,
       fragmentShader: `uniform vec3 sun, sunC, amb, haze; uniform vec4 hz; uniform float snow; varying vec3 vN, vC; varying float vD, vH;
         void main(){ vec3 n = normalize(vN); vec3 c = mix(vC, vec3(.8,.85,.92), snow * smoothstep(.5,.85,n.y)); float d = max(dot(n, sun), 0.); c *= amb * (.6 + .4 * n.y) + sunC * d;
         float t = max(0., vD - hz.x), h = 1. - (1. - hz.y) * exp(-t / hz.z * (1.15 - .25 * smoothstep(300., 2200., vH))); vec3 hc = haze * mix(vec3(1.), vec3(.7,.9,1.2), smoothstep(500., 9000., vD) * .9 * hz.w);

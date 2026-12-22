@@ -38,7 +38,7 @@ document.body.classList.toggle('touch', isTouch);
 const QUALS = ['low', 'medium', 'high'], QNAME = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
 // 'auto' starts at the best picture and steps down by itself on a phone that cannot keep up; the result is remembered
 let qPick = store.get('sd-quality4', 'auto'); if (qPick !== 'auto' && !QUALS.includes(qPick)) qPick = 'auto';
-let quality = qPick === 'auto' ? store.get('sd-autoq', 'high') : qPick;
+let quality = qPick === 'auto' ? store.get('fd-autoq', 'high') : qPick;
 if (!QUALS.includes(quality)) quality = 'medium';
 
 // ------------------------------------------------------------ renderer / scene
@@ -155,6 +155,7 @@ function applyMood(kc, kv, force) {
 }
 // the light of the hour, for what works out its own shading: the far mountains and the grass
 function farLight() {
+  smoke.mesh.material.uniforms.tint.value.setRGB(0.56, 0.52, 0.58).multiplyScalar(1 - 0.8 * atm.n - 0.25 * atm.d * (1 - atm.n));
   farU.sun.value.copy(mood.dir); farU.sunC.value.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI * (1 - 0.25 * WX.wxA.value.z)); farU.amb.value.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.15); farU.haze.value.copy(scene.fog.color).lerp(HAZE, 0.6 * Math.max(0, 1 - atm.n - atm.d) * (1 - atm.now.gloom)); farU.snow.value = atm.white;
   const f = scene.fog, x = Math.min(viewRange(), f.far); farU.hz.value.set(x, Math.min(1, Math.max(0, (x - f.near) / (f.far - f.near))), 21000 * (1 - 0.9 * Math.min(1, atm.now.fog + atm.now.rain * 0.6)) + 250, 1 - atm.n * 0.7);
 }
@@ -488,7 +489,7 @@ async function setCar(i, ci = colorIdx, lv = livery) {
   try { car = buildCar(d, ci === null ? d.color : COLORS[ci], env, lv); }
   catch (e) { console.error(e); delete CUSTOM[d.id]; say('Model araca oturtulamadı, orijinal model kullanılıyor'); car = buildCar(d, ci === null ? d.color : COLORS[ci], env, lv); }
   if (!car.custom || !car.custom.anims) mergeCar(car);
-  setLights(lightsOn, true);
+  setLights(lightsOn, true, false);
   todMaterials(car.root, true);
   scene.add(car.root);
   if (cockpit) cockpit.dispose();
@@ -502,8 +503,8 @@ async function setCar(i, ci = colorIdx, lv = livery) {
 }
 // headlights: L key / HUD button; a custom model's own animation (pop-up lamps...) follows them
 let lightsOn = store.get('sd-lights', true) !== false;
-function setLights(on, instant = false) {
-  lightsOn = on; store.set('sd-lights', on);
+function setLights(on, instant = false, keep = true) {
+  lightsOn = on; if (keep) store.set('sd-lights', on);
   if (!car) return;
   car.spotOn = on;          // the lamp itself always stays in the scene: adding or removing a light rebuilds every shader
   car.headMat.color.setRGB(1, 0.95, 0.85).multiplyScalar(on ? 4 : 0.25);
@@ -869,7 +870,7 @@ function visuals(dt, t) {
   // tyre smoke + marks
   const slip = Math.max(0, Math.min(1, (Math.abs(sim.slipR) - 0.1) * 2.4), Math.min(1, sim.spin / 7), inp.hand && sim.speed > 3 ? 0.6 : 0);
   mySlip = slip; myBrake = braking;
-  const rate = (quality === 'high' ? 85 : 50) * slip;
+  const rate = (quality === 'high' ? 85 : 50) * slip * (loc === 'canyon' ? 1 - 0.72 * Math.min(1, atm.wet) - 0.5 * atm.white : 1);   // wet tyres hardly smoke
   // four-wheel drive: under power the front tyres smoke too (every other puff, so the total stays the same)
   const front = car.frontZ && sim.spin > 1.2 && slip > 0.12 && (puffF = !puffF);
   for (let i = 0; i < 2; i++) {
@@ -987,7 +988,7 @@ function skyStep(dt) {
   if (canyon.route && (atm.geoT = (atm.geoT || 0) - dt) < 0) { atm.geoT = 20; const m = canyon.route.toMap(sim.x, sim.z); atm.lon = m[0]; atm.lat = m[1]; }
   const ch = atm.step(dt, running); wxT += dt; if (ch && (wxT > 0.13 || atm.flash > 0.02)) { wxT = 0; applyMood(Math.max(0, mood.c), Math.max(0, mood.v), true); } liveEnv(dt); if (atm.said) { atm.said = false; if (running) say(atm.name(), 'blue'); }
   if (sim.P) { if (sim.P.mu0 === undefined) sim.P.mu0 = sim.P.mu; sim.P.mu = sim.P.mu0 * (loc === 'canyon' || loc === 'track' ? atm.grip : 1); } canyon.slow = 1 - 0.12 * Math.min(1, atm.wet) - 0.35 * atm.white;
-  const on = atm.dark > 0.42; if (car && on !== autoLamp) { if (autoLamp !== null || on) setLights(on, true); autoLamp = on; }
+  const on = atm.dark > 0.42; if (car && on !== autoLamp) { if (autoLamp !== null || on) setLights(on, true, false); autoLamp = on; }
 }
 function around(dt, inCar) {
   rain.update(dt, camera, atm.now.rain, scene.fog.color, running ? sim.vx : 0, running ? sim.vz : 0);
@@ -1006,7 +1007,7 @@ function around(dt, inCar) {
   // spray behind the wheels on a wet road
   if (running && wet > 0.35 && sim.speed > 9 && car && Math.random() < wet * 0.7) { const r = () => Math.random() - 0.5; for (const s of [-1, 1]) { tmpV.set(s * car.track, 0.1, car.rearZ - 0.3).applyMatrix4(car.root.matrixWorld); smoke.emit(tmpV.x + r() * 0.3, carY + 0.15, tmpV.z + r() * 0.3, sim.vx * 0.55 + r() * 2, 0.8 + Math.random(), sim.vz * 0.55 + r() * 2, 0.45, 1.5, 1.3, 0.035 + 0.05 * wet, 0); } }
   // neon under the car
-  if (car) { const k = neon && NEON.find((n) => n[0] === neon); if (k && !car.neon) { car.neon = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 7), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color() } }, vertexShader: 'varying vec2 u; void main(){ u = uv - .5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z -= .0003 * gl_Position.w; }', fragmentShader: 'uniform vec3 c; varying vec2 u; void main(){ vec2 q = abs(u) * vec2(4.4, 7.); float d = length(max(q - vec2(.72, 1.85), 0.)); gl_FragColor = vec4(c * exp(-d * d * 1.5), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }' })); car.neon.rotation.x = -Math.PI / 2; car.neon.position.y = 0.05; car.neon.userData.noTod = car.neon.material.userData.fx = true; car.root.add(car.neon); } if (car.neon) { car.neon.visible = !!k; if (k) car.neon.material.uniforms.c.value.setHex(k[2]).multiplyScalar(0.25 + 1.1 * dark); } }
+  if (car) { const k = neon && NEON.find((n) => n[0] === neon); if (k && !car.neon) { car.neon = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 7), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color() } }, vertexShader: 'varying vec2 u; void main(){ u = uv - .5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z -= .0003 * gl_Position.w; }', fragmentShader: 'uniform vec3 c; varying vec2 u; void main(){ vec2 q = abs(u) * vec2(4.4, 7.); float d = length(max(q - vec2(.72, 1.85), 0.)); gl_FragColor = vec4(c * exp(-d * d * 2.7), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }' })); car.neon.rotation.x = -Math.PI / 2; car.neon.position.y = 0.05; car.neon.userData.noTod = car.neon.material.userData.fx = true; car.root.add(car.neon); } if (car.neon) { car.neon.visible = !!k; if (k) car.neon.material.uniforms.c.value.setHex(k[2]).multiplyScalar(0.3 + 0.4 * dark); } }
   weatherSound(dt);
 }
 function weatherSound() {
@@ -1068,7 +1069,7 @@ function lightFlash(dt) {
   const on = flashT > 0 && Math.floor(flashT / 0.155) % 2 === 1;
   car.spotOn = lightsOn || on; car.spotK = on ? 2.2 : 1;
   car.headMat.color.setRGB(1, 0.95, 0.85).multiplyScalar(on ? 9 : lightsOn ? 4 : 0.25);
-  if (flashT === 0) { car.spotK = 1; setLights(lightsOn, true); }
+  if (flashT === 0) { car.spotK = 1; setLights(lightsOn, true, false); }
 }
 canyon.onMats = () => todMaterials(canyon.group);
 // HGS: the booth reads the tag as you roll through -> a short beep and the vehicle class
@@ -1196,7 +1197,7 @@ const gov = {
   },
   lower(f) {
     if (qPick !== 'auto' || quality === 'low' || f > 40) return;
-    quality = QUALS[QUALS.indexOf(quality) - 1]; store.set('sd-autoq', quality); resK = 0.8; applyQuality(); this.hold = 3; renderSettings();
+    quality = QUALS[QUALS.indexOf(quality) - 1]; store.set('fd-autoq', quality); resK = 0.8; applyQuality(); this.hold = 3; renderSettings();
     say('Akıcılık için grafik: ' + QNAME[quality].toLocaleLowerCase('tr'));
   },
 };
@@ -1342,7 +1343,7 @@ onSeg('stages', (v) => { stages[CARS[carIdx].id] = +v; store.set('sd-stages', st
 onSeg('livs', (v) => { setCar(carIdx, colorIdx, v); renderGarage(); });
 onSeg('cars', (_, b) => { setCar(+b.dataset.i, null); renderGarage(); });
 $('swatches').addEventListener('click', (e) => { const b = e.target.closest('.sw'); if (!b) return; setCar(carIdx, b.dataset.c === 'null' ? null : +b.dataset.c); renderGarage(); });
-onSeg('qRow', (v) => { qPick = v; store.set('sd-quality4', v); if (v === 'auto') store.set('sd-autoq', 'high'); quality = v === 'auto' ? 'high' : v; gov.restart(); applyQuality(); renderSettings(); });
+onSeg('qRow', (v) => { qPick = v; store.set('sd-quality4', v); if (v === 'auto') store.set('fd-autoq', 'high'); quality = v === 'auto' ? 'high' : v; gov.restart(); applyQuality(); renderSettings(); });
 onSeg('steerRow', (v) => { steerKind = v; store.set('sd-steer', v); applyControls(); renderSettings(); });
 onSeg('sizeRow', (v) => { btnSize = +v; store.set('sd-bsize', btnSize); applyControls(); renderSettings(); });
 onSeg('gearRow', (v) => { setManual(v === '1'); renderSettings(); });
