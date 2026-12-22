@@ -12,7 +12,7 @@ import { Stub, STUB_LEN, Interchange, warm as warmJunction } from './junction.js
 import { warm as warmScenic, SEA, scenicWork, buildScenic, Backdrop, Sea, grit, smooth } from './scenic.js';
 import { RouteLand, landMat, STEP } from './route.js';
 import { SideTraffic, streetOpen } from './sideroads.js';
-import { StreetCars } from './city.js';
+import { StreetCars, Walkers, WALK } from './city.js';
 import { smallMap } from './routemap.js';
 import { routeSteps, routeWarm } from './routeside.js';
 import { sheepHerd, Crowd, fieldRects, inFields, farmland, warm as warmLife } from './life.js';
@@ -1144,7 +1144,7 @@ export class Canyon {
     }
     for (const [ci, g] of this.chunks) if (ci < c0 - 1 || ci > c1 + 1) this._freeChunk(ci, g);
     this.time = (this.time || 0) + dt;
-    this._traffic(dt, me, s); if (this.cars && me) this.cars.update(dt, { x, z, y: this.yRef ?? this.yAt(s), speed: me.speed }, this.obs); if (RT && RT.city) this._where(x, z, L);
+    this._traffic(dt, me, s); if (this.cars && me) this.cars.update(dt, { x, z, y: this.yRef ?? this.yAt(s), speed: me.speed }, this.obs); if (this.walkers && me) this.walkers.update(dt, { x, z }); if (RT && RT.city) this._where(x, z, L);
     // toll plazas and rest areas: barriers, screens, people; their fixed obstacles near the car join the collision list
     const meL = me ? L : null;
     for (const [, g] of this.chunks) {
@@ -1244,12 +1244,12 @@ export class Canyon {
   }
   setRoute(rt, s = 24) {
     this._finish(); for (const [ci, g] of [...this.chunks]) this._freeChunk(ci, g);
-    for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land', 'far2', 'cars']) { this[k]?.dispose(); this[k] = null; } this.off = null; this.yRef = undefined;
+    for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land', 'far2', 'cars', 'walkers']) { this[k]?.dispose(); this[k] = null; } this.off = null; this.yRef = undefined;
     RT = this.route = rt; FCACHE = new Map(); RCACHE.clear(); MCACHE.clear(); SCACHE = new Map(); FCH.clear(); this._lyc = null; this._ub = null; this.startS = s; this.started = false; if (rt) { const p = rt.pos(s), dx = Math.round(p[0] / STEP) * STEP, dz = Math.round(p[1] / STEP) * STEP; if (dx || dz) rt.shift(dx, dz); } this._meS = undefined;
     if (rt) {
       const E = 600, n = Math.round(rt.len / DS) + 1; this.k0 = E; for (const a of ['px', 'pz', 'th', 'y', 'kap']) this[a] = new Array(n + 2 * E);
       for (let k = 0; k < n + 2 * E; k++) { const s = (k - E) * DS, p = rt.pos(s); this.px[k] = p[0]; this.pz[k] = p[1]; this.th[k] = rt.heading(s); this.y[k] = rt.elev(s); this.kap[k] = rt.curvature(s); }
-      this.land = new RouteLand(this, rt); if (rt.others.length) this.far2 = new SideTraffic(this.group, 48); if (rt.city) { const k = this.opt.dens ?? 1; this.cars = new StreetCars(this, rt, { park: Math.round(4 + 10 * k), move: Math.round(3 + 5 * k) }); }
+      this.land = new RouteLand(this, rt); if (rt.others.length) this.far2 = new SideTraffic(this.group, 48); if (rt.city) { const k = this.opt.dens ?? 1; this.cars = new StreetCars(this, rt, { park: Math.round(4 + 10 * k), move: Math.round(3 + 5 * k) }); this.walkers = new Walkers(this, rt, Math.round(5 + 11 * k)); }
     } else this._seed();
     this.ni = this.k0; for (const c of this.traffic) { c.k = undefined; c.seen = false; this._spawn(c, this.startS, true); }
   }
@@ -1270,7 +1270,7 @@ export class Canyon {
   }
   _cityWall(cx, cz, r, L) {
     const yr = this.yRef, C = RT.city, ly = layout(L.s, this._lyC || (this._lyC = {})), sg = L.d >= 0 ? 1 : -1, a = Math.abs(L.d), h = sg > 0 ? ly.rL : ly.rR, on = this._on(L) && (yr === undefined || Math.abs(this.yAt(L.s) - yr) < 3.2), b = C.hit(cx, cz, r), th = this.th[Math.min(this.th.length - 1, L.k)], X = Math.cos(th) * sg, Z = -Math.sin(th) * sg;
-    if (!on || a > h + 1.3) { if (b) return b; const st = C.street(cx, cz, yr ?? null); if (st && st.q.br) { const o = Math.abs(st.lat) + r - (st.q.w - 0.35), g = Math.sign(st.lat); if (o > 0 && o < r + 0.8) return [-st.q.cs * g, st.q.sn * g, o]; } return null; }
+    if (!on || a > h + 1.3) { if (b) return b; const st = C.street(cx, cz, yr ?? null, 4.6); if (st && st.q.br) { const o = Math.abs(st.lat) + r - (st.q.w - 0.35), g = Math.sign(st.lat); if (o > 0 && o < r + 0.8) return [-st.q.cs * g, st.q.sn * g, o]; } else if (st && st.q.r.city && st.t > 0.5) { const g = Math.sign(st.lat), i = Math.floor(st.q.i + st.al / 8), f = C.fence(st.q.r, i, g); if (f) { const a0 = st.q.r.hw + WALK + 0.35, a1 = a0 + (f === 2 ? 0.24 : 0.85), q = Math.abs(st.lat); if (q < (a0 + a1) / 2) { if (q + r > a0) return [-st.q.cs * g, st.q.sn * g, q + r - a0]; } else if (q - r < a1) return [st.q.cs * g, -st.q.sn * g, a1 - q + r]; } } return null; }
     if (b) return b; const free = RT.soft(L.s) || streetOpen(RT, L.s, sg); if (!free && a > h) return h + r - a > 0 ? [X, Z, h + r - a] : null; if (!free) return undefined;
     if (ly.mh > 0.55 && ly.p < 0.25) { const o = 0.45 + r - a; if (o > 0) return [X, Z, o]; } return null;
   }

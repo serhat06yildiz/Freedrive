@@ -246,23 +246,29 @@ export async function fetchCity(coords, map, onStep) {
     const d = Math.min(...ends.map((e) => Math.hypot(x + 0.5 - e[0], y + 0.5 - e[1]))); if (n > 2 || d < 0.75 || Math.hypot(x + 0.5 - ends[1][0], y + 0.5 - ends[1][1]) < 1.2) W.push([x, y, d < 1.3 ? 1e3 - d : n]);
   }
   if (!W.length) return null; W.sort((a, b) => b[2] - a[2]);
-  const out = { z, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], bytes: 0, cut: Math.max(0, W.length - CITYMAX) };
+  const out = { z, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], ground: new Map(), bytes: 0, cut: Math.max(0, W.length - CITYMAX) };
   await pool(W.slice(0, CITYMAX), 5, async ([x, y]) => {
     let buf; try { buf = await kept(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), 'arrayBuffer'); } catch (e) { console.warn('sokak karosu', e); return; }
     out.bytes += buf.byteLength; await wait(0); const n0 = out.lines.length;
-    for (const L of readTile(buf, ['transportation', 'transportation_name', 'building', 'poi'])) {
+    const GN = 128, gc = document.createElement('canvas'); gc.width = gc.height = GN; const gg = gc.getContext('2d', { willReadFrequently: true }); gg.fillStyle = '#000'; gg.fillRect(0, 0, GN, GN); gg.globalCompositeOperation = 'lighter';
+    for (const L of readTile(buf, ['transportation', 'transportation_name', 'building', 'poi', 'park', 'landcover', 'landuse'])) {
       const E = L.extent, ll = ([a, b]) => [unX(x + a / E, z), unY(y + b / E, z)];
       for (const f of L.features) {
         const p = f.props;
         if (L.name === 'transportation') { if (f.type === 2 && STREETS.has(p.class) && !(p.class === 'service' && p.service) && p.access !== false) for (const r of f.rings) for (const part of clipLine(r, E)) out.lines.push({ cls: p.class, ramp: !!p.ramp, one: p.oneway === 1, back: p.oneway === -1, br: p.brunnel === 'bridge', tun: p.brunnel === 'tunnel', city: true, line: part.map(ll) }); }
         else if (L.name === 'transportation_name') { const n = p['name:tr'] || p.name; if (n && f.type === 2) for (const r of f.rings) out.names.push({ name: n, line: r.map(ll) }); }
-        else if (L.name === 'poi') { const g = f.rings[0]?.[0]; if (g && p.class === 'place_of_worship' && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) out.pois.push({ kind: 'cami', at: ll(g) }); }
+        else if (L.name === 'park' || L.name === 'landcover' || L.name === 'landuse') {      // what the ground between the houses is: red lawns, parks and woods; green schools, hospitals and the like; blue works and shops
+          const c = L.name === 'park' || (L.name === 'landcover' && ['grass', 'wood', 'forest'].includes(p.class)) || p.class === 'cemetery' || p.class === 'playground' || p.class === 'pitch' ? '#f00' : ['school', 'university', 'college', 'hospital', 'kindergarten', 'stadium'].includes(p.class) ? '#0f0' : ['industrial', 'commercial', 'retail'].includes(p.class) ? '#00f' : null; if (!c || f.type !== 3) continue;
+          gg.fillStyle = c; gg.beginPath(); for (const r of f.rings) { r.forEach(([a, b], i) => (i ? gg.lineTo(a / E * GN, b / E * GN) : gg.moveTo(a / E * GN, b / E * GN))); gg.closePath(); } gg.fill('evenodd');
+        }
+        else if (L.name === 'poi') { const g = f.rings[0]?.[0], kd = p.class === 'place_of_worship' ? 'cami' : p.class === 'school' || p.class === 'college' ? 'okul' : p.class === 'hospital' ? 'hastane' : p.subclass === 'mall' || p.subclass === 'department_store' ? 'avm' : p.subclass === 'supermarket' ? 'market' : null; if (g && kd && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) out.pois.push({ kind: kd, at: ll(g) }); }
         else if (f.type === 3 && !p.hide_3d) {
           const A = (r) => { let s = 0; for (let i = 0; i < r.length - 1; i++) s += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return s / 2; }; let sg = 0;
           for (const r of f.rings) { const a = A(r); if (!sg) sg = Math.sign(a); if (Math.sign(a) !== sg || r.length < 4) continue; let cx = 0, cy = 0; for (let i = 0; i < r.length - 1; i++) { cx += r[i][0]; cy += r[i][1]; } cx /= r.length - 1; cy /= r.length - 1; if (cx < 0 || cx >= E || cy < 0 || cy >= E) continue; out.buildings.push({ h: p.render_height ?? 5, y0: p.render_min_height || 0, ring: r.slice(0, -1).map(ll) }); }      // each building belongs to the tile its middle lies in
         }
       }
     }
+    if (out.lines.length > n0) { const D = gg.getImageData(0, 0, GN, GN).data, t = new Uint8Array(GN * GN * 3); for (let i = 0; i < GN * GN; i++) for (let k = 0; k < 3; k++) t[i * 3 + k] = D[i * 4 + k]; out.ground.set(x + '/' + y, t); }
     if (out.lines.length > n0) out.tiles.add(x + '/' + y);      // a tile without a single road is no better than none
   }, onStep);
   return out.tiles.size ? out : null;

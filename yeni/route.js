@@ -431,7 +431,7 @@ export class RouteLand {
     mix(0.22, 0.25, 0.11, wood * 0.8); mix(0.5, 0.47, 0.38, town * 0.45);
     if (farm > 0.05 || (up > 0.985 && real < 900 && wood < 0.2 && town < 0.3 && a > 20)) { field(x, z); const q = field.id, F = [[0.5, 0.45, 0.2], [0.22, 0.36, 0.1], [0.4, 0.28, 0.17], [0.62, 0.54, 0.26], [0.32, 0.42, 0.14], [0.28, 0.33, 0.13]][Math.floor(q * 6)]; mix(...F, Math.max(farm, ss(0.985, 0.996, up) * 0.85)); }
     const rock = ss(0.9, 0.72, up) + 0.35 * ss(0.62, 0.9, n2) * (1 - farm) * (1 - town); { const b = 0.8 + 0.3 * (vn(y / 2.1 + n * 3, (x + z) / 90) * 0.5 + 0.5) + 0.1 * n2; mix((0.6 * med + 0.42 * wet + 0.58 * dry) * b, (0.57 * med + 0.41 * wet + 0.5 * dry) * b, (0.51 * med + 0.37 * wet + 0.4 * dry) * b, Math.min(1, rock)); }
-    if (r.city) { const w = r.city.w(x - r.ox, z - r.oz); if (w > 0.03) { const g = n2 * 0.6 + n * 0.4; mix(g > 0.5 ? 0.3 : 0.5, g > 0.5 ? 0.36 : 0.475, g > 0.5 ? 0.16 : 0.42, w * 0.8); } }
+    if (r.city) { const w = r.city.w(x - r.ox, z - r.oz); if (w > 0.03) { const lawn = r.city.land(x, z, 0) > 0.5, g = lawn ? 1 : ss(0.36, 0.5, n2 * 0.55 + n * 0.45), dry = 1 - Math.min(1, r.med * 0.4 + r.wet); mix(lerp(0.5, 0.25 + 0.06 * dry, g), lerp(0.47, 0.345 + 0.02 * n2, g), lerp(0.41, 0.14, g), w * 0.85); } }
     mix(0.62, 0.62, 0.62, ss(1500, 2100, real) * 0.7);
     if (a < 16) mix(0.46, 0.42, 0.35, (1 - ss(6, 13, a)) * 0.55);                  // earth moved for the road
     if (sea > 0.01 && real < 5) { const w = (1 - ss(1.6, 5, real + n2 * 2)); if (real < 0.4) mix(0.34, 0.31, 0.24, w); else mix(0.76, 0.69, 0.55, w); }
@@ -443,7 +443,7 @@ export class RouteLand {
     for (let i = 0; i < N; i++) {
       if (i % 24 === 23) yield; const q = ax * 91.7 + az * 13.3 + i * 1.618 + r.seed, x = (ix + hash(q)) * S, z = (iz + hash(q + 0.37)) * S, y = r.ground(x, z), a = r.hit.a, sea = r.hit.sea, wood = o[1], tw = o[2], farm = o[3], h = hash(q + 0.71), real = y - SEA;
       if (real < 1.2 || sea > 0.3 || o[5] > 0.35) continue; const near = r.hit.w; if (a < near + 3.2) continue; if (a < near + 26 && r.village(r.hit.s) > 0.02) continue; if (r.inTunnel(r.hit.s, 12) && a < near + 8) continue;
-      if (r.city) { const cw = r.city.w(x, z); if (cw > 0.1 && (hash(q + 0.83) < cw * 0.88 || r.city.blocked(x + r.ox, z + r.oz, 2.6))) continue; if (cw > 0.4) { if (h < 0.5) L.broad.push([x, y - 0.2, z, (0.8 + 0.5 * hash(q + 0.9)) * 0.72, h * 40, 0.82 + 0.36 * hash(q + 0.13)]); else if (h < 0.72) L.bush[Math.floor(hash(q + 0.21) * 4)].push([x, y - 0.1, z, 0.7, h * 40, 0.2, 0.28, 0.1]); continue; } }
+      if (r.city) { const cw = r.city.w(x, z); const lawn = cw > 0.1 && r.city.land(x + r.ox, z + r.oz, 0) > 0.5; if (cw > 0.1 && (hash(q + 0.83) < cw * (lawn ? 0.55 : 0.88) || r.city.blocked(x + r.ox, z + r.oz, 2.6))) continue; if (cw > 0.4) { if (h < 0.5) L.broad.push([x, y - 0.2, z, (0.8 + 0.5 * hash(q + 0.9)) * 0.72, h * 40, 0.82 + 0.36 * hash(q + 0.13)]); else if (h < 0.72) L.bush[Math.floor(hash(q + 0.21) * 4)].push([x, y - 0.1, z, 0.7, h * 40, 0.2, 0.28, 0.1]); continue; } }
       const e = 5, up = 1 / Math.hypot((r.ground(x + e, z) - y) / e, 1, (r.ground(x, z + e) - y) / e); town += tw / N;
       if (up < 0.62) continue; const g = 0.8 + 0.5 * hash(q + 0.9), t = 0.82 + 0.36 * hash(q + 0.13);
       if (h < wood * 0.82) { (hash(q + 0.55) < 0.14 + 0.5 * r.wet ? L.broad : L.pine).push([x, y - 0.25, z, g * (1.05 + 0.25 * r.wet), h * 40, t]); continue; }
