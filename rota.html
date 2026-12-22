@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freedrive rota denemesi</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,500;0,700;1,900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14161a;--ink:#f1efe9;--dim:#a9adb5;--line:#343942;--red:#e3242b;--ok:#6fd08c;--sea:#3f86c4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 "Exo 2",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+h1{font:italic 900 32px/1.05 "Exo 2",sans-serif;margin:0 0 6px}
+p{margin:0 0 14px;color:var(--dim)}
+.pick{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+button{font:700 16px "Exo 2",sans-serif;min-height:48px;padding:0 18px;border-radius:10px;border:0;background:var(--red);color:#fff}
+button.alt{background:none;border:2px solid var(--line);color:var(--ink)}
+button:disabled{opacity:.45}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+ul{list-style:none;margin:0 0 16px;padding:0;border-top:1px solid var(--line)}
+li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:11px 0;border-bottom:1px solid var(--line)}
+li b{font-weight:700}li span{color:var(--dim)}li small{grid-column:1/-1;font-size:14px;color:var(--dim);overflow-wrap:anywhere}
+li.ok span{color:var(--ok)}li.bad span{color:#ff8a80}
+canvas{display:block;width:100%;background:#0d0f12;border-radius:10px;margin:0 0 12px}
+#map{height:360px}#prof{height:150px}
+footer{font-size:13px;color:var(--dim);margin-top:20px}a{color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>Rota denemesi</h1>
+<p>Bir rota seç. Telefonun yolu, yüksekliği ve çevreyi canlı olarak çeker.</p>
+<div class="pick" id="pick"></div>
+<ul id="log" aria-live="polite"></ul>
+<div id="view" hidden>
+  <canvas id="map" role="img" aria-label="Rotanın haritası"></canvas>
+  <canvas id="prof" role="img" aria-label="Rotanın yükseklik profili"></canvas>
+  <button id="save">Sonucu indir</button>
+</div>
+<footer>Yol ve çevre: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap katkıcıları</a>, OSRM, Overpass. Yükseklik: Copernicus DEM, <a href="https://open-meteo.com/">Open-Meteo</a>.<br><a href="./">Oyuna dön</a></footer>
+</main>
+<script type="module">
+import { fetchShape, fetchHeights, fetchFeatures, plane, resample, describe } from './route-data.js';
+const $ = (i) => document.getElementById(i), nf = (v, d = 0) => v.toLocaleString('tr-TR', { maximumFractionDigits: d });
+const ROUTES = [
+  { id: 'antalya-olimpos', name: 'Antalya → Olimpos', from: [30.7056, 36.8841], to: [30.4735, 36.3967] },
+  { id: 'kas-fethiye', name: 'Kaş → Fethiye', from: [29.6377, 36.2018], to: [29.1164, 36.6217] },
+];
+let data = null, busy = false;
+for (const r of ROUTES) { const b = document.createElement('button'); b.textContent = r.name; b.onclick = () => run(r); $('pick').append(b); }
+function row(name) {
+  const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span'), n = document.createElement('small'); b.textContent = name; s.textContent = 'çekiliyor…'; li.append(b, s, n); $('log').append(li); const t = performance.now(), sec = () => nf((performance.now() - t) / 1000, 1) + ' sn';
+  return { step: (f) => { s.textContent = '%' + Math.round(f * 100); }, ok: (x) => { li.className = 'ok'; s.textContent = 'tamam · ' + sec(); n.textContent = x; }, bad: (e) => { li.className = 'bad'; s.textContent = 'olmadı · ' + sec(); n.textContent = (e.kind || 'hata') + ': ' + e.message; } };
+}
+async function run(r) {
+  if (busy) return; busy = true; for (const b of $('pick').children) b.disabled = true;
+  $('log').replaceChildren(); $('view').hidden = true; data = { route: r.id, name: r.name, when: new Date().toISOString(), errors: {} };
+  try {
+    let q = row('Yolun şekli'); 
+    try { data.shape = await fetchShape(r.from, r.to); q.ok(`${nf(data.shape.dist / 1000, 1)} km, ${nf(data.shape.coords.length)} nokta`); } catch (e) { q.bad(e); data.errors.shape = e.kind + ': ' + e.message; return; }
+    const pl = plane(...data.shape.coords[0]), XY = resample(data.shape.coords.map(pl.to), 20), hs = 240, H0 = resample(data.shape.coords.map(pl.to), hs);
+    q = row('Yükseklik');
+    try {
+      // the road itself, and the land 300 m to either side at every third point
+      const side = []; for (let i = 1; i < H0.length - 1; i += 3) { const a = H0[i - 1], b = H0[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L; for (const d of [300, -300]) side.push([H0[i][0] + nx * d, H0[i][1] + ny * d]); }
+      const h = await fetchHeights(H0.concat(side).map(pl.from), q.step); data.height = { step: hs, road: h.slice(0, H0.length), side: h.slice(H0.length), sideEvery: 3, sideAt: 300 };
+      data.info = describe(XY, 20, data.height.road, hs); const I = data.info;
+      q.ok(`En yüksek ${nf(Math.max(...I.smooth))} m, toplam tırmanış ${nf(I.up)} m, en dik ortalama %${nf(I.grade * 100, 1)}. ${I.bends} viraj, en dar yarıçap yaklaşık ${nf(I.tight)} m`);
+    } catch (e) { q.bad(e); data.errors.height = e.kind + ': ' + e.message; }
+    draw(XY, pl); q = row('Tünel, köprü, yerleşim, kıyı');
+    try { const F = data.features = await fetchFeatures(data.shape.coords); q.ok(`${F.tunnels.length} tünel parçası, ${F.bridges.length} köprü parçası, ${F.places.length} yerleşim, ${F.coast.length} kıyı çizgisi (${F.server})`); draw(XY, pl); } catch (e) { q.bad(e); data.errors.features = e.kind + ': ' + e.message; }
+  } finally { busy = false; for (const b of $('pick').children) b.disabled = false; }
+}
+function ctx(c) { const d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight; c.width = w * d; c.height = h * d; const g = c.getContext('2d'); g.scale(d, d); g.font = '500 13px "Exo 2",sans-serif'; return [g, w, h]; }
+function draw(XY, pl) {
+  $('view').hidden = false; const [g, w, h] = ctx($('map')), xs = XY.map((p) => p[0]), ys = XY.map((p) => p[1]), mm = (a) => a.reduce(([l, u], v) => [Math.min(l, v), Math.max(u, v)], [Infinity, -Infinity]), [x0, x1] = mm(xs), [y0, y1] = mm(ys), k = Math.min((w - 90) / (x1 - x0 || 1), (h - 50) / (y1 - y0 || 1));
+  const T = ([x, y]) => [(x - (x0 + x1) / 2) * k + w / 2, h / 2 - (y - (y0 + y1) / 2) * k], path = (L, c, lw) => { g.beginPath(); L.map(T).forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.strokeStyle = c; g.lineWidth = lw; g.lineJoin = 'round'; g.stroke(); }, F = data.features;
+  if (F) for (const c of F.coast) path(c.map(pl.to), '#3f86c4', 2);
+  path(XY, '#e8e6df', 3);
+  if (data.info) for (let i = 2; i < XY.length; i++) if (Math.abs(data.info.curv[i]) > 1 / 90) path(XY.slice(i - 2, i + 1), '#e3242b', 4);
+  if (F) { for (const t of F.tunnels) path(t.line.map(pl.to), '#ffcf4a', 6);
+    g.textAlign = 'left'; const used = []; for (const p of [...F.places].sort((a, b) => 'city town suburb village'.indexOf(a.kind) - 'city town suburb village'.indexOf(b.kind))) { const [x, y] = T(pl.to(p.at)), tw = g.measureText(p.name).width; if (x < 4 || x + tw + 8 > w || y < 14 || y > h - 6 || used.some((u) => Math.abs(u[1] - y) < 16 && x < u[0] + u[2] + 12 && u[0] < x + tw + 12)) continue; used.push([x, y, tw]); g.fillStyle = '#a9adb5'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); g.fillText(p.name, x + 6, y + 4); } }
+  if (!data.info) return;
+  const [q, W, Hh] = ctx($('prof')), S = data.info.smooth, lo = Math.min(0, ...S), hi = Math.max(...S, 50), X = (i) => 44 + (W - 54) * i / (S.length - 1), Y = (v) => Hh - 24 - (Hh - 40) * (v - lo) / (hi - lo);
+  q.beginPath(); q.moveTo(X(0), Y(lo)); S.forEach((v, i) => q.lineTo(X(i), Y(v))); q.lineTo(X(S.length - 1), Y(lo)); q.fillStyle = '#5b6b4c'; q.fill();
+  q.fillStyle = '#a9adb5'; q.textAlign = 'right'; q.fillText(nf(hi) + ' m', 40, Y(hi) + 5); q.fillText(nf(lo) + ' m', 40, Y(lo) + 1); q.textAlign = 'left'; q.fillText('0 km', 44, Hh - 6); q.textAlign = 'right'; q.fillText(nf(data.shape.dist / 1000) + ' km', W - 10, Hh - 6);
+}
+$('save').onclick = () => { const { info, ...d } = data, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], { type: 'application/json' })); a.download = `rota-${data.route}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+</script>
+</body>
+</html>

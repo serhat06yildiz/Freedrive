@@ -1,0 +1,1417 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Net, P2PNet, MAX_PLAYERS, clean } from './net.js';
+import { Car, CAR } from './physics.js';
+import { makeSky } from './world.js';
+import { envGround, shadowOnlyHooks } from './look.js';
+import { makeTrafficCar } from './trafficcars.js';
+import { CARS, COLORS, LIVERIES, STAGES, tune, buildCar, loadCarModel, carModelReady, loadRoadModel, roadModelReady, setGloss, CUSTOM } from './cars.js';
+import { parseModel, modSave, modDelete, modLoadAll } from './mods.js';
+import { Track, TRACK_W, WALL } from './track.js';
+import { Canyon } from './canyon.js';
+import { Birds } from './life.js';
+import { Snowfall, seaUniforms, backUniforms, setVillageGlow, rememberGlow } from './scenic.js';
+import { scenicW, scenicNear, headingAt } from './canyon.js';
+import { Cockpit } from './cockpit.js';
+import { makeVehicle } from './vehicles.js';
+import { Smoke, Marks, Flame } from './fx.js';
+import { Synth } from './synth.js';
+
+const $ = (id) => document.getElementById(id);
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+document.body.classList.toggle('touch', isTouch);
+const QUALS = ['low', 'medium', 'high'], QNAME = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
+// 'auto' starts at the best picture and steps down by itself on a phone that cannot keep up; the result is remembered
+let qPick = store.get('sd-quality4', 'auto'); if (qPick !== 'auto' && !QUALS.includes(qPick)) qPick = 'auto';
+let quality = qPick === 'auto' ? store.get('sd-autoq', 'high') : qPick;
+if (!QUALS.includes(quality)) quality = 'medium';
+
+// ------------------------------------------------------------ renderer / scene
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low',   /* the other levels smooth edges in their own buffer; doing it twice is wasted work */
+  powerPreference: 'high-performance' });
+renderer.debug.checkShaderErrors = false;   // asking for the compile log makes the page wait for every shader
+renderer.localClippingEnabled = true;   // the in-car view cuts the car's own cabin away
+renderer.toneMapping = THREE.AgXToneMapping;      // filmic roll-off without ACES's oversaturated, cartoonish highlights
+renderer.toneMappingExposure = 0.9;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x3f2c42, 150, 500);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2000);
+
+const sky = makeSky();
+const skyScene = new THREE.Scene(); skyScene.add(sky.clone());
+const pmrem = new THREE.PMREMGenerator(renderer);
+const env = pmrem.fromScene(skyScene, 0.02).texture;
+scene.add(sky);
+// ------------------------------------------------------------ time of day: sky, lights, fog, window glow, lamp pools
+const C3 = (r, g, b) => new THREE.Color(r, g, b);
+const TOD = {
+  day: { sky: { cTop: C3(0.1, 0.25, 0.58), cMid: C3(0.33, 0.5, 0.76), cHor: C3(0.86, 0.87, 0.86), cHz: C3(0.66, 0.74, 0.84), cLow: C3(0.32, 0.31, 0.3), cGlow: C3(1, 0.95, 0.85), stars: 0, glow: 0.35, moonA: 0, hazeY: 0.35, cloud: 0.5, cloudC: C3(0.97, 0.97, 0.98) },
+    sunDir: [-0.5, 0.72, -0.36], sunCol: 0xfff0d8, sunI: 4.2, hemi: [0xb4cdef, 0x6e604c, 0.95], amb: [0x5a5a5a, 0.12], fill: [0xcfe0ff, 0.22], fog: 0xb3c3d2, fogK: 0.5, exp: 1.02, sat: 1.12, glowAt: 1.75, win: 0.06, base: 0.22, pools: 0 },
+  dusk: { sky: { cTop: C3(0.012, 0.016, 0.06), cMid: C3(0.17, 0.08, 0.21), cHor: C3(1.0, 0.42, 0.18), cHz: C3(0.42, 0.2, 0.3), cLow: C3(0.08, 0.05, 0.08), cGlow: C3(1.0, 0.55, 0.25), stars: 1, glow: 0.8, moonA: 1, hazeY: 0.22, cloud: 0.45, cloudC: C3(0.42, 0.26, 0.34) },
+    sunDir: [-0.94, 0.44, -0.28], sunCol: 0xffa060, sunI: 2.7, hemi: [0x7a68b0, 0x2a1d1c, 0.85], amb: [0x3c2c3c, 0.14], fill: [0x9fb0ff, 0.38], fog: 0x3f2c42, fogK: 1, exp: 1.12, glowAt: 1.15, win: 1, base: 1, pools: 1 },
+  night: { sky: { cTop: C3(0.004, 0.007, 0.028), cMid: C3(0.02, 0.03, 0.075), cHor: C3(0.09, 0.1, 0.16), cHz: C3(0.05, 0.06, 0.11), cLow: C3(0.02, 0.02, 0.03), cGlow: C3(0.5, 0.6, 0.8), stars: 1.4, glow: 0, moonA: 1.3, hazeY: 0.18, cloud: 0.3, cloudC: C3(0.05, 0.06, 0.09) },
+    sunDir: [0.5, 0.55, 0.6], sunCol: 0xa8b8e0, sunI: 1.15, hemi: [0x35456e, 0x14131c, 0.95], amb: [0x15161e, 0.16], fill: [0x5a6488, 0.16], fog: 0x0b0f17, fogK: 1, exp: 1.1, glowAt: 1.3, win: 1.15, base: 0.4, pools: 1.3 },
+};
+let todMode = TOD[store.get('sd-tod', 'dusk')] ? store.get('sd-tod', 'dusk') : 'dusk';
+const envs = { dusk: env };
+// the cars reflect the same sky, but with ground and a dark horizon below it: that is what makes paint look like metal
+const carEnvs = {}, carSky = new THREE.Scene(); carSky.add(skyScene.children[0].clone());
+const CAR_GROUND = { day: [[0.20, 0.195, 0.185], [0.10, 0.11, 0.10]], dusk: [[0.055, 0.042, 0.045], [0.022, 0.016, 0.024]], night: [[0.014, 0.014, 0.017], [0.006, 0.007, 0.010]] };
+const todSeen = new WeakSet();
+function todMaterials(root, envOnly = false) {
+  const T = TOD[todMode], E = envs[todMode] || env, EC = carEnvs[todMode] || E, all = new Set(Object.values(envs).concat(Object.values(carEnvs), env));
+  root.traverse((o) => {
+    for (const m of [].concat(o.material || [])) {
+      if (!m) continue;
+      if (!todSeen.has(m)) { todSeen.add(m); m.userData.e0 = m.emissiveIntensity; m.userData.o0 = m.opacity; }
+      if (m.envMap && all.has(m.envMap)) m.envMap = m.userData.car ? EC : E;
+      if (envOnly) continue;
+      if (m.emissive && m.userData.e0 !== undefined && !m.userData.noTod) m.emissiveIntensity = m.userData.e0 * (m.emissiveMap ? T.win : T.base);
+      if (m.blending === THREE.AdditiveBlending && m.isMeshBasicMaterial && !m.userData.noTod && !m.userData.fx) { m.opacity = m.userData.o0 * T.pools; o.visible = T.pools > 0.01 || !o.isMesh; }
+    }
+  });
+}
+// The scenic stretches have their own light. Each mood only lists what differs from the time of day; 'dir' is the sun
+// relative to the road there: [right of travel, up, ahead]. Everything blends as you drive in and out.
+const MOOD = {
+  coast: {
+    day: { sky: { cTop: C3(0.02, 0.17, 0.6), cMid: C3(0.1, 0.4, 0.92), cHz: C3(0.5, 0.74, 0.98), cHor: C3(0.84, 0.9, 0.93), hazeY: 0.3, cloud: 0.36, cloudC: C3(1, 1, 1), cloudS: C3(0.62, 0.7, 0.82), glow: 0.5 },
+      dir: [0.62, 0.78, -0.35], sunCol: 0xfff1da, sunI: 4.9, hemi: [0xa9ccf5, 0x7d7458, 1.05], fill: [0xcfe4ff, 0.2], fog: 0x93bbe0, exp: 1.12, sat: 1.38, bloom: 0.4, glowAt: 2.0 },
+    dusk: { sky: { cTop: C3(0.03, 0.05, 0.17), cMid: C3(0.3, 0.17, 0.32), cHz: C3(0.75, 0.36, 0.3), cHor: C3(1.2, 0.56, 0.2), hazeY: 0.3, cloud: 0.52, cloudC: C3(1.0, 0.46, 0.3), cloudS: C3(0.2, 0.11, 0.2), glow: 1.1, stars: 0.4 },
+      dir: [0.8, 0.2, 0.5], sunCol: 0xff9a50, sunI: 3.6, hemi: [0x9c84c0, 0x4a3430, 1.05], fog: 0x9a5f5c, exp: 1.12, sat: 1.14, glowAt: 1.45 },
+    night: { sky: { cloud: 0.2 }, dir: [0.7, 0.5, 0.4], sunI: 1.5, hemi: [0x3a4c80, 0x15151e, 1.1], fog: 0x101a2a, sat: 1.05 },
+  },
+  stone: {
+    day: { sky: { cTop: C3(0.13, 0.27, 0.55), cMid: C3(0.42, 0.52, 0.7), cHz: C3(0.86, 0.64, 0.52), cHor: C3(1.05, 0.74, 0.46), hazeY: 0.34, cloud: 0.6, cloudC: C3(1.08, 0.66, 0.46), cloudS: C3(0.36, 0.33, 0.42), glow: 0.7 },
+      dir: [0.72, 0.42, -0.5], sunCol: 0xffc58c, sunI: 4.4, hemi: [0xa9bdf0, 0xa8937c, 1.75], fill: [0xc9d4ff, 0.45], fog: 0xb9b3c2, exp: 1.06, sat: 1.22, glowW: 0.75, bloom: 0.36, glowAt: 1.9 },
+    dusk: { sky: { cTop: C3(0.02, 0.035, 0.13), cMid: C3(0.17, 0.13, 0.3), cHz: C3(0.5, 0.27, 0.34), cHor: C3(1.0, 0.5, 0.26), cloud: 0.55, cloudC: C3(0.7, 0.34, 0.34), cloudS: C3(0.12, 0.1, 0.19), glow: 0.8 },
+      dir: [0.7, 0.3, -0.5], sunCol: 0xffa468, sunI: 2.4, hemi: [0x7f86c8, 0x4a3b40, 0.85], fog: 0x4e4560, exp: 1.12, sat: 1.12, glowW: 1 },
+    night: { sky: { cloud: 0.35 }, dir: [0.5, 0.6, 0.4], sunI: 1.3, hemi: [0x43548a, 0x1f1c26, 1.1], fog: 0x141a2a, sat: 1.05, glowW: 1.05 },
+  },
+};
+const mood = { c: -1, v: -1, dir: new THREE.Vector3(0, 1, 0), exp: 1, sat: 1 };
+const _cA = new THREE.Color(), _cB = new THREE.Color(), _vA = new THREE.Vector3();
+function segDir(seg, rel, out) {   // world direction from a road-relative one, by the mean heading of that stretch
+  if (seg.hx === undefined) { let x = 0, z = 0; for (let i = 0; i <= 24; i++) { const h = headingAt(seg.s0 + (seg.s1 - seg.s0) * i / 24); x += Math.sin(h); z += Math.cos(h); } const l = Math.hypot(x, z) || 1; seg.hx = x / l; seg.hz = z / l; }
+  return out.set(-seg.hz * rel[0] + seg.hx * rel[2], rel[1], seg.hx * rel[0] + seg.hz * rel[2]).normalize();
+}
+let moodDirC = new THREE.Vector3(0, 1, 0), moodDirV = new THREE.Vector3(0, 1, 0);
+function applyMood(kc, kv, force) {
+  if (!force && Math.abs(kc - mood.c) < 0.004 && Math.abs(kv - mood.v) < 0.004 && (kc > 0.002 || mood.c === 0) && (kv > 0.002 || mood.v === 0)) return;
+  if (kc < 0.002) kc = 0; if (kv < 0.002) kv = 0;
+  mood.c = kc; mood.v = kv;
+  const T = TOD[todMode], A = MOOD.coast[todMode], B = MOOD.stone[todMode], w = 1 - kc - kv, u = sky.material.uniforms;
+  const num = (f, d) => { const t = f(T) ?? d; return t * w + (f(A) ?? t) * kc + (f(B) ?? t) * kv; };
+  const mix = (f, d, out) => { const t = f(T) ?? d, q = (v, o) => (v && v.isColor ? o.copy(v) : o.set(v)); q(t, out).multiplyScalar(w); out.add(q(f(A) ?? t, _cA).multiplyScalar(kc)); out.add(q(f(B) ?? t, _cB).multiplyScalar(kv)); return out; };
+  for (const [k, v] of Object.entries(T.sky)) { if (v.isColor) mix((M) => M.sky[k], v, u[k].value); else u[k].value = num((M) => M.sky[k], v); }
+  mix((M) => M.sky.cloudS ?? (M === T ? null : undefined), T.sky.cloudC.clone().multiplyScalar(0.4), u.cloudS.value);
+  mood.dir.set(...T.sunDir).normalize().multiplyScalar(w).addScaledVector(moodDirC, kc).addScaledVector(moodDirV, kv).normalize();
+  u.sun.value.copy(mood.dir);
+  mix((M) => M.fog, 0, scene.fog.color); u.fogC.value.copy(scene.fog.color);
+  renderer.toneMappingExposure = num((M) => M.exp, 1);
+  mix((M) => M.hemi && M.hemi[0], 0, hemi.color); mix((M) => M.hemi && M.hemi[1], 0, hemi.groundColor); baseLight.hemi = num((M) => M.hemi && M.hemi[2], 1);
+  ambient.color.set(T.amb[0]); ambient.intensity = T.amb[1];
+  mix((M) => M.fill && M.fill[0], 0, baseLight.fillCol); baseLight.fill = num((M) => M.fill && M.fill[1], 0);
+  mix((M) => M.sunCol, 0, sun.color); baseLight.sun = num((M) => M.sunI, 1);
+  if (grade) grade.uniforms.sat.value = num((M) => M.sat, 1);
+  if (grade) grade.uniforms.vig.value = 0.32 - 0.14 * Math.min(1, kc + kv);
+  if (bloom) { bloom.strength = num((M) => M.bloom, quality === 'high' ? 0.55 : 0.5); bloom.threshold = num((M) => M.glowAt, 1); }
+  // the sea and the mountain take the same sun, sky and haze
+  backUniforms().k.value = Math.min(1, kc * 1.6);
+  if (kc > 0) {
+    const q = seaUniforms(), b = backUniforms(), night = todMode === 'night', dusk = todMode === 'dusk', S = A.sky;
+    q.sun.value.copy(mood.dir); b.sun.value.copy(mood.dir); q.sunC.value.copy(sun.color); q.sunK.value = night ? 0.12 : dusk ? 0.9 : 1;
+    q.skyT.value.copy(S.cTop ?? T.sky.cTop).multiplyScalar(night ? 1.6 : 1.15); q.skyH.value.copy(dusk ? S.cHor : S.cHz ?? T.sky.cHz).multiplyScalar(dusk ? 0.8 : 1);
+    q.haze.value.copy(scene.fog.color); b.haze.value.copy(scene.fog.color);
+    const l = night ? 0.05 : dusk ? 0.34 : 1; q.deep.value.setRGB(0.004, 0.06, 0.15).multiplyScalar(l * 1.1); q.mid.value.setRGB(0.006, 0.17, 0.27).multiplyScalar(l * 1.15); q.shal.value.setRGB(0.1, 0.46, 0.46).multiplyScalar(l * 1.1); q.foamC.value.setRGB(0.95, 0.98, 1).multiplyScalar(night ? 0.12 : dusk ? 0.62 : 1);
+    b.sunC.value.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI); b.amb.value.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.25); b.lit.value = night ? 1.6 : dusk ? 0.8 : 0;
+  }
+  setVillageGlow(kv * (B.glowW ?? 0));
+  applyFog();
+}
+function setTod(mode, force) {
+  if (!TOD[mode] || (mode === todMode && !force)) return;
+  todMode = mode; store.set('sd-tod', mode);
+  const T = TOD[mode], u = sky.material.uniforms, u2 = skyScene.children[0].material.uniforms;
+  if (!envs[mode] || !carEnvs[mode]) {        // reflections of this sky (rendered once, from its own copy of the sky)
+    for (const [k, v] of Object.entries(T.sky)) { if (v.isColor) u2[k].value = v.clone(); else u2[k].value = v; }
+    u2.sun.value = new THREE.Vector3(...T.sunDir).normalize(); u2.fogC.value = C3(1, 1, 1).set(T.fog);
+    if (!envs[mode]) envs[mode] = pmrem.fromScene(skyScene, 0.02).texture;
+    envGround(carSky, ...(CAR_GROUND[mode] || CAR_GROUND.day)); carEnvs[mode] = pmrem.fromScene(carSky, 0.015).texture;
+  }
+  todMaterials(scene); rememberGlow();
+  if (car) todMaterials(car.root, true);
+  if (MOOD.coast[mode].dir && mood.segC) segDir(mood.segC, MOOD.coast[mode].dir, moodDirC);
+  if (MOOD.stone[mode].dir && mood.segV) segDir(mood.segV, MOOD.stone[mode].dir, moodDirV);
+  applyMood(Math.max(0, mood.c), Math.max(0, mood.v), true);
+}
+const _mw = [0, 0, 0];
+let snowK = 0;
+function moodStep(dt) {
+  if (loc !== 'canyon') { if (mood.c || mood.v) applyMood(0, 0); snowK = 0; snowfall.update(dt, camera, 0, 1); return; }
+  const s = canyon.sAt(canyon.ni), g = scenicNear(s, 0); scenicW(s, 260, _mw);
+  if (g) for (const q of g.segs) if (s > q.s0 - 120 && s < q.s1 + 120) {
+    if (q.kind === 'coast' && mood.segC !== q) { mood.segC = q; q.hx = undefined; segDir(q, MOOD.coast[todMode].dir, moodDirC); }
+    if (q.kind === 'stone' && mood.segV !== q) { mood.segV = q; q.hx = undefined; segDir(q, MOOD.stone[todMode].dir, moodDirV); }
+  }
+  applyMood(_mw[0], _mw[1]);
+  snowK += (_mw[2] - snowK) * Math.min(1, dt * 1.5);
+  snowfall.update(dt, camera, snowK * 0.75, renderer.domElement.height);
+  birds.mesh.material.color.setHex(_mw[0] > 0.4 ? 0xe9edf0 : 0x1d1d22);
+}
+
+const hemi = new THREE.HemisphereLight(0x7a68b0, 0x2a1d1c, 0.75); scene.add(hemi);
+const ambient = new THREE.AmbientLight(0x3c2c3c, 0.3); scene.add(ambient);
+const fill = new THREE.DirectionalLight(0x9fb0ff, 0.55); scene.add(fill, fill.target);
+const sun = new THREE.DirectionalLight(0xffa060, 2.0);
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { near: 1, far: 300 });
+scene.add(sun, sun.target); shadowOnlyHooks(scene, sun);
+// Where the sun's shadow map lies. Driving: a disc that starts just behind the camera and reaches ~75 m ahead of the car
+// (its rim fades, see look.js). In the garage: only around the car, and much sharper.
+const shade = { r: 0, x: 0, z: 0 }, _sx = new THREE.Vector3(), _sy = new THREE.Vector3(), _sc = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
+function aimSun(dir, yaw) {
+  const r = !running ? 14 : quality === 'high' ? 48 : 42, ahead = running ? r * 0.62 : 0, c = sun.shadow.camera;
+  if (shade.r !== r) { shade.r = r; c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix(); }
+  const texel = 2 * r / sun.shadow.mapSize.x; sun.shadow.normalBias = 0.01 + texel * 2.4; sun.shadow.bias = -0.00015 - texel * 0.0055;
+  _sc.set(sim.x + Math.sin(yaw) * ahead, carY, sim.z + Math.cos(yaw) * ahead); shade.x = _sc.x; shade.z = _sc.z;
+  // move in whole shadow pixels, or the edges of standing shadows crawl
+  _sx.crossVectors(UPV, dir).normalize(); _sy.crossVectors(dir, _sx);
+  const a = _sc.dot(_sx), b = _sc.dot(_sy); _sc.addScaledVector(_sx, Math.round(a / texel) * texel - a).addScaledVector(_sy, Math.round(b / texel) * texel - b);
+  sun.target.position.copy(_sc); sun.position.copy(_sc).addScaledVector(dir, 140);
+  canyon.shade = shade;
+}
+
+// The track is built only when somebody goes there.
+let track = null;
+function ensureTrack() { if (!track) { track = new Track(scene, env, {}); track.group.visible = loc === 'track'; todMaterials(track.group); applyShadowFlags(); } }
+const canyon = new Canyon(scene, env, { shadows: quality !== 'low', dens: { high: 1, medium: 0.7, low: 0.4 }[quality] ?? 0.7 });
+const birds = new Birds(scene), snowfall = new Snowfall(scene, 1000);
+const baseLight = { hemi: hemi.intensity, sun: sun.intensity, fill: fill.intensity, fillCol: fill.color.clone() };
+const sodium = new THREE.Color(1.0, 0.6, 0.3);
+let carEnvMats = [], tunF = 0;
+const smoke = new Smoke(scene, isTouch ? 1100 : 1800);
+const marks = new Marks(scene, 3500);
+let car = null, flames = [], carIdx = store.get('sd-car', 0), colorIdx = store.get('sd-color', null), loc = 'none', livery = store.get('sd-livery', 'plain'), stages = store.get('sd-stages', {});
+if (!(carIdx >= 0 && carIdx < CARS.length)) carIdx = 0;
+const stageOf = (i = carIdx) => stages[CARS[i].id] || 0;
+let tuned = tune(CARS[carIdx], stageOf());
+const def = () => ({ ...CARS[carIdx], phys: tuned.phys, sound: tuned.sound });
+
+let composer, bloom;
+function setupComposer() {
+  const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
+  composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.55, 0.82);
+  // Only lamps glow. A white wall in full sun is brighter than a lit window at dusk, so the limit follows the light of the
+  // hour (glowAt, a little above sunlit white), and it goes by the strongest channel, so that brake lights still count.
+  bloom.materialHighPassFilter.fragmentShader = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; varying vec2 vUv;
+    void main() { vec4 t = texture2D( tDiffuse, vUv ); float m = max( t.r, max( t.g, t.b ) ); gl_FragColor = vec4( t.rgb * smoothstep( luminosityThreshold, luminosityThreshold * 1.35, m ), t.a ); }`;
+  { const set = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => set(Math.ceil(w / 2), Math.ceil(h / 2)); }     // a glow is soft anyway: a quarter of the pixels does it
+  // the pass normally blends its glow back over the picture, which makes the anti-aliased buffer resolve twice;
+  // here the glow stays in its own small buffer and the output pass adds it
+  bloom.render = function (rd, _w, rb) {
+    const ac = rd.autoClear, q = this.fsQuad; rd.getClearColor(this._oldClearColor); this.oldClearAlpha = rd.getClearAlpha(); rd.autoClear = false; rd.setClearColor(this.clearColor, 0);
+    this.highPassUniforms.tDiffuse.value = rb.texture; this.highPassUniforms.luminosityThreshold.value = this.threshold;
+    q.material = this.materialHighPassFilter; rd.setRenderTarget(this.renderTargetBright); rd.clear(); q.render(rd);
+    let src = this.renderTargetBright;
+    for (let i = 0; i < this.nMips; i++) {
+      const m = q.material = this.separableBlurMaterials[i];
+      m.uniforms.colorTexture.value = src.texture; m.uniforms.direction.value = UnrealBloomPass.BlurDirectionX; rd.setRenderTarget(this.renderTargetsHorizontal[i]); rd.clear(); q.render(rd);
+      m.uniforms.colorTexture.value = this.renderTargetsHorizontal[i].texture; m.uniforms.direction.value = UnrealBloomPass.BlurDirectionY; rd.setRenderTarget(this.renderTargetsVertical[i]); rd.clear(); q.render(rd);
+      src = this.renderTargetsVertical[i];
+    }
+    q.material = this.compositeMaterial; this.compositeMaterial.uniforms.bloomStrength.value = this.strength; this.compositeMaterial.uniforms.bloomRadius.value = this.radius; this.compositeMaterial.uniforms.bloomTintColors.value = this.bloomTintColors;
+    rd.setRenderTarget(this.renderTargetsHorizontal[0]); rd.clear(); q.render(rd);
+    grade.uniforms.tGlow.value = this.renderTargetsHorizontal[0].texture;
+    rd.setClearColor(this._oldClearColor, this.oldClearAlpha); rd.autoClear = ac;
+  };
+  composer.addPass(bloom);
+  // tone mapping, colour space and the final grade (vignette, gentle S-curve, fine grain against banding) in one pass
+  const out = grade = new OutputPass();
+  Object.assign(out.uniforms, { t: { value: 0 }, vig: { value: 0.32 }, sat: { value: 1 }, tGlow: { value: null } });
+  const src = out.material.fragmentShader, end = src.lastIndexOf('}');
+  out.material.fragmentShader = src.slice(0, end).replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = texture2D( tDiffuse, vUv ); gl_FragColor.rgb += texture2D( tGlow, vUv ).rgb;').replace('void main() {', `uniform float t, vig, sat; uniform sampler2D tGlow;
+      float gh(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + t) * 43758.5453); }
+      void main() {`) + `
+        vec3 c = clamp(gl_FragColor.rgb, 0.0, 1.0);
+        c = mix(c, c*c*(3.0-2.0*c), 0.32);
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c = max(vec3(0.), mix(vec3(l), c, sat));                              // colour strength of the place
+        c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.96), smoothstep(0.15, 0.75, l));   // cool shade, warm sun
+        vec2 d = vUv - 0.5; c *= 1.0 - vig * dot(d, d) * 2.2;
+        c += (gh(gl_FragCoord.xy) - 0.5) * 0.018;
+        gl_FragColor = vec4(c, 1.0); }`;
+  composer.addPass(out);
+}
+let grade;
+setupComposer();
+
+// resolution: the quality level sets the ceiling, resK is what the frame-rate governor allows of it at the moment
+let resK = 1;
+const pixelRatio = () => Math.max(0.6, Math.min(devicePixelRatio, { high: 2, medium: 1.5, low: 1 }[quality]) * resK);
+function applyQuality() {
+  const hi = quality === 'high', lo = quality === 'low';
+  applyShadowFlags();
+  if (car) setGloss(car.paint, hi); for (const r of remotes.values()) setGloss(r.car.paint, hi);
+  canyon.opt.shadows = !lo; canyon.opt.dens = hi ? 1 : lo ? 0.4 : 0.7;
+  renderer.shadowMap.enabled = !lo; sun.castShadow = !lo;
+  if (car) car.flash.visible = !lo;
+  { const sz = hi ? 2048 : 1536; if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); sun.shadow.map?.dispose(); sun.shadow.map = null; } }
+  { const n = hi && devicePixelRatio < 2 ? 4 : 2; for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== n) { t.samples = n; t.dispose(); } }   // dense phone screens need less smoothing
+  bloom.strength = hi ? 0.55 : 0.5;
+  applyFog();
+  resize();
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setPixelRatio(pixelRatio());
+  renderer.setSize(w, h, false);
+  if (quality !== 'low') { composer._pixelRatio = renderer.getPixelRatio(); composer.setSize(w, h); }
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  still = true;
+}
+addEventListener('resize', resize);
+let still = false;      // a paused picture that has to be drawn once more
+
+// ------------------------------------------------------------ input
+const inp = { throttle: 0, brake: 0, hand: false, steer: 0 };
+const held = new Set();
+const KEYS = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand', ShiftLeft: 'hand' };
+addEventListener('keydown', (e) => {
+  if (running && !paused && KEYS[e.code]) { held.add(KEYS[e.code]); e.preventDefault(); }
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') { held.clear(); return; }
+  if (e.code === 'Escape' && !e.repeat) { if (paused) resume(); else if (running) pause(); }
+  if (e.code === 'Enter' && !running && e.target === document.body) $('start').click();
+  if (!running || paused) return;
+  if (e.code === 'KeyR') resetCar(true);
+  if (e.code === 'KeyC') toggleCam();
+  if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'KeyL') setLights(!lightsOn);
+  if (e.code === 'KeyE' && !e.repeat) { sim.req = 1; if (!sim.manual) setManual(true); }
+  if (e.code === 'KeyQ' && !e.repeat) { sim.req = -1; if (!sim.manual) setManual(true); }
+  if (e.code === 'KeyG') setManual(!sim.manual);
+});
+addEventListener('keyup', (e) => { if (KEYS[e.code]) held.delete(KEYS[e.code]); });
+addEventListener('blur', () => held.clear());
+for (const [id, d] of [['gu', 1], ['gd', -1]]) $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); sim.req = d; $(id).classList.add('on'); setTimeout(() => $(id).classList.remove('on'), 120); });
+function setManual(m) {
+  sim.manual = m; store.set('sd-manual', m);
+  document.body.classList.toggle('manual', m);
+  if (running && !paused) say(m ? (isTouch ? 'Manuel vites: + ve −' : 'Manuel vites: E / Q') : 'Otomatik vites');
+}
+for (const el of document.querySelectorAll('[data-k]')) {
+  const k = el.dataset.k;
+  const down = (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); held.add(k); el.classList.add('on'); };
+  const up = (e) => { e.preventDefault(); held.delete(k); el.classList.remove('on'); };
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('lostpointercapture', up);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+// sliding wheel: touch anywhere on it and slide; the further, the more lock (a little slide = a little steering)
+let slide = null;
+{ const sw = $('sw'), knob = sw.firstElementChild; let id = null, x0 = 0;
+  const set = (x) => { const R = sw.clientWidth * 0.36, v = Math.max(-1, Math.min(1, (x - x0) / R)); slide = Math.sign(v) * Math.pow(Math.abs(v), 1.25); knob.style.transform = `translateX(${v * R}px) rotate(${v * 70}deg)`; };
+  sw.addEventListener('pointerdown', (e) => { e.preventDefault(); if (id !== null) return; id = e.pointerId; sw.setPointerCapture?.(id); x0 = e.clientX; set(x0); });
+  sw.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(e.clientX); });
+  const up = (e) => { if (e.pointerId !== id) return; id = null; slide = null; knob.style.transform = ''; };
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) sw.addEventListener(n, up);
+}
+let thrRamp = 0;
+function readInput(dt = 1 / 60) {
+  // throttle ramps (0.3 s up, 0.17 s down) so short taps feather the angle
+  const want = held.has('gas') ? 1 : 0;
+  thrRamp += Math.sign(want - thrRamp) * Math.min(Math.abs(want - thrRamp), dt * (want > thrRamp ? 3.3 : 6));
+  inp.throttle = thrRamp;
+  inp.brake = held.has('brake') ? 1 : 0;
+  inp.hand = held.has('hand');
+  inp.steer = slide ?? (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
+}
+
+// ------------------------------------------------------------ audio
+let audio = null, muted = store.get('sd-muted', false), volume = store.get('sd-vol', 0.8); if (!(volume > 0 && volume <= 1)) volume = 0.8;
+async function startAudio() {
+  if (audio) { audio.ctx.resume(); return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+  const master = ctx.createGain(); master.gain.value = muted ? 0 : volume;
+  const comp = ctx.createDynamicsCompressor();
+  Object.assign(comp, {}); comp.threshold.value = -12; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.012; comp.release.value = 0.15;
+  const clip = ctx.createWaveShaper(); const cv = new Float32Array(2048);
+  for (let i = 0; i < 2048; i++) { const x = (i / 1023.5 - 1) * 1.6; cv[i] = Math.tanh(x) / Math.tanh(1.6); }
+  clip.curve = cv; clip.oversample = '2x';
+  master.connect(comp); comp.connect(clip); clip.connect(ctx.destination);
+  const conv = ctx.createConvolver(); conv.buffer = makeIR(ctx);
+  const wet = ctx.createGain(); wet.gain.value = 0.9; conv.connect(wet); wet.connect(master);
+  // slapback from nearby walls: short feedback delay, its level follows the surroundings (street canyon, tunnel)
+  const slapIn = ctx.createGain(), dly = ctx.createDelay(0.2), fb = ctx.createGain(), slapLP = ctx.createBiquadFilter(), slap = ctx.createGain();
+  dly.delayTime.value = 0.034; fb.gain.value = 0.38; slapLP.type = 'lowpass'; slapLP.frequency.value = 2600; slap.gain.value = 0.1;
+  slapIn.connect(dly); dly.connect(slapLP); slapLP.connect(fb); fb.connect(dly); slapLP.connect(slap); slap.connect(master);
+  let send, mode;
+  try {
+    await ctx.audioWorklet.addModule(new URL('./synth.js', import.meta.url));
+    const node = new AudioWorkletNode(ctx, 'sahin-synth', { numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 2] });
+    node.connect(master, 0); node.connect(conv, 1); node.connect(slapIn, 0);
+    send = (m) => node.port.postMessage(m); mode = 'worklet';
+  } catch (err) {
+    mode = 'script:' + err;
+    const s = new Synth(ctx.sampleRate);
+    const sp = ctx.createScriptProcessor(2048, 0, 2);
+    let sl = new Float32Array(2048), sr = new Float32Array(2048);
+    sp.onaudioprocess = (e) => {
+      const L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1), n = L.length;
+      if (sl.length < n) { sl = new Float32Array(n); sr = new Float32Array(n); }
+      s.render(L, R, sl, sr, n);
+      for (let i = 0; i < n; i++) { L[i] += sl[i] * 0.25; R[i] += sr[i] * 0.25; }
+    };
+    sp.connect(master); sp.connect(slapIn);
+    send = (m) => s.msg(m);
+  }
+  await ctx.resume();
+  audio = { ctx, master, send, mode, wet, slap, fb, dly };
+  send({ prof: def().sound, p: { on: 1, limit: def().phys.rpmLimit } });
+}
+function makeIR(ctx) {
+  const len = Math.floor(ctx.sampleRate * 1.8), b = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch); let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / ctx.sampleRate;
+      const k = 0.15 + 0.85 * Math.exp(-t / 0.5);
+      lp += ((Math.random() * 2 - 1) - lp) * k;
+      d[i] = t < 0.012 ? 0 : lp * Math.exp(-t / 0.42) * 0.6;
+    }
+    for (const [t, a] of [[0.068, 0.5], [0.11, 0.35], [0.163, 0.3], [0.24, 0.2]]) { const i = Math.floor((t + ch * 0.007) * ctx.sampleRate); d[i] += a; d[i + 1] += a * 0.6; }
+  }
+  return b;
+}
+function toggleMute() {
+  muted = !muted; store.set('sd-muted', muted);
+  if (audio) audio.master.gain.setTargetAtTime(muted ? 0 : volume, audio.ctx.currentTime, 0.05);
+  $('vol').value = muted ? 0 : Math.round(volume * 100);
+  if (running) say(muted ? 'Ses kapalı' : 'Ses açık');
+}
+document.addEventListener('visibilitychange', () => { if (!audio) return; document.hidden || paused ? audio.ctx.suspend() : audio.ctx.resume(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused && !net.game) pause(); });
+
+// ------------------------------------------------------------ game state
+const sim = new Car(tuned.phys);
+let physMode = store.get('sd-phys', 'drift') === 'real' ? 'real' : 'drift';
+sim.mode = physMode;
+function setPhys(m) { physMode = m; store.set('sd-phys', m); sim.mode = m; sim.w = null; sim.tc = tcLevel; }
+// traction control (realistic physics only): 0 off, 1 sport, 2 on
+let tcLevel = +store.get('sd-tc', 1); if (![0, 1, 2].includes(tcLevel)) tcLevel = 1; sim.tc = tcLevel;   // Spor by default
+function setTC(l) { tcLevel = l; store.set('sd-tc', l); sim.tc = l; }
+// car meshes come from Blender-built GLB files, loaded on first use (the rest preload in the background)
+let carReq = 0;
+const disposeOwn = (root) => root.traverse((o) => { if (o.userData.own) o.geometry.dispose(); });
+let modelsJob = null;
+const allModels = () => (modelsJob ??= Promise.all(CARS.map((c) => loadCarModel(c.id).catch(() => {}))));
+// traffic: the game's own car models in everyday colours, some of them taxis
+const TCOL = [0xcfcfca, 0xcfcfca, 0x111114, 0x8a8d92, 0x5d6066, 0x1d2f55, 0x6b1218, 0xc9c3b4, 0x2b3a33];
+const CK = ['car', 'truck', 'car', 'lorry', 'car', 'minibus', 'car', 'bus', 'car', 'van', 'car', 'car'];
+// everyday traffic: mostly saloons and hatchbacks, a sports car now and then; the taxis are the old family saloon
+const STREET = [3, 4, 0, 5, 4, 3, 5, 0, 4, 1, 3, 5, 0, 2, 4, 3];
+const streetCar = (i, taxi) => CARS[taxi ? 0 : STREET[i % STREET.length]];
+const envNow = () => envs[todMode] || env;
+async function setCar(i, ci = colorIdx, lv = livery) {
+  carIdx = i; colorIdx = ci; livery = lv; store.set('sd-car', i); store.set('sd-color', ci); store.set('sd-livery', lv);
+  const d = CARS[i];
+  tuned = tune(d, stageOf(i));
+  const req = ++carReq;
+  if (!carModelReady(d.id) || !roadModelReady(d.id)) {
+    $('carinfo').textContent = 'Araba yükleniyor…';
+    // without the road model the detailed one is driven
+    try { await Promise.all([loadCarModel(d.id), loadRoadModel(d.id).catch((e) => console.warn(e))]); } catch (e) { console.error(e); $('carinfo').textContent = 'Araba yüklenemedi. Bağlantını kontrol edip tekrar seç.'; return; }
+    renderGarage();
+    if (req !== carReq) return;
+  }
+  if (car) { scene.remove(car.root); disposeOwn(car.root); }
+  try { car = buildCar(d, ci === null ? d.color : COLORS[ci], env, lv); }
+  catch (e) { console.error(e); delete CUSTOM[d.id]; say('Model araca oturtulamadı, orijinal model kullanılıyor'); car = buildCar(d, ci === null ? d.color : COLORS[ci], env, lv); }
+  if (!car.custom || !car.custom.anims) mergeCar(car);
+  setLights(lightsOn, true);
+  todMaterials(car.root, true);
+  scene.add(car.root);
+  if (cockpit) cockpit.dispose();
+  cockpit = new Cockpit(d, car); cockpit.active = camMode === 2 && running;
+  flames = car.tips.map((p) => new Flame(car.body, p));
+  carEnvMats = []; car.root.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m.envMap && !carEnvMats.some((q) => q[0] === m)) carEnvMats.push([m, m.envMapIntensity]); });
+  sim.setParams(tuned.phys);
+  audio?.send({ prof: tuned.sound, p: { limit: tuned.phys.rpmLimit } });
+  applyShadowFlags(); setGloss(car.paint, quality === 'high'); car.flash.visible = quality !== 'low';
+  still = true;
+}
+// headlights: L key / HUD button; a custom model's own animation (pop-up lamps...) follows them
+let lightsOn = store.get('sd-lights', true) !== false;
+function setLights(on, instant = false) {
+  lightsOn = on; store.set('sd-lights', on);
+  if (!car) return;
+  car.spotOn = on;          // the lamp itself always stays in the scene: adding or removing a light rebuilds every shader
+  car.headMat.color.setRGB(1, 0.95, 0.85).multiplyScalar(on ? 4 : 0.25);
+  car.custom?.lights?.(on, instant);
+  $('lightsBtn').setAttribute('aria-checked', on); still = true;
+}
+// collapse the car's static parts into one mesh per material (≈75 draw calls -> ≈20); moving parts keep their own groups
+function mergeCar(c) {
+  const holders = [c.root, c.body, ...(c.slots || [])]; for (const w of c.wheels) holders.push(w.pivot, w.spin);
+  const stop = new Set(holders);
+  c.root.updateMatrixWorld(true);
+  for (const h of holders) {
+    const inv = new THREE.Matrix4().copy(h.matrixWorld).invert(), groups = new Map(), found = [];
+    const walk = (o) => { for (const ch of o.children) { if (stop.has(ch)) continue; if (ch === c.caster) continue; if (ch.isMesh && !Array.isArray(ch.material) && !ch.material.transparent && ch.renderOrder === 0 && !ch.isInstancedMesh) found.push(ch); walk(ch); } };
+    walk(h);
+    for (const m of found) {
+      if (m.children.some((q) => !q.isMesh)) continue;
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      // the models store positions as whole numbers, which cannot hold metres: expand before transforming
+      for (const k of ['position', 'normal']) { const t = g.attributes[k]; if (!t || (t.array instanceof Float32Array && !t.isInterleavedBufferAttribute)) continue; const f = new Float32Array(t.count * 3); for (let i = 0; i < t.count; i++) { f[i * 3] = t.getX(i); f[i * 3 + 1] = t.getY(i); f[i * 3 + 2] = t.getZ(i); } g.setAttribute(k, new THREE.BufferAttribute(f, 3)); }
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const key = m.material.uuid + '|' + Object.keys(g.attributes).sort().join(',');
+      if (!groups.has(key)) groups.set(key, { mat: m.material, list: [], src: [] });
+      groups.get(key).list.push(g); groups.get(key).src.push(m);
+    }
+    for (const { mat, list, src } of groups.values()) {
+      if (src.length < 2) continue;
+      const merged = mergeGeometries(list); if (!merged) continue;
+      for (const m of src) m.parent.remove(m);
+      const mesh = new THREE.Mesh(merged, mat); mesh.userData.own = true; h.add(mesh);
+    }
+  }
+}
+// the simple stand-in throws the shadow; a car without one (the player's own model) throws its own
+function applyShadowFlags() { car?.root.traverse((o) => { if (o.isMesh) o.castShadow = quality !== 'low' && (!car.caster || o === car.caster); }); }
+function startPos() {
+  const k = net.game ? net.slot() : 0;
+  if (loc === 'track') {
+    if (!net.game) return track.spawn(track.N - 30);
+    const i = track.N - 30 - 9 * (k >> 1), side = k % 2 ? -2.6 : 2.6, [x, z, psi] = track.spawn(i);
+    return [x + track.tz[i] * side, z - track.tx[i] * side, psi];
+  }
+  if (loc === 'canyon') {
+    const [x, z, psi] = canyon.start(-12 * (k >> 1));
+    const off = k % 2 ? 3.5 : 0;
+    return [x + Math.cos(psi) * -off, z - Math.sin(psi) * -off, psi];
+  }
+  return [0, 0, 0];          // before a place is chosen
+}
+// How far the world is drawn. The fog is fully opaque at that distance, so whatever is built or culled out there
+// appears and disappears inside the haze, and the camera's far plane stops the GPU from drawing beyond it.
+function viewRange(l = loc) {
+  const q = quality === 'high' ? 0 : quality === 'medium' ? 1 : 2;
+  return (l === 'canyon' ? [620, 480, 360] : [760, 600, 450])[q];
+}
+function applyFog() {
+  const R = viewRange(), T = TOD[todMode], l0 = loc;
+  // a light haze close up (thinner by day), thickening to solid fog colour at the edge of the drawn world
+  // on the coast road the air is clear: the haze only takes over far out, and the sea runs to the horizon
+  const k = l0 === 'canyon' ? Math.max(0, mood.c) : 0, e = k * k * (3 - 2 * k), Rc = R * (1 + 0.4 * e), near = R * (T && T.fogK < 1 ? 0.42 : 0.3);
+  scene.fog.near = near + (Rc * 0.42 - near) * e; scene.fog.far = R + (Rc * 2.1 - R) * e;
+  camera.far = e > 0.001 ? 9000 : R + 40; camera.updateProjectionMatrix();
+  { const q = seaUniforms(), b = backUniforms(); q.hN.value = R * 0.5 + e * 150; q.hF.value = R + (6500 - R) * e; q.hMax.value = 1 - 0.12 * e; b.hN.value = scene.fog.near; b.hF.value = scene.fog.far * 1.25; b.hMax.value = 0.7; }
+  try { canyon.view = Rc; } catch (err) { /* not built yet */ }
+}
+let locReq = 0;
+const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+function busy(text, p = 0) {
+  const el = $('splash');
+  if (text === null) { el.querySelector('i').style.width = '100%'; el.classList.add('gone'); return; }
+  el.classList.remove('gone'); el.querySelector('i').style.width = Math.round(8 + p * 90) + '%'; $('loadmsg').textContent = text;
+}
+async function setLoc(l) {
+  const my = ++locReq, boot = loc === 'none';
+  if ((l === 'track' && !track) || (l === 'canyon' && !canyon.warmed)) {
+    if (!boot) $('splash').classList.add('over');
+    busy({ track: 'Pist hazırlanıyor…', canyon: 'Yol hazırlanıyor…' }[l], 0.35); await nextPaint();
+    try { if (l === 'track') ensureTrack(); else canyon.warm(); }
+    catch (e) { console.error(e); if (boot) return setLoc('canyon'); busy(null); say('Bu yer yüklenemedi, bağlantını kontrol et', 'bad'); return; }
+    if (my !== locReq) return;
+  }
+  loc = l; store.set('sd-loc', l);
+  for (const [k, w] of [['track', track], ['canyon', canyon]]) if (w) { w.group.visible = l === k; w.group.matrixWorldAutoUpdate = l === k; }
+  document.body.classList.toggle('trackmode', l === 'track');
+  applyFog();
+  lap.reset();
+  resetCar();
+  if (car) {
+    if (l === 'canyon') { canyon.update(sim.x, sim.z, 0, null); }
+    busy('Son hazırlık…', 0.75); await nextPaint(); await precompile();
+    if (my !== locReq) return;
+  }
+  gov.reset(); busy(null);
+}
+// build every shader of the place before the first frame of it is shown, instead of stopping the game later on
+async function precompile() {
+  const off = [track, canyon].filter((w) => w && !w.group.visible).map((w) => w.group);
+  for (const o of off) scene.remove(o);
+  let job; const rt = renderer.getRenderTarget();
+  try { renderer.setRenderTarget(quality === 'low' ? null : composer.renderTarget1); job = renderer.compileAsync(scene, camera); }
+  catch (e) { console.warn(e); } finally { renderer.setRenderTarget(rt); for (const o of off) scene.add(o); }
+  await Promise.race([job, new Promise((r) => setTimeout(r, 15000))]);
+}
+const lap = {
+  start: null, best: store.get('sd-lap', null), last: null, cp: 0, prevI: null,
+  reset() { this.start = null; this.cp = 0; this.prevI = null; this.last = null; },
+  update(now) {
+    if (loc !== 'track') return;
+    const i = track.nearest(sim.x, sim.z, 'lap').i, N = track.N;
+    if (this.prevI !== null) {
+      const crossed = this.prevI > N - 60 && i < 60;
+      const q = Math.floor(i / (N / 4));
+      if (q === this.cp + 1 && q <= 3) this.cp = q;
+      if (crossed) {
+        if (this.start !== null && this.cp === 3) {
+          const t = (now - this.start) / 1000; this.last = t;
+          if (this.best === null || t < this.best) { this.best = t; store.set('sd-lap', t); say('EN İYİ TUR ' + fmtT(t), 'gold'); } else say('TUR ' + fmtT(t), 'bank');
+        }
+        this.start = now; this.cp = 0;
+      }
+    }
+    this.prevI = i;
+  },
+};
+const fmtT = (t) => t === null ? '–' : Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
+let headYaw = 0;
+let running = false, camMode = 0, total = 0, best = store.get('sd-best', 0);
+const drift = { active: false, pts: 0, time: 0, cool: 0, near: 0, mult: 1 };
+const nearCD = new Map();
+function resetCar(inPlace = false) {
+  camPrev.ok = false;
+  const START = (inPlace && loc === 'canyon' && canyon.respawn(sim.x, sim.z)) || startPos();
+  sim.reset(...START);
+  smoke.clear(); marks.clear();
+  drift.active = false; drift.pts = 0; drift.time = 0;
+  camYaw = START[2];
+}
+let camYaw = 0;
+let cockpit = null, wheelRange = store.get('sd-wheel', 540);
+const CAMN = ['Yakın', 'Uzak', 'Kokpit'];
+function toggleCam() { camMode = (camMode + 1) % 3; $('camname').textContent = CAMN[camMode]; if (running && !paused) say('Kamera: ' + CAMN[camMode].toLocaleLowerCase('tr')); still = true; if (cockpit) cockpit.active = camMode === 2 && running; }
+
+// messages
+const msgBox = $('msgs');
+function say(text, cls = '') {
+  const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text;
+  msgBox.prepend(d);
+  setTimeout(() => d.classList.add('out'), 1500);
+  setTimeout(() => d.remove(), 2100);
+  while (msgBox.children.length > 4) msgBox.lastChild.remove();
+}
+const NF = new Intl.NumberFormat('tr-TR');
+const fmt = (n) => NF.format(Math.round(n));
+
+// ------------------------------------------------------------ backfire
+const pops = [];
+let prevLc = false, prevThr = 0, prevGas = false, prevGear = 0, prevCut = false, shake = 0, cheer = 0, flashV = 0;
+// stock cars only burble now and then; the louder, flame-spitting behaviour comes with each stage
+function popNow(s, flameMin = 0) {
+  const S = tuned.sound, vis = Math.max(s * S.flame, flameMin * s);
+  if (vis > 0.18) { for (const f of flames) f.fire(vis); myPc++; }
+  flashV = Math.max(flashV, vis > 0.18 ? vis : 0);
+  shake = Math.max(shake, 0.1 * vis);
+  audio?.send({ pop: s, pan: -0.25 });
+  if (vis < 0.3) return;
+  const w = new THREE.Vector3().copy(car.tips[0]).add(new THREE.Vector3(0, 0, -0.3)).applyMatrix4(car.root.matrixWorld);
+  const bx = -Math.sin(sim.psi), bz = -Math.cos(sim.psi);
+  for (let i = 0; i < 3; i++) smoke.emit(w.x, carY + 0.35, w.z, sim.vx * 0.5 + bx * 3 + (Math.random() - 0.5), 0.4, sim.vz * 0.5 + bz * 3 + (Math.random() - 0.5), 0.35, 1.6, 1.2, 0.35 * vis, 1.2 * vis);
+}
+function backfires(t, dt) {
+  const thr = inp.throttle, rpm = sim.rpm, S = tuned.sound, pr = S.popRate, L = sim.P.rpmLimit;
+  const gasNow = held.has('gas');
+  if (prevGas && !gasNow && thr > 0.5 && rpm > L * 0.6 && Math.random() < Math.min(0.9, 0.38 * pr)) {
+    const n = 1 + (Math.random() * (0.6 + 1.6 * pr) | 0);
+    let tt = t + 0.04 + Math.random() * 0.05;
+    for (let i = 0; i < n; i++) { pops.push([tt, 0.55 + Math.random() * 0.4]); tt += 0.07 + Math.random() * 0.14; }
+  }
+  if (thr < 0.1 && rpm > L * 0.5 && sim.speed > 3 && Math.random() < dt * 1.6 * pr) pops.push([t, 0.25 + Math.random() * 0.35]);
+  if (sim.gear > prevGear && Math.random() < S.upPop) pops.push([t + 0.02, 0.8 + Math.random() * 0.2]);
+  if (sim.gear > prevGear && sim.alsOn && !sim.lcOn) pops.push([t + 0.02, 0.7 + Math.random() * 0.3, 0.9]);   // anti-lag bang on the shift
+  if (sim.cutting && !prevCut && Math.random() < 0.2 * pr && !sim.lcOn) pops.push([t, 0.45 + Math.random() * 0.35]);
+  // launch control / anti-lag: the retarded spark keeps lighting fuel in the manifold -> bangs and flames on the two-step
+  if (sim.lcOn) {
+    if (sim.cutting && !prevCut && Math.random() < 0.6) pops.push([t + Math.random() * 0.03, 0.55 + Math.random() * 0.45, 0.9]);
+    if (Math.random() < dt * (sim.P.turbo ? 7 : 4)) pops.push([t, 0.4 + Math.random() * 0.5, 0.8]);
+  }
+  if (sim.lcOn !== prevLc) { if (sim.lcOn && running) say('LAUNCH CONTROL · ' + fmt(sim.lcRpm) + ' rpm' + (sim.P.turbo ? ' · anti-lag' : ''), 'gold'); prevLc = sim.lcOn; }
+  prevThr = thr; prevGas = gasNow; prevGear = sim.gear; prevCut = sim.cutting;
+  for (let i = pops.length - 1; i >= 0; i--) if (pops[i][0] <= t) { popNow(pops[i][1], pops[i][2] || 0); pops.splice(i, 1); }
+}
+
+// ------------------------------------------------------------ scoring
+function scoring(dt, hit) {
+  const kmh = sim.speed * 3.6, ang = Math.abs(sim.beta) * 57.3;
+  if (hit > 3.5) {
+    audio?.send({ hit: Math.min(1.2, hit / 12) });
+    shake = Math.max(shake, Math.min(0.35, hit * 0.02));
+    if (drift.active && drift.pts > 50) say('ÇARPTIN! ' + fmt(drift.pts * drift.mult) + ' puan yandı', 'bad');
+    drift.active = false; drift.pts = 0; drift.time = 0; drift.near = 0;
+  }
+  if (sim.inDrift && kmh > 20 && ang > 10 && sim.u > 0) {
+    if (!drift.active) { drift.active = true; drift.pts = 0; drift.time = 0; drift.near = 0; }
+    drift.cool = 0; drift.time += dt;
+    drift.pts += kmh * ang * 0.32 * dt;
+    // near misses
+    const nearList = loc === 'canyon' ? canyon.traffic.filter((c) => Math.hypot(c.x - sim.x, c.z - sim.z) < 8).map((c, i) => ({ x: c.x, z: c.z, r: 1.6, name: 'Trafik ' + canyon.traffic.indexOf(c) })) : [];
+    for (const c of nearList) {
+      const d = Math.hypot(sim.x - c.x, sim.z - c.z) - c.r;
+      const cd = nearCD.get(c.name) || 0;
+      if (d < 2.4 && performance.now() > cd) {
+        nearCD.set(c.name, performance.now() + 2500);
+        drift.pts += 900; drift.near++;
+        say('YAKIN GEÇİŞ · ' + c.name + ' +900', 'good');
+        cheer = Math.min(1.5, cheer + 0.4); audio?.send({ cheer: 0.4 });
+      }
+    }
+    const wall = loc === 'canyon' ? canyon.wallDist(sim.x, sim.z) : track.wallDist(sim.x, sim.z, 'score');
+    if (wall < 2.6 && performance.now() > (nearCD.get('wall') || 0)) {
+      nearCD.set('wall', performance.now() + 2000);
+      drift.pts += 600; drift.near++;
+      say('DUVAR DİBİ +600', 'good');
+      cheer = Math.min(1.5, cheer + 0.5); audio?.send({ cheer: 0.5 });
+    }
+    drift.mult = Math.min(8, 1 + Math.floor(drift.time / 2.5) + Math.floor(drift.near / 2));
+  } else if (drift.active) {
+    drift.cool += dt;
+    if (drift.cool > 0.9) {
+      const g = Math.round(drift.pts * drift.mult);
+      total += g;
+      if (g > best) { best = g; store.set('sd-best', best); if (g > 1500) say('YENİ REKOR!', 'gold'); }
+      if (g > 200) say('+' + fmt(g) + (g > 20000 ? '  EFSANE DRİFT' : g > 8000 ? '  SÜPER DRİFT' : ''), 'bank');
+      cheer = Math.min(1.5, cheer + g / 15000); audio?.send({ cheer: Math.min(1, g / 15000) });
+      drift.active = false; drift.pts = 0;
+    }
+  }
+}
+
+// ------------------------------------------------------------ HUD
+const tach = $('tach'), tg = tach.getContext('2d');
+const map = $('map'), mg = map.getContext('2d');
+let hudCache = {};
+const hudSize = { t: 0, w: 0, h: 0 };
+const measureHud = () => { hudSize.t = tach.clientWidth; hudSize.w = map.clientWidth; hudSize.h = map.clientHeight; };
+if (window.ResizeObserver) { const ro = new ResizeObserver(measureHud); ro.observe(tach); ro.observe(map); }
+function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
+function drawTach() {
+  const dpr = Math.min(2, devicePixelRatio), S = hudSize.t;
+  if (tach.width !== S * dpr) { tach.width = tach.height = S * dpr; }
+  const g = tg; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, S, S);
+  const cx = S / 2, cy = S / 2, R = S * 0.44;
+  const L = sim.P.rpmLimit, top = Math.ceil(L / 1000) + 1;
+  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, ang = (r) => a0 + (a1 - a0) * Math.min(r, top * 1000) / (top * 1000);
+  g.lineWidth = S * 0.05; g.lineCap = 'butt';
+  g.strokeStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.arc(cx, cy, R, a0, a1); g.stroke();
+  g.strokeStyle = 'rgba(230,40,40,0.55)'; g.beginPath(); g.arc(cx, cy, R, ang(L - 600), a1); g.stroke();
+  const rpm = sim.rpm;
+  g.strokeStyle = rpm > L - 600 ? '#ff3b30' : '#fff'; g.beginPath(); g.arc(cx, cy, R, a0, ang(rpm)); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = `700 ${S * 0.07}px "Exo 2", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i <= top; i++) { const a = ang(i * 1000); g.fillText(i, cx + Math.cos(a) * R * 0.76, cy + Math.sin(a) * R * 0.76); }
+  g.fillStyle = '#fff'; g.font = `italic 900 ${S * 0.25}px "Exo 2", sans-serif`;
+  g.fillText(Math.round(sim.speed * 3.6), cx, cy + S * 0.02);
+  g.font = `700 ${S * 0.065}px "Exo 2", sans-serif`; g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillText('km/sa', cx, cy + S * 0.17);
+  g.font = `italic 900 ${S * 0.13}px "Exo 2", sans-serif`; g.fillStyle = sim.cutting ? '#ff3b30' : '#ffcf4a';
+  g.fillText(sim.reverse ? 'R' : String(sim.gear + 1), cx, cy + S * 0.33);
+  g.font = `700 ${S * 0.055}px "Exo 2", sans-serif`; g.fillStyle = 'rgba(255,255,255,0.55)';
+  g.fillText(sim.manual ? 'MANUEL' : 'OTO', cx, cy - S * 0.2);
+  if (physMode === 'real' && tcLevel) {   // traction control lamp: dim when armed, amber flashing when it is cutting
+    const on = sim.tcOn && (performance.now() / 90 | 0) % 2;
+    g.font = `800 ${S * 0.06}px "Exo 2", sans-serif`; g.fillStyle = on ? '#ffb020' : 'rgba(255,255,255,0.3)';
+    g.fillText(tcLevel === 1 ? 'TC S' : 'TC', cx + S * 0.26, cy + S * 0.33);
+  }
+  if (sim.manual && rpm > L - 550 && !sim.reverse && sim.gear < sim.P.gears.length - 1 && (performance.now() / 70 | 0) % 2) {
+    g.fillStyle = '#4dd2ff'; for (const dx of [-0.12, 0, 0.12]) { g.beginPath(); g.arc(cx + dx * S, cy - S * 0.31, S * 0.03, 0, 7); g.fill(); }
+  }
+}
+function drawMap() {
+  const dpr = Math.min(2, devicePixelRatio), W = hudSize.w, H = hudSize.h;
+  if (map.width !== W * dpr) { map.width = W * dpr; map.height = H * dpr; }
+  const g = mg; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if (loc === 'track') {
+    if (!track.bb) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < track.N; i++) { a = Math.min(a, track.px[i]); b = Math.max(b, track.px[i]); c = Math.min(c, track.pz[i]); d = Math.max(d, track.pz[i]); } track.bb = [a, b, c, d]; }
+    const [x0, x1, z0, z1] = track.bb, sc = Math.min((W - 12) / (x1 - x0), (H - 12) / (z1 - z0));
+    const X = (x) => W / 2 - (x - (x0 + x1) / 2) * sc, Z = (z) => H / 2 - (z - (z0 + z1) / 2) * sc;
+    g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3; g.beginPath();
+    for (let i = 0; i <= track.N; i += 8) { const k = i % track.N; i ? g.lineTo(X(track.px[k]), Z(track.pz[k])) : g.moveTo(X(track.px[k]), Z(track.pz[k])); }
+    g.closePath(); g.stroke();
+    g.fillStyle = '#fff'; g.fillRect(X(track.px[0]) - 3, Z(track.pz[0]) - 3, 6, 6);
+    g.fillStyle = '#4fc3ff';
+  for (const r of remotes.values()) if (r.car.root.visible) { g.beginPath(); g.arc(X(r.car.root.position.x), Z(r.car.root.position.z), 3.5, 0, 7); g.fill(); }
+  g.save(); g.translate(X(sim.x), Z(sim.z)); g.rotate(sim.psi + Math.PI);
+    g.fillStyle = '#ff3b30'; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(-5, 6); g.closePath(); g.fill(); g.restore();
+    return;
+  }
+  canyon.drawMap(g, W, H, { x: sim.x, z: sim.z }, isTouch ? 260 : 340);
+  g.save(); g.translate(W / 2, H / 2); g.rotate(Math.PI - sim.psi);
+  g.fillStyle = '#ff3b30'; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(-5, 6); g.closePath(); g.fill(); g.restore();
+}
+let hudT = 0, hudN = 0, shownT = -1, shownB = -1;
+function updateHud(dt = 1 / 60) {
+  // the numbers and dials are redrawn ~30 times a second, the map ~15: nobody sees more, and canvas drawing is not free
+  if ((hudT += dt) < 0.03) return; hudT = 0; hudN++;
+  if (shownT !== total) { shownT = total; setText('total', fmt(total)); }
+  if (shownB !== best) { shownB = best; setText('best', fmt(best)); }
+  const show = drift.active && drift.pts > 30;
+  if (hudCache.dshow !== show) { hudCache.dshow = show; $('drift').classList.toggle('show', show); }
+  if (show) {
+    setText('dpts', fmt(drift.pts));
+    setText('dmult', '×' + drift.mult);
+    setText('dang', Math.round(Math.abs(sim.beta) * 57.3) + '°');
+  }
+  if (loc === 'track') setText('lap', 'Tur ' + (lap.start === null ? '–' : fmtT((performance.now() - lap.start) / 1000)) + '  ·  En iyi ' + fmtT(lap.best));
+  drawTach(); if (hudN & 1) drawMap();
+}
+
+// ------------------------------------------------------------ camera + visuals
+const tmpV = new THREE.Vector3(), look = new THREE.Vector3();
+const menuBox = { w: 0, h: 0, x: 0, y: 0, up: false };
+let carY = 0, tiltP = 0, tiltR = 0, camBase = 0;
+const camPrev = { x: 0, z: 0, y: 0, ok: false };
+let puffF = false;
+let roll = 0, pitch = 0, fov = 62, emitAcc = [0, 0], accF = 0, accL = 0;
+const prevV = [0, 0];
+const lerpAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+function visuals(dt, t) {
+  {
+    if (loc === 'canyon') canyon.yRef = carY;          // which surface we are on where roads cross over each other
+    const sp = Math.sin(sim.psi), cp = Math.cos(sim.psi), y = groundH(sim.x, sim.z);
+    const pf = Math.atan((groundH(sim.x + sp * 1.3, sim.z + cp * 1.3) - groundH(sim.x - sp * 1.3, sim.z - cp * 1.3)) / 2.6);
+    const rl = Math.atan((groundH(sim.x + cp * 0.8, sim.z - sp * 0.8) - groundH(sim.x - cp * 0.8, sim.z + sp * 0.8)) / 1.6);
+    carY += (y - carY) * (Math.abs(y - carY) > 3 ? 1 : Math.min(1, dt * 30));
+    tiltP += (-pf - tiltP) * Math.min(1, dt * 12); tiltR += (rl - tiltR) * Math.min(1, dt * 12);
+    car.root.position.set(sim.x, carY, sim.z);
+    car.root.rotation.set(tiltP, sim.psi, tiltR, 'YXZ');
+  }
+  // body lean from the real acceleration in the car's frame: leans to the outside of the turn, squats under power
+  const idt = 1 / Math.max(dt, 1e-3);
+  const awx = (sim.vx - prevV[0]) * idt, awz = (sim.vz - prevV[1]) * idt; prevV[0] = sim.vx; prevV[1] = sim.vz;
+  const sp = Math.sin(sim.psi), cp = Math.cos(sim.psi);
+  accF += ((awx * sp + awz * cp) - accF) * Math.min(1, dt * 8);
+  accL += ((awx * cp - awz * sp) - accL) * Math.min(1, dt * 8);
+  roll += (Math.max(-0.075, Math.min(0.075, accL * 0.008)) - roll) * Math.min(1, dt * 7);
+  pitch += (Math.max(-0.03, Math.min(0.022, -accF * 0.0028)) - pitch) * Math.min(1, dt * 6);
+  car.detail(!running);
+  car.body.rotation.set(pitch, 0, roll);
+  car.body.position.y = Math.sin(t * 31) * 0.004 * Math.min(1, sim.rpm / 7000);
+  for (const w of car.wheels) {
+    if (w.front) w.pivot.rotation.y = sim.delta;
+    w.spin.rotation.x = w.front ? sim.wheelRot : sim.rearRot;
+  }
+  const braking = inp.brake > 0 && !sim.reverse || inp.hand;
+  car.tailMat.color.setRGB(1, 0.06, 0.04).multiplyScalar(braking ? 5 : 1.6);
+  if (car.custom && car.custom.mixer) car.custom.mixer.update(dt);
+  car.root.updateMatrixWorld();
+
+  // tyre smoke + marks
+  const slip = Math.max(0, Math.min(1, (Math.abs(sim.slipR) - 0.1) * 2.4), Math.min(1, sim.spin / 7), inp.hand && sim.speed > 3 ? 0.6 : 0);
+  mySlip = slip; myBrake = braking;
+  const rate = (quality === 'high' ? 85 : 50) * slip;
+  // four-wheel drive: under power the front tyres smoke too (every other puff, so the total stays the same)
+  const front = car.frontZ && sim.spin > 1.2 && slip > 0.12 && (puffF = !puffF);
+  for (let i = 0; i < 2; i++) {
+    const lx = i ? -car.track : car.track;
+    tmpV.set(lx, 0.1, front ? car.frontZ : car.rearZ).applyMatrix4(car.root.matrixWorld);
+    if (front) { /* the skid marks stay with the rear tyres */ } else if (slip > 0.12) marks.add(i, tmpV.x, tmpV.z, Math.min(0.75, 0.25 + slip * 0.6), 0.24, loc === 'canyon' ? groundH(tmpV.x, tmpV.z) + 0.05 : 0.015); else marks.break(i);
+    emitAcc[i] += rate * dt;
+    while (emitAcc[i] >= 1) {
+      emitAcc[i] -= 1;
+      const r = () => Math.random() - 0.5;
+      smoke.emit(tmpV.x + r() * 0.4, carY + 0.25 + Math.random() * 0.2, tmpV.z + r() * 0.4,
+        sim.vx * 0.22 + r() * 2.4, 0.5 + Math.random() * 1.1, sim.vz * 0.22 + r() * 2.4,
+        0.7 + Math.random() * 0.5, 2.2 + Math.random() * 1.8, 2.4 + Math.random() * 1.4, 0.1 + slip * 0.16, 0);
+    }
+  }
+  marks.flush();
+  smoke.update(dt, { x: 0.6, z: 0.2 });
+  let fk = 0; for (const f of flames) fk = Math.max(fk, f.update(dt));
+  flashV *= Math.exp(-dt * 22);
+  car.flash.intensity = Math.max(fk, flashV) * 22;
+  cheer *= Math.exp(-dt * 0.6);
+  if (loc === 'track') track.crowdUpdate(t, cheer);
+  audio?.send({ p: { speed: sim.speed, rpm: sim.rpm, thr: sim.reverse ? inp.brake * 0.6 : (sim.clutch > 0 ? (sim.shiftDir < 0 ? 0.75 : 0) : inp.throttle), slip: sim.speed > 1.5 || sim.spin > 2 ? slip : 0, ext: 1, als: sim.alsOn ? 1 : 0 }, ecu: sim.ecuEv.length ? sim.ecuEv.map(([t, f]) => [t - sim.tSim, f]) : undefined });
+  sim.ecuEv.length = 0;
+
+  // camera
+  const inCar = running && camMode === 2 && cockpit;
+  if (cockpit) { cockpit.active = !!inCar; cockpit.update(dt, sim, wheelRange); }
+  const velAng = Math.atan2(sim.vx, sim.vz);
+  const target = sim.speed > 3 && sim.u > 0 ? lerpAng(sim.psi, velAng, 0.55) : sim.psi;
+  if (running) camYaw = lerpAng(camYaw, target, 1 - Math.exp(-dt * 3.5)); else camYaw += dt * 0.22;
+  const dist = running ? (camMode ? 8.8 : 6.1) : menuBox.up ? 11 : innerHeight < 520 ? 7.6 : 6.4, hgt = running ? (camMode ? 3.5 : 2.2) : 1.35;
+  camBase += (carY - camBase) * (Math.abs(carY - camBase) > 4 ? 1 : Math.min(1, dt * 6));
+  tmpV.set(sim.x - Math.sin(camYaw) * dist, hgt + camBase, sim.z - Math.cos(camYaw) * dist);
+  if (loc === 'canyon') {   // keep the chase camera out of the rock face and off the drop
+    const L = canyon.locate(tmpV.x, tmpV.z);
+    const lim = canyon.camLimit(L.s, L.d);
+    if (Math.abs(L.d) > lim) { const p = canyon.at(L.s, Math.sign(L.d) * lim); tmpV.x = p[0]; tmpV.z = p[2]; }
+  }
+  tmpV.y = Math.max(tmpV.y, groundH(tmpV.x, tmpV.z) + 0.9);
+  // the camera travels with the car (no speed-dependent lag), only its swing around the car is smoothed
+  if (running && camPrev.ok && Math.hypot(sim.x - camPrev.x, sim.z - camPrev.z) < 20) { camera.position.x += sim.x - camPrev.x; camera.position.z += sim.z - camPrev.z; camera.position.y += camBase - camPrev.y; }
+  camPrev.x = sim.x; camPrev.z = sim.z; camPrev.y = camBase; camPrev.ok = true;
+  if (running) camera.position.lerp(tmpV, 1 - Math.exp(-dt * 7)); else camera.position.copy(tmpV);
+  if (inCar) {
+    // driver's eye: fixed in the cabin, the head turns a little into the slide and towards where the car is steering
+    car.root.updateMatrixWorld(true);
+    cockpit.eyeWorld(camera.position, sim);
+    const beta = sim.speed > 3 ? Math.atan2(Math.sin(velAng - sim.psi), Math.cos(velAng - sim.psi)) : 0;
+    headYaw += (Math.max(-0.5, Math.min(0.5, beta * 0.35 + (sim.delta || 0) * 0.25)) - headYaw) * Math.min(1, dt * 4);
+    const fw = tmpV.set(Math.sin(sim.psi + headYaw), 0, Math.cos(sim.psi + headYaw));
+    look.copy(camera.position).addScaledVector(fw, 10); look.y -= 0.55;
+    camPrev.ok = false;
+  }
+  const W = innerWidth, Hh = innerHeight;
+  if (!running) {      // keep the car in the middle of what the menu leaves free
+    if (menuBox.w !== W || menuBox.h !== Hh) { const r = document.querySelector('.menu').getBoundingClientRect(); menuBox.w = W; menuBox.h = Hh; menuBox.up = r.width > W * 0.9; menuBox.x = menuBox.up ? 0 : -r.width / 2; menuBox.y = menuBox.up ? r.height / 2 : 0; }
+    camera.setViewOffset(W, Hh, menuBox.x, menuBox.y, W, Hh);
+  } else if (camera.view) camera.clearViewOffset();
+  shake *= Math.exp(-dt * 9);
+  camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake;
+  if (!inCar) { if (running) look.set(sim.x + Math.sin(sim.psi) * 1.3, 0.85 + carY, sim.z + Math.cos(sim.psi) * 1.3); else look.set(sim.x, 0.55 + carY, sim.z); }
+  camera.lookAt(look);
+  if (inCar) camera.rotateZ(-(car.body.rotation.z || 0) * 0.6);      // the cabin rolls with the body
+  fov += ((inCar ? 70 : 60) + Math.min(7, sim.speed * 0.14) - fov) * Math.min(1, dt * 3);
+  const near = inCar ? 0.04 : 0.1;
+  if (camera.near !== near) camera.near = near;
+  camera.fov = fov; camera.updateProjectionMatrix();
+  { const sd = mood.dir; if (car && car.spot) { car.spot.userData.k ??= car.spot.intensity; car.spot.intensity = car.spotOn ? car.spot.userData.k * (car.spotK || 1) * (todMode === 'day' ? 0.12 : 1) : 0; } aimSun(sd, inCar ? sim.psi : camYaw); }
+  fill.position.copy(camera.position).add(tmpV.set(0, 6, 0)); fill.target.position.set(sim.x, 0.5, sim.z);
+  sky.position.copy(camera.position);
+  // tunnel: daylight drops away, sodium lamps strobe overhead, the engine gets boomy
+  let ti = 0, along = 0;
+  if (loc === 'track') {
+    ti = track.nearest(camera.position.x, camera.position.z, 'cam').i; track.update(dt, t);
+    along = ti + (camera.position.x - track.px[ti]) * track.tx[ti] + (camera.position.z - track.pz[ti]) * track.tz[ti];
+  }
+  const tw = loc === 'track' ? track.tunnel(ti) : 0;
+  tunF += (tw - tunF) * Math.min(1, dt * 6);
+  const strobe = 0.7 + 0.3 * Math.cos(along / 4 * Math.PI * 2);
+  hemi.intensity = baseLight.hemi * (1 - 0.78 * tunF);
+  sun.intensity = baseLight.sun * (1 - 0.94 * tunF);
+  fill.color.copy(baseLight.fillCol).lerp(sodium, tunF);
+  fill.intensity = baseLight.fill + tunF * 1.4 * strobe;
+  for (const [m, k] of carEnvMats) m.envMapIntensity = k * (1 - 0.75 * tunF);
+  if (audio) {
+    const T = audio.ctx.currentTime, street = 1;
+    audio.wet.gain.setTargetAtTime(0.9 - 0.15 * street + 1.3 * tunF, T, 0.08);
+    audio.slap.gain.setTargetAtTime(0.06 + 0.12 * street + 0.5 * tunF, T, 0.08);
+    audio.fb.gain.setTargetAtTime(0.3 + 0.25 * tunF, T, 0.1);
+    audio.dly.delayTime.setTargetAtTime(0.034 - 0.012 * tunF, T, 0.1);
+  }
+  if (grade) grade.uniforms.t.value = (t * 7.31) % 100;
+}
+
+// ------------------------------------------------------------ main loop
+const DT = 1 / 120;
+const groundH = (x, z) => (loc === 'canyon' ? canyon.height(x, z) : 0);
+// gravity along the slope: the car rolls back on a hill, climbs slower, runs away downhill
+function slopePush(dt) {
+  if (loc === 'track') return;
+  if (inp.hand && sim.speed < 1.5) return;                 // a pulled handbrake holds the car on the hill
+  const e = 1.5, gx = (groundH(sim.x + e, sim.z) - groundH(sim.x - e, sim.z)) / (2 * e), gz = (groundH(sim.x, sim.z + e) - groundH(sim.x, sim.z - e)) / (2 * e);
+  sim.vx -= 9.81 * gx * dt; sim.vz -= 9.81 * gz * dt;
+}
+let acc = 0, last = performance.now(), tAll = 0, fpsShow = store.get('sd-fps', false);
+let frozen = false;
+const wallFn = (cx, cz, r, key) => track.wall(cx, cz, r, 'c' + key);
+const canyonWall = (cx, cz, r) => canyon.wall(cx, cz, r);
+let lastBiome = null, lastZone = null, lastRoad;
+// selektör: two quick blinks of the headlights (high beam on, off, on)
+let flashT = 0, flashMsgT = 0, flashedMsgT = 0;
+function lightFlash(dt) {
+  if (!car || flashT <= 0) return;
+  flashT = Math.max(0, flashT - dt);
+  const on = flashT > 0 && Math.floor(flashT / 0.155) % 2 === 1;
+  car.spotOn = lightsOn || on; car.spotK = on ? 2.2 : 1;
+  car.headMat.color.setRGB(1, 0.95, 0.85).multiplyScalar(on ? 9 : lightsOn ? 4 : 0.25);
+  if (flashT === 0) { car.spotK = 1; setLights(lightsOn, true); }
+}
+canyon.onMats = () => todMaterials(canyon.group);
+// HGS: the booth reads the tag as you roll through -> a short beep and the vehicle class
+canyon.onEvent = (e, cls) => {
+  if (!running) return;
+  if (e === 'fork') { const N = cls.names; say((cls.c > 0 ? '← ' + N.left : N.right + ' →') + ' yönüne döndün', 'blue'); return; }
+  if (e === 'flash') { flashT = 0.62; if (tAll > flashMsgT) { say('Selektör · öndeki sağa geçiyor', 'blue'); flashMsgT = tAll + 20; } return; }
+  if (e === 'flashed') { if (tAll > flashedMsgT) { say('Arkadaki selektör yapıyor', 'gold'); flashedMsgT = tAll + 12; } return; }
+  if (e !== 'hgs') return;
+  say('HGS ✓ · ' + cls + '. sınıf · iyi yolculuklar', 'good');
+  const ctx = audio && audio.ctx; if (!ctx) return;
+  try {
+    const o = ctx.createOscillator(), gn = ctx.createGain(); o.type = 'sine'; o.frequency.value = 2200;
+    gn.gain.setValueAtTime(0.0001, ctx.currentTime); gn.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.01); gn.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+    o.connect(gn).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.2);
+  } catch (err) { /* audio not available */ }
+};
+// ------------------------------------------------------------ canyon ambience: wind, river, town murmur, birdsong, crickets
+// built from one looped noise buffer and a few oscillators; levels follow the land around the car and the time of day
+let amb = null, ambT = 0;
+function ambience(dt) {
+  const ctx = audio && audio.ctx; if (!ctx || !audio.master) return;
+  if (!amb) {
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const chain = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+    const out = ctx.createGain(); out.gain.value = 0.9; out.connect(audio.master);
+    const mk = (nodes) => { const g = ctx.createGain(); g.gain.value = 0; let n = src; for (const x of nodes) { n.connect(x); n = x; } n.connect(g); g.connect(out); return g; };
+    amb = { out, wind: mk([chain('lowpass', 380, 0.7)]), river: mk([chain('bandpass', 1100, 0.6), chain('lowpass', 2600, 0.7)]), town: mk([chain('bandpass', 520, 1.2)]), birdT: 0, crT: 0 };
+    src.start();
+  }
+  const z = canyon.zoneAt(canyon.sAt(canyon.ni)), night = todMode === 'night', t = ctx.currentTime, on = running && !muted ? 1 : 0;
+  const set = (g, v) => g.gain.setTargetAtTime(v * on, t, 0.6);
+  set(amb.wind, 0.012 + 0.02 * (1 - z.urb) * (z.snow > 0.5 ? 1.6 : 1));
+  set(amb.river, 0.045 * Math.min(1, z.river) * (1 - z.urb) + 0.055 * z.coast * (0.62 + 0.38 * Math.sin(tAll * 0.62) * Math.sin(tAll * 0.23 + 1)));     // breakers come and go
+  set(amb.town, 0.03 * z.urb * (0.7 + 0.3 * Math.sin(tAll * 0.37) * Math.sin(tAll * 0.61)));
+  if (!on) return;
+  // birdsong by day away from towns and motorways; crickets at night where it is not snowing
+  if (!night && z.urb < 0.5 && z.motor < 0.5 && z.snow < 0.6 && (amb.birdT -= dt) < 0) {
+    amb.birdT = 0.7 + Math.random() * 3.2;
+    const o = ctx.createOscillator(), g = ctx.createGain(), f0 = 2600 + Math.random() * 2400, n = 2 + Math.floor(Math.random() * 4);
+    o.type = 'sine'; g.gain.value = 0; o.connect(g); g.connect(amb.out);
+    for (let k = 0; k < n; k++) { const tk = t + k * 0.11; o.frequency.setValueAtTime(f0 * (1 + 0.25 * Math.random()), tk); o.frequency.exponentialRampToValueAtTime(f0 * (0.7 + 0.6 * Math.random()), tk + 0.08); g.gain.setValueAtTime(0, tk); g.gain.linearRampToValueAtTime(0.012, tk + 0.015); g.gain.linearRampToValueAtTime(0, tk + 0.085); }
+    o.start(t); o.stop(t + n * 0.11 + 0.05);
+  }
+  if (!night && z.coast > 0.5 && (amb.gullT = (amb.gullT ?? 2) - dt) < 0) {      // gulls: a few falling cries
+    amb.gullT = 3 + Math.random() * 7;
+    const o = ctx.createOscillator(), g = ctx.createGain(), n = 2 + Math.floor(Math.random() * 4), f = 1250 + Math.random() * 350; o.type = 'sawtooth'; const lp = ctx.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = 2100; lp.Q.value = 1.4; g.gain.value = 0; o.connect(lp); lp.connect(g); g.connect(amb.out);
+    for (let k = 0; k < n; k++) { const tk = t + k * 0.3; o.frequency.setValueAtTime(f * 0.9, tk); o.frequency.linearRampToValueAtTime(f * 1.25, tk + 0.05); o.frequency.exponentialRampToValueAtTime(f * 0.72, tk + 0.24); g.gain.setValueAtTime(0, tk); g.gain.linearRampToValueAtTime(0.016 * (1 - k * 0.12), tk + 0.04); g.gain.linearRampToValueAtTime(0, tk + 0.26); }
+    o.start(t); o.stop(t + n * 0.3 + 0.1);
+  }
+  if (night && z.snow < 0.3 && z.urb < 0.8 && (amb.crT -= dt) < 0) {
+    amb.crT = 0.35 + Math.random() * 0.9;
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = 4300 + Math.random() * 500; g.gain.value = 0; o.connect(g); g.connect(amb.out);
+    for (let k = 0; k < 4; k++) { const tk = t + k * 0.045; g.gain.setValueAtTime(0, tk); g.gain.linearRampToValueAtTime(0.006, tk + 0.008); g.gain.linearRampToValueAtTime(0, tk + 0.03); }
+    o.start(t); o.stop(t + 0.22);
+  }
+}
+function update(dt) {
+  tAll += dt;
+  let hit = 0;
+  moodStep(dt);
+  if (loc === 'canyon') {
+    canyon.update(sim.x, sim.z, dt, { x: sim.x, z: sim.z, speed: sim.speed });
+    birds.update(dt, camera, canyon.height(sim.x, sim.z), todMode !== 'night');
+    ambience(dt);
+    const bn = canyon.biomeHere();
+    if (bn !== lastBiome) { if (lastBiome && running && _mw[0] + _mw[1] < 0.3) say(bn, 'gold'); lastBiome = bn; }
+    const zn = canyon.zoneHere();
+    if (zn && zn !== lastZone) { if (lastZone && running) say(zn, 'blue'); lastZone = zn; }
+    const rn = canyon.roadHere();
+    if (rn !== lastRoad) { if (rn && lastRoad !== undefined && running) say(rn, 'blue'); lastRoad = rn; }
+  }
+  if (running) {
+    readInput(dt);
+    lightFlash(dt);
+    acc += dt;
+    const near = loc === 'canyon' ? (remoteObs.length ? canyon.obs.concat(remoteObs) : canyon.obs) : remoteObs;
+    while (acc >= DT) {
+      sim.step(DT, inp);
+      slopePush(DT);
+      hit = Math.max(hit, sim.collide(near, null, loc === 'canyon' ? canyonWall : wallFn));
+      acc -= DT;
+    }
+    lap.update(performance.now());
+    backfires(tAll, dt);
+    scoring(dt, hit);
+    updateHud(dt);
+  }
+  visuals(dt, tAll);
+  updateRemotes(dt);
+  if (net.game) {
+    const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
+    net.tick({ n: myNick(), c: carIdx, k: colorIdx, l: livery, st: stageOf(), loc, sc: Math.round(total), lp: lap.best ? r3(lap.best) : 0, pc: myPc,
+      s: [r2(sim.x), r2(sim.z), r3(sim.psi), r2(sim.vx), r2(sim.vz), r3(sim.delta), r2(mySlip), myBrake ? 1 : 0] });
+    boardT += dt; if (boardT > 0.5) { boardT = 0; renderBoard(); }
+  }
+}
+function render() { if (quality !== 'low') composer.render(); else renderer.render(scene, camera); }
+// Frame-rate governor. Too slow: draw fewer pixels first, then (automatic quality only) step the quality down. Fast for a
+// while: go back up. If fewer pixels do not help, the limit is elsewhere (or the phone caps the rate itself, as in
+// battery saver), so it puts the sharp picture back and leaves it alone.
+const gov = {
+  t: 0, n: 0, fps: 60, good: 0, hold: 0, trial: null, stop: false,
+  reset() { this.t = this.n = 0; this.good = 0; this.trial = null; this.hold = 2; },
+  restart() { this.stop = false; this.cap = 1; resK = 1; this.reset(); },
+  cap: 1,
+  tick(dt) {
+    this.t += dt; this.n++;
+    if (this.t < 1.5) return;
+    const f = this.fps = this.n / this.t; this.t = this.n = 0;
+    if (fpsShow) $('fps').textContent = Math.round(f) + ' fps · ' + Math.round(renderer.domElement.width) + '×' + Math.round(renderer.domElement.height) + ' · ' + QNAME[quality];
+    if (this.stop || this.hold-- > 0) return; this.hold = 0;
+    if (this.trial) {      // did the last step down buy anything?
+      const { was, back } = this.trial; this.trial = null;
+      if (f < was * 1.07 && f < 50) { back(); this.fails = (this.fails || 0) + 1; if (this.fails > 1 || qPick !== 'auto' || quality === 'low') { this.stop = true; return; } this.lower(f); return; }
+      this.fails = 0;
+    }
+    if (f < 48) {
+      this.good = 0;
+      if (resK > 0.62) { const k0 = resK, c0 = this.cap; resK = Math.max(0.6, resK * (f < 32 ? 0.75 : 0.86)); this.cap = resK; resize(); this.hold = 1; this.trial = { was: f, back: () => { resK = k0; this.cap = c0; resize(); this.hold = 1; } }; }
+      else this.lower(f);
+    } else if (f > 56 && resK < 1) { if (++this.good > (resK < this.cap - 0.01 ? 3 : 14)) { this.good = 0; resK = Math.min(1, resK * 1.12); resize(); this.hold = 1; } }
+  },
+  lower(f) {
+    if (qPick !== 'auto' || quality === 'low' || f > 40) return;
+    quality = QUALS[QUALS.indexOf(quality) - 1]; store.set('sd-autoq', quality); resK = 0.8; applyQuality(); this.hold = 3; renderSettings();
+    say('Akıcılık için grafik: ' + QNAME[quality].toLocaleLowerCase('tr'));
+  },
+};
+let paused = false, skip = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const real = (now - last) / 1000, dt = Math.min(0.05, real);
+  if (frozen || !car || loc === 'none') { last = now; return; }
+  if (paused) { last = now; if (still) { still = false; visuals(0.0001, tAll); render(); } return; }      // a paused game costs nothing
+  // the slow orbit behind the menu runs at half rate: cooler phone, same look
+  if (!running && (skip = !skip)) return;
+  last = now; still = false;
+  update(dt);
+  render();
+  if (running && real < 0.5) gov.tick(real);
+}
+
+// ------------------------------------------------------------ UI
+const segHTML = (rows, cur) => rows.map(([v, n]) => `<button class="opt${v === cur ? ' sel' : ''}" data-v="${v}" aria-pressed="${v === cur}">${n}</button>`).join('');
+const LOCNAME = { track: 'Liman pisti', canyon: 'Serbest sürüş' };
+const TODNAME = { day: 'Gündüz', dusk: 'Gün batımı', night: 'Gece' };
+let btnSize = store.get('sd-bsize', 1), steerKind = store.get('sd-steer', 'keys');
+function renderGarage() {
+  $('cars').innerHTML = CARS.map((c, i) => `<button class="opt carb${i === carIdx ? ' sel' : ''}" data-i="${i}" aria-pressed="${i === carIdx}"><b>${c.name}</b><span>${tune(c, stageOf(i)).hp} hp</span></button>`).join('');
+  const d = def(), st = stageOf();
+  const eng = !CARS[carIdx].phys.turbo && st === 3 ? d.engine.replace('atmosferik', 'turbo kitli') : d.engine;
+  $('carinfo').textContent = `${eng} · ${tuned.hp} hp · ${d.kg - 20 * st} kg · ${CARS[carIdx].awd ? 'dört çeker' : CARS[carIdx].fwd ? 'önden çekiş' : 'arkadan itiş'}`;
+  $('stages').innerHTML = segHTML(STAGES.map(([n], k) => [k, n]), st);
+  $('stagewhy').textContent = st ? STAGES[st][1] + (!CARS[carIdx].phys.turbo && st === 3 ? ', turbo kiti' : '') : 'Fabrika ayarı';
+  $('swatches').innerHTML = [null, ...COLORS.map((_, i) => i)].map((ci) => {
+    const col = '#' + (ci === null ? d.color : COLORS[ci]).toString(16).padStart(6, '0');
+    return `<button class="sw${ci === colorIdx ? ' sel' : ''}" data-c="${ci}" style="background:${col}" aria-label="${ci === null ? 'Fabrika rengi' : 'Renk ' + (ci + 1)}" aria-pressed="${ci === colorIdx}"></button>`;
+  }).join('');
+  $('livs').innerHTML = segHTML(LIVERIES, livery);
+  const guest = !!(net.game && !net.game.isHost);
+  for (const b of document.querySelectorAll('.place')) { b.classList.toggle('sel', b.dataset.l === loc); b.setAttribute('aria-pressed', b.dataset.l === loc); b.disabled = guest || !!(net.game && b.dataset.l === 'canyon'); }
+  $('todRow').innerHTML = segHTML(Object.entries(TODNAME), todMode);
+  $('physRow').innerHTML = segHTML([['drift', 'Drift'], ['real', 'Gerçekçi']], physMode);
+  $('optwhy').textContent = physMode === 'real' ? 'Araba gerçekte nasılsa öyle davranır. Çekiş kontrolünü Ayarlar bölümünden değiştirebilirsin.' : 'Kaydırması kolay, açıyı gazla taşırsın.';
+  $('sumcar').textContent = CARS[carIdx].name; $('sumloc').textContent = (LOCNAME[loc] || '') + ' · ' + TODNAME[todMode];
+  renderMod(); renderSettings();
+}
+function renderSettings() {
+  $('qRow').innerHTML = segHTML([['auto', 'Otomatik'], ['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek']], qPick);
+  $('qwhy').textContent = qPick === 'auto' ? 'Telefonuna göre ayarlanır, şu an ' + QNAME[quality].toLocaleLowerCase('tr') : { low: 'En akıcı, gölge yok', medium: 'Dengeli', high: 'En güzel görüntü, en çok pil' }[qPick];
+  $('steerRow').innerHTML = segHTML([['keys', 'Tuşlar'], ['slide', 'Kaydırma']], steerKind);
+  $('sizeRow').innerHTML = segHTML([[0.85, 'Küçük'], [1, 'Normal'], [1.18, 'Büyük']], btnSize);
+  $('gearRow').innerHTML = segHTML([[0, 'Otomatik'], [1, 'Manuel']], sim.manual ? 1 : 0);
+  $('tcLine').hidden = physMode !== 'real';
+  $('tcRow').innerHTML = segHTML([[0, 'Kapalı'], [1, 'Spor'], [2, 'Açık']], tcLevel);
+  $('tcwhy').textContent = ['Gazı virajda sen ayarlarsın', 'Biraz kaydırır, savrulmadan önce gücü keser', 'Patinajı ve savrulmayı hemen keser'][tcLevel];
+  $('wheelRow').innerHTML = segHTML([180, 360, 540, 900].map((v) => [v, v + '°']), wheelRange);
+  $('vol').value = muted ? 0 : Math.round(volume * 100);
+  $('lightsBtn').setAttribute('aria-checked', lightsOn); $('fpsBtn').setAttribute('aria-checked', fpsShow); $('fps').hidden = !fpsShow;
+  $('camname').textContent = CAMN[camMode];
+}
+function applyControls() { document.body.style.setProperty('--bs', btnSize); document.body.classList.toggle('slide', isTouch && steerKind === 'slide'); }
+function showTab(t) {
+  if (t === 'garage') allModels();
+  for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t);
+  for (const p of document.querySelectorAll('#panes section')) p.hidden = p.dataset.pane !== t;
+  $('panes').scrollTop = 0;
+  if (t === 'online') renderOnline();
+}
+// ------------------------------------------------------------ own models (mods.js): stay in this browser only
+const modRecs = {};
+const modsReady = modLoadAll().then(async (recs) => {
+  for (const [id, rec] of Object.entries(recs)) {
+    try { const { scene, animations } = await parseModel(rec.buf, renderer); modRecs[id] = rec; CUSTOM[id] = { ...rec, buf: undefined, scene, animations }; }
+    catch (e) { console.warn('mod', id, e); }
+  }
+});
+function renderMod() {
+  const id = CARS[carIdx].id, cu = CUSTOM[id], c = car && car.custom;
+  $('mod').innerHTML = cu
+    ? [['flip', 'Ön/arka çevir'], ['wheels', cu.gameWheels ? 'Jant: oyunun' : 'Jant: modelin'], ...(c && c.anims ? [['anim', 'Animasyon yönünü çevir']] : []), ['big', 'Büyüt'], ['small', 'Küçült'], ['up', 'Yukarı'], ['down', 'Aşağı'], ['load', 'Değiştir'], ['del', 'Kaldır']]
+      .map(([k, n]) => `<button class="opt" data-m="${k}">${n}</button>`).join('')
+    : `<button class="opt" data-m="load">Kendi modelini yükle (.glb)</button>`;
+  $('modinfo').textContent = cu
+    ? `${cu.name} · ${(cu.tris / 1000).toFixed(0)}k üçgen${cu.tris > 1.5e6 ? ' (telefon için ağır)' : ''} · ` + (c ? (c.anims ? `${c.anims} animasyon farlara bağlı (L tuşu / Far butonu) · ` : '') + (c.useOwn ? 'jantları bulundu, dönüyor ve direksiyon alıyor' : c.four ? 'oyunun jantları kullanılıyor' : 'jantları bulunamadı, oyunun jantları takıldı') + ` · boy ${c.len.toFixed(2)} m` : '')
+    : 'Telefonundaki bir .glb araba modelini bu aracın şasisine oturtur. Dosya sadece bu tarayıcıda kalır.';
+}
+async function modUpdate(patch) {
+  const id = CARS[carIdx].id;
+  Object.assign(CUSTOM[id], patch);
+  if (modRecs[id]) { Object.assign(modRecs[id], patch); modSave(id, modRecs[id]).catch(() => {}); }
+  await setCar(carIdx, colorIdx, livery); renderGarage();
+}
+$('lightsBtn').addEventListener('click', () => setLights(!lightsOn));
+$('mod').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-m]'); if (!b) return;
+  const id = CARS[carIdx].id, cu = CUSTOM[id], m = b.dataset.m;
+  if (m === 'load') { $('modfile').value = ''; $('modfile').click(); return; }
+  if (!cu) return;
+  if (m === 'flip') modUpdate({ flip: !cu.flip });
+  else if (m === 'wheels') modUpdate({ gameWheels: !cu.gameWheels });
+  else if (m === 'anim') modUpdate({ animRev: !cu.animRev });
+  else if (m === 'big' || m === 'small') modUpdate({ scale: (cu.scale || 1) * (m === 'big' ? 1.03 : 1 / 1.03) });
+  else if (m === 'up' || m === 'down') modUpdate({ lift: (cu.lift || 0) + (m === 'up' ? 0.02 : -0.02) });
+  else if (m === 'del') { delete CUSTOM[id]; delete modRecs[id]; modDelete(id).catch(() => {}); await setCar(carIdx, colorIdx, livery); renderGarage(); }
+});
+$('modfile').addEventListener('change', async () => {
+  const f = $('modfile').files[0]; if (!f) return;
+  const id = CARS[carIdx].id;
+  $('modinfo').textContent = 'Model okunuyor…';
+  try {
+    if (f.size > 120e6) throw new Error('dosya çok büyük (120 MB üstü)');
+    const buf = await f.arrayBuffer();
+    const { scene, animations, tris } = await parseModel(buf, renderer);
+    const rec = { buf, name: f.name.replace(/\.(glb|gltf)$/i, ''), flip: false, gameWheels: false, scale: 1, lift: 0, tris };
+    modRecs[id] = rec; CUSTOM[id] = { ...rec, buf: undefined, scene, animations };
+    modSave(id, rec).catch(() => say('Model kaydedilemedi, sadece bu oturumda kalacak'));
+    await setCar(carIdx, colorIdx, livery); renderGarage();
+  } catch (e) {
+    console.error(e);
+    $('modinfo').textContent = 'Model açılamadı: ' + (e.message || e) + '. .glb dosyası ya da dokuları gömülü .gltf olmalı.';
+  }
+});
+const onSeg = (id, f) => $(id).addEventListener('click', (e) => { const b = e.target.closest('.opt'); if (b) { f(b.dataset.v, b); still = true; } });
+onSeg('todRow', (v) => { setTod(v); renderGarage(); });
+onSeg('physRow', (v) => { setPhys(v); renderGarage(); });
+onSeg('stages', (v) => { stages[CARS[carIdx].id] = +v; store.set('sd-stages', stages); setCar(carIdx, colorIdx, livery); renderGarage(); });
+onSeg('livs', (v) => { setCar(carIdx, colorIdx, v); renderGarage(); });
+onSeg('cars', (_, b) => { setCar(+b.dataset.i, null); renderGarage(); });
+$('swatches').addEventListener('click', (e) => { const b = e.target.closest('.sw'); if (!b) return; setCar(carIdx, b.dataset.c === 'null' ? null : +b.dataset.c); renderGarage(); });
+onSeg('qRow', (v) => { qPick = v; store.set('sd-quality4', v); if (v === 'auto') store.set('sd-autoq', 'high'); quality = v === 'auto' ? 'high' : v; gov.restart(); applyQuality(); renderSettings(); });
+onSeg('steerRow', (v) => { steerKind = v; store.set('sd-steer', v); applyControls(); renderSettings(); });
+onSeg('sizeRow', (v) => { btnSize = +v; store.set('sd-bsize', btnSize); applyControls(); renderSettings(); });
+onSeg('gearRow', (v) => { setManual(v === '1'); renderSettings(); });
+onSeg('tcRow', (v) => { setTC(+v); renderSettings(); });
+onSeg('wheelRow', (v) => { wheelRange = +v; store.set('sd-wheel', wheelRange); renderSettings(); });
+$('vol').addEventListener('input', () => { const v = +$('vol').value / 100; muted = v === 0; if (v) { volume = v; store.set('sd-vol', v); } store.set('sd-muted', muted); if (audio) audio.master.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.05); });
+$('fpsBtn').addEventListener('click', () => { fpsShow = !fpsShow; store.set('sd-fps', fpsShow); renderSettings(); });
+for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+for (const b of document.querySelectorAll('.place')) b.addEventListener('click', async () => { if ((net.game && !net.game.isHost) || b.dataset.l === loc) return; await setLoc(b.dataset.l); net.setLoc(loc); renderGarage(); });
+
+// ---- menu <-> play <-> pause
+const relax = () => { held.clear(); slide = null; for (const b of document.querySelectorAll('.btn.on')) b.classList.remove('on'); audio?.send({ p: { thr: 0 } }); };
+function openPanel(play, tab) { document.body.classList.toggle('inplay', play); $('start').textContent = play ? 'DEVAM ET' : 'BAŞLA'; $('intro').hidden = false; $('hud').hidden = true; menuBox.w = 0; showTab(tab); }
+function pause() {
+  if (!running || paused) return;
+  relax(); paused = !net.game;                  // with friends in the game the world keeps going, only the panel opens
+  renderSettings(); openPanel(true, 'pause'); if (paused) audio?.ctx.suspend();
+}
+function resume() { paused = false; $('intro').hidden = true; $('hud').hidden = false; audio?.ctx.resume(); acc = 0; last = performance.now(); gov.reset(); }
+function toMenu() { paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
+async function startGame() {
+  if (!car || loc === 'none') return;
+  $('intro').hidden = true; $('hud').hidden = false; measureHud();
+  if (running) { resume(); return; }
+  document.body.classList.add('inplay');
+  running = true; paused = false; acc = 0; hudCache = {}; shownT = shownB = -1; gov.reset();
+  renderBoard();
+  try { await startAudio(); } catch (e) { say('Ses başlatılamadı'); }
+  if (isTouch) { try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch {} }
+}
+$('start').addEventListener('click', startGame);
+$('garage').addEventListener('click', toMenu);
+$('pause').addEventListener('click', pause);
+$('cam').addEventListener('click', toggleCam); $('cam2').addEventListener('click', toggleCam);
+$('reset').addEventListener('click', () => resetCar(true));
+$('reset2').addEventListener('click', () => { resetCar(true); resume(); });
+$('restart').addEventListener('click', () => { resetCar(); resume(); });
+applyControls(); showTab('drive');
+
+// ------------------------------------------------------------ online
+let mySlip = 0, myBrake = false, myPc = 0, boardT = 0, remoteObs = [];
+let nick = clean(store.get('sd-nick', ''), 16);
+const myNick = () => nick || 'Oyuncu';
+// inside claude.ai the page uses the platform's live room; anywhere else it goes account-free peer-to-peer
+const testRelays = new URLSearchParams(location.search).get('relay');
+const net = typeof window.claude?.use === 'function' ? new Net() : new P2PNet(testRelays ? [testRelays] : null);
+const remotes = new Map();   // peer -> rendered car of another player
+function nameTag(text) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+  g.font = '800 30px "Exo 2", Arial, sans-serif';
+  const w = Math.min(248, g.measureText(text).width + 30);
+  g.fillStyle = 'rgba(10,8,20,.66)'; g.beginPath(); g.roundRect((256 - w) / 2, 10, w, 44, 12); g.fill();
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 33, 232);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
+  sp.scale.set(2.8, 0.7, 1); sp.position.y = 2.1; sp.renderOrder = 3;
+  return sp;
+}
+function disposeRemote(r) {
+  scene.remove(r.car.root);
+  disposeOwn(r.car.root);
+  r.tag.material.map.dispose(); r.tag.material.dispose();
+}
+function syncRemotes() {
+  for (const [peer, r] of remotes) if (!net.players.has(peer)) { disposeRemote(r); remotes.delete(peer); }
+  for (const [peer, pl] of net.players) {
+    const key = [pl.car, pl.col, pl.liv, pl.nick].join('|');
+    let r = remotes.get(peer);
+    if (r && r.key === key) continue;
+    if (r) disposeRemote(r);
+    const d = CARS[pl.car];
+    if (!carModelReady(d.id) && !roadModelReady(d.id)) { loadRoadModel(d.id).catch(() => loadCarModel(d.id)).then(syncRemotes, () => {}); continue; }
+    const c = buildCar(d, pl.col === null ? d.color : COLORS[pl.col], env, pl.liv, true);
+    mergeCar(c); setGloss(c.paint, quality === 'high');
+    // no real lights on other players' cars: every extra light costs every pixel of the scene
+    c.spot.parent.remove(c.spot, c.spot.target); c.flash.parent.remove(c.flash);
+    const tag = nameTag(pl.nick); c.root.add(tag);
+    c.root.visible = false; scene.add(c.root);
+    r = { car: c, key, tag, flames: c.tips.map((p) => new Flame(c.body, p)), pc: pl.pcIn, fw: 0, rw: 0, acc: [0, 0] };
+    remotes.set(peer, r);
+  }
+}
+const RDELAY = 160;   // ms behind real time, so there are always two samples to blend between
+function updateRemotes(dt) {
+  remoteObs = [];
+  if (!net.game || !remotes.size) return;
+  const T = performance.now() - RDELAY;
+  for (const [peer, r] of remotes) {
+    const pl = net.players.get(peer), b = pl && pl.buf;
+    const show = !!pl && pl.loc === loc && b.length > 0;
+    r.car.root.visible = show;
+    if (!show) continue;
+    while (b.length > 2 && b[1][0] < T) b.shift();
+    let s;
+    if (b.length === 1 || T <= b[0][0]) s = b[0][1];
+    else if (T >= b[b.length - 1][0]) {
+      const [t1, q] = b[b.length - 1], e = Math.min(0.25, (T - t1) / 1000);
+      s = q.slice(); s[0] += q[3] * e; s[1] += q[4] * e;
+    } else {
+      const [ta, A] = b[0], [tb, B] = b[1], f = (T - ta) / (tb - ta);
+      s = Math.hypot(B[0] - A[0], B[1] - A[1]) > 25 ? B : A.map((v, k) => (k === 2 || k === 5 ? lerpAng(v, B[k], f) : v + (B[k] - v) * f));
+    }
+    const [x, z, psi, vx, vz, delta, slip, brk] = s, c = r.car;
+    c.root.position.set(x, groundH(x, z), z); c.root.rotation.y = psi;
+    const fwd = vx * Math.sin(psi) + vz * Math.cos(psi);
+    r.fw += (fwd / 0.31 + (c.frontZ ? slip * 30 : 0)) * dt; r.rw += (fwd / 0.31 + slip * 30) * dt;
+    for (const w of c.wheels) { if (w.front) w.pivot.rotation.y = delta; w.spin.rotation.x = w.front ? r.fw : r.rw; }
+    c.tailMat.color.setRGB(1, 0.06, 0.04).multiplyScalar(brk ? 5 : 1.6);
+    c.root.updateMatrixWorld();
+    if (pl.pcIn > r.pc) { r.pc = pl.pcIn; for (const f of r.flames) f.fire(0.8); }
+    for (const f of r.flames) f.update(dt);
+    if (slip > 0.12) {
+      const rate = (quality === 'high' ? 65 : 38) * slip;
+      for (let i = 0; i < 2; i++) {
+        tmpV.set(i ? -c.track : c.track, 0.1, c.rearZ).applyMatrix4(c.root.matrixWorld);
+        r.acc[i] += rate * dt;
+        while (r.acc[i] >= 1) {
+          r.acc[i] -= 1; const q = () => Math.random() - 0.5;
+          smoke.emit(tmpV.x + q() * 0.4, groundH(tmpV.x, tmpV.z) + 0.25 + Math.random() * 0.2, tmpV.z + q() * 0.4, vx * 0.22 + q() * 2.4, 0.5 + Math.random() * 1.1, vz * 0.22 + q() * 2.4,
+            0.7 + Math.random() * 0.5, 2.2 + Math.random() * 1.8, 2.4 + Math.random() * 1.4, 0.1 + slip * 0.16, 0);
+        }
+      }
+    }
+    const sn = Math.sin(psi), cs = Math.cos(psi);
+    for (const off of [1.25, 0, -1.25]) remoteObs.push({ x: x + sn * off, z: z + cs * off, r: 0.95 });
+  }
+}
+// live scoreboard (other players' names are their own text: textContent only)
+function renderBoard() {
+  const el = $('board');
+  el.hidden = !net.game;
+  if (!net.game) return;
+  const rows = [{ nick: myNick(), sc: total, host: net.game.isHost, me: true }];
+  for (const p of net.players.values()) rows.push({ nick: p.nick, sc: p.sc, host: p.host, away: p.loc !== loc });
+  rows.sort((a, b) => b.sc - a.sc);
+  el.replaceChildren(...rows.map((r) => {
+    const d = document.createElement('div'); d.className = 'brow' + (r.me ? ' me' : '') + (r.away ? ' away' : '');
+    const n = document.createElement('span'); n.textContent = (r.host ? '★ ' : '') + r.nick + (r.me ? ' (sen)' : '');
+    const v = document.createElement('b'); v.textContent = fmt(r.sc);
+    d.append(n, v); return d;
+  }));
+}
+// server list + create / join, in the garage card
+let listSig = '';
+function onMsg(t) { $('onmsg').textContent = t; }
+function renderOnline() {
+  const st = net.status, inG = !!net.game;
+  $('onstat').textContent = st === 'on' ? (inG ? 'oyundasın' : net.games.length ? net.games.length + ' açık oyun' : 'açık oyun yok') : st === 'wait' ? 'bağlanıyor…' : 'kapalı';
+  $('online').classList.toggle('off', st === 'off');
+  $('create').textContent = netStarted ? 'Oyun kur' : 'Bağlan';
+  $('create').disabled = netStarted && (st !== 'on' || inG);
+  $('ingame').hidden = !inG;
+  if (inG) $('ingtxt').textContent = (net.game.isHost ? 'Host sensin' : 'Oyundasın') + ' · ' + (net.players.size + 1) + '/' + MAX_PLAYERS + ' oyuncu';
+  const list = net.games.filter((g) => !(inG && g.id === net.game.id) && !g.mine);
+  // only rebuild the list when something visible changed, so a button never disappears under a finger
+  const sig = JSON.stringify([netStarted, st, inG, net.kind === 'p2p' && netStarted && net.searching(), list.map((g) => [g.id, g.name, g.loc, g.n])]);
+  if (sig === listSig) return;
+  listSig = sig;
+  const items = list.map((g) => {
+    const row = document.createElement('div'); row.className = 'grow';
+    const info = document.createElement('div'); info.className = 'ginfo';
+    const n = document.createElement('b'); n.textContent = g.name;
+    const m = document.createElement('span'); m.textContent = LOCNAME[g.loc] + ' · ' + g.n + '/' + MAX_PLAYERS;
+    info.append(n, m);
+    const btn = document.createElement('button'); btn.className = 'ghost gjoin';
+    btn.textContent = g.n >= MAX_PLAYERS ? 'Dolu' : 'Katıl'; btn.disabled = inG || g.n >= MAX_PLAYERS || st !== 'on';
+    btn.addEventListener('click', () => joinGame(g));
+    row.append(info, btn); return row;
+  });
+  if (!items.length) {
+    const e = document.createElement('p'); e.className = 'gempty';
+    e.textContent = !netStarted ? 'Arkadaşlarınla oynamak için Bağlan\'a bas.' : st === 'off' ? (net.kind === 'p2p' ? 'Eşleşme ağına ulaşılamadı. İnternet bağlantını kontrol edip sayfayı yenile.' : 'Çevrimiçi oyun bu görünümde kullanılamıyor.')
+      : st === 'wait' ? 'Bağlanıyor…' : inG ? 'Başka açık oyun yok.' : net.kind === 'p2p' && net.searching() ? 'Açık oyunlar aranıyor…' : 'Henüz açık oyun yok. İlk oyunu sen kur.';
+    items.push(e);
+  }
+  $('games').replaceChildren(...items);
+}
+async function afterEnter() { resetCar(); syncRemotes(); renderOnline(); renderGarage(); await startGame(); }
+async function joinGame(g) {
+  onMsg('');
+  try { await net.join(g); if (g.loc !== loc) await setLoc(g.loc); await afterEnter(); say(g.name + ' oyununa katıldın', 'good'); }
+  catch (e) { onMsg(e.message === 'full' ? 'Oyun dolu.' : 'Katılınamadı, tekrar dene.'); renderOnline(); }
+}
+$('create').addEventListener('click', async () => {
+  if (!netStarted) { startNet(); return; }
+  onMsg(''); $('create').disabled = true;
+  // the endless road is different on every phone, so it cannot be shared: friends meet on the track
+  const moved = loc === 'canyon'; if (moved) await setLoc('track');
+  try { await net.host(myNick(), loc); await afterEnter(); say(moved ? 'Serbest sürüş tek kişilik · oyun Liman pistinde kuruldu' : 'Oyun kuruldu · arkadaşların listeden katılabilir', 'good'); }
+  catch (e) { onMsg('Oyun kurulamadı, tekrar dene.'); renderOnline(); }
+});
+$('leave').addEventListener('click', async () => { await net.leave(); syncRemotes(); renderOnline(); renderGarage(); renderBoard(); resetCar(); });
+$('nick').value = nick;
+$('nick').addEventListener('input', () => { nick = clean($('nick').value, 16); store.set('sd-nick', nick); });
+net.on('status', renderOnline);
+net.on('list', renderOnline);
+net.on('players', () => { syncRemotes(); if (!$('intro').hidden) renderOnline(); });
+net.on('loc', async (l) => { if (l !== loc) { await setLoc(l); renderGarage(); say('Host haritayı değiştirdi: ' + LOCNAME[l]); } });
+net.on('ended', (why) => {
+  syncRemotes(); renderOnline(); renderGarage(); renderBoard();
+  say(why === 'host' ? 'Host oyundan çıktı, oyun kapandı' : why === 'full' ? 'Oyun dolu' : why === 'reach' ? 'Host\'a bağlanılamadı, tek oyunculuya döndün' : 'Bağlantı koptu, tek oyunculuya döndün', 'bad');
+});
+// online is opt-in: the public relays are only contacted after the player asks for it
+let netStarted = false;
+function startNet() { if (netStarted) return; netStarted = true; net.init().then(renderOnline); renderOnline(); }
+if (net.kind === 'room') startNet();
+renderOnline();
+
+const LOC0 = ((l) => (['track', 'canyon'].includes(l) ? l : 'canyon'))(store.get('sd-loc', 'canyon'));
+renderGarage();
+setManual(store.get('sd-manual', false));
+applyQuality();
+setTod(todMode, true);
+camera.position.set(-30, 6, -80);
+requestAnimationFrame(frame);
+busy('Araba yükleniyor…', 0.15);
+// canyon: mostly cars, with a lorry, bus, box truck, dolmuş and van in every dozen
+const canyonTraffic = () => canyon.setTraffic((i) => (CK[i % 12] !== 'car' ? makeVehicle(CK[i % 12], envNow(), i)
+  : makeTrafficCar(streetCar(i + 1, i % 7 === 3), i % 7 === 3 ? 0xf2c200 : TCOL[(i * 4 + 1) % TCOL.length], envNow(), i % 7 === 3)), quality === 'low' ? 12 : quality === 'medium' ? 18 : 24);
+modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
+  if (!car) { busy('Araba yüklenemedi. Sayfayı yenileyip tekrar dene.'); return; }
+  await setLoc(LOC0);
+  renderGarage(); openPanel(false, 'drive');
+  canyonTraffic();          // the traffic has its own small models; the other garage cars load when the garage is opened
+});
+window.__game = { get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get track() { return track; }, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };

@@ -1,0 +1,213 @@
+"""v2 cars: crisp analytic bodies (carlib.build_body2). usage: cars2.py out_dir [cars] [--render] [--side] [--shape]"""
+import sys, os, math
+sys.path.insert(0, os.path.dirname(__file__))
+import bpy
+from carlib import *
+from carlib import _station
+import cars_build as CB
+
+SPECS2 = {
+    'sahin': dict(  # 80s three-box family saloon: flat sides, sharp shoulder, upright glasshouse, bar bumpers
+        stations=[[-2.13, 0.80, 0.34, 0.79, 0.82], [-1.95, 0.82, 0.27, 0.80, 0.835], [-1.27, 0.825, 0.225, 0.795, 0.835], [-0.5, 0.825, 0.215, 0.785, 0.83],
+                  [0.5, 0.825, 0.215, 0.775, 0.815], [1.18, 0.82, 0.225, 0.765, 0.80], [1.95, 0.815, 0.27, 0.75, 0.775], [2.13, 0.80, 0.33, 0.735, 0.76]],
+        glass=dict(ws0=0.98, ws1=0.36, rf1=-0.84, rb=-1.27, roof=1.385, gw=0.785, rw=0.705, crown=0.028, roof_r=0.055, side=[-0.92, 0.76], bp=-0.16, taper=0.03, sill=0.018),
+        wheels=dict(f=1.18, r=-1.27, R=0.31, track=0.725, w=0.205, rim='six'),
+        style=dict(rocker_r=0.04, tuck=0.03, shoulder_r=0.016, top_in=0.01, deckp=7, nose=[(0.2, 0.1), (0.3, 0.03), (0.45, 0.0), (0.62, 0.008), (0.72, 0.03), (0.78, 0.06)],
+                   tail=[(0.25, 0.1), (0.36, 0.02), (0.5, 0.0), (0.74, 0.008), (0.84, 0.035)], rcF=0.12, rcR=0.12, endp=4.6, crease=(0.58, 0.007), arch=0.04, lip_w=0.02, lip_t=0.006, black_pillars=False),
+    ),
+    'kuzgun': dict(  # 90s front-engined GT fastback: long low nose, fenders above the hood, wide hips, ducktail
+        stations=[[-2.28, 0.82, 0.31, 0.8, 0.86], [-2.12, 0.885, 0.27, 0.82, 0.895], [-1.85, 0.915, 0.235, 0.8, 0.895], [-1.22, 0.93, 0.205, 0.77, 0.9], [-0.5, 0.885, 0.2, 0.73, 0.86],
+                  [0.3, 0.875, 0.2, 0.71, 0.85], [0.98, 0.895, 0.2, 0.68, 0.81], [1.33, 0.9, 0.205, 0.65, 0.74], [1.9, 0.875, 0.22, 0.59, 0.64], [2.28, 0.8, 0.27, 0.52, 0.55]],
+        glass=dict(ws0=0.98, ws1=0.12, rf1=-0.62, rb=-1.8, roof=1.285, gw=0.8, rw=0.68, crown=0.045, roof_r=0.11, side=[-1.25, 0.8], bp=None, taper=0.12, sill=0.02),
+        wheels=dict(f=1.33, r=-1.22, R=0.335, track=0.775, w=0.255, rim='five'),
+        style=dict(rocker_r=0.07, tuck=0.05, shoulder_r=0.035, top_in=0.02, deckp=3.2, fend=0.022,
+                   nose=[(0.2, 0.13), (0.28, 0.04), (0.36, 0.0), (0.45, 0.012), (0.52, 0.05), (0.56, 0.1)],
+                   tail=[(0.28, 0.12), (0.36, 0.03), (0.5, 0.0), (0.82, 0.0), (0.9, 0.02), (0.95, 0.05)], rcF=0.42, rcR=0.24, endp=3.0, blister=0.028, arch=0.035, lip_w=0.022, lip_t=0.008),
+    ),
+    'ruzgar': dict(  # low rotary sports coupe: very low nose with pop-up lamp lids, peaked fenders, bubble canopy, short tail
+        stations=[[-2.15, 0.82, 0.31, 0.75, 0.8], [-1.95, 0.865, 0.26, 0.77, 0.84], [-1.23, 0.885, 0.21, 0.71, 0.82], [-0.5, 0.84, 0.2, 0.64, 0.76], [0.3, 0.835, 0.2, 0.6, 0.72],
+                  [1.2, 0.865, 0.21, 0.55, 0.64], [1.8, 0.85, 0.235, 0.5, 0.56], [2.15, 0.8, 0.29, 0.45, 0.48]],
+        glass=dict(ws0=0.74, ws1=-0.06, rf1=-0.54, rb=-1.52, roof=1.18, gw=0.75, rw=0.6, crown=0.05, roof_r=0.12, side=[-0.98, 0.62], bp=None, taper=0.16, sill=0.02),
+        wheels=dict(f=1.2, r=-1.23, R=0.32, track=0.745, w=0.235, rim='mesh'),
+        style=dict(rocker_r=0.07, tuck=0.055, shoulder_r=0.045, top_in=0.02, deckp=2.8, fend=0.03,
+                   nose=[(0.2, 0.12), (0.27, 0.035), (0.33, 0.0), (0.41, 0.02), (0.47, 0.08)],
+                   tail=[(0.27, 0.1), (0.35, 0.02), (0.5, 0.0), (0.74, 0.0), (0.82, 0.03)], rcF=0.46, rcR=0.26, endp=2.9, blister=0.032, arch=0.035, lip_w=0.022, lip_t=0.008),
+    ),
+    'atmaca': dict(  # 2000s three-door hot hatch: short nose running into a fast windscreen, high flat roof, near-vertical hatch, roof spoiler
+        stations=[[-1.82, 0.8, 0.34, 0.86, 0.9], [-1.66, 0.845, 0.27, 0.88, 0.93], [-1.27, 0.86, 0.205, 0.86, 0.92], [-0.4, 0.85, 0.195, 0.82, 0.89],
+                  [0.5, 0.85, 0.195, 0.79, 0.86], [1.3, 0.855, 0.205, 0.74, 0.81], [1.85, 0.84, 0.235, 0.68, 0.73], [2.15, 0.79, 0.29, 0.6, 0.65]],
+        glass=dict(ws0=1.2, ws1=0.12, rf1=-1.28, rb=-1.72, roof=1.42, gw=0.8, rw=0.67, crown=0.04, roof_r=0.085, side=[-1.42, 0.98], bp=-0.62, taper=0.1, sill=0.02, gmin=0.12),
+        wheels=dict(f=1.3, r=-1.27, R=0.31, track=0.74, w=0.215, rim='five'),
+        style=dict(rocker_r=0.05, tuck=0.04, shoulder_r=0.03, top_in=0.012, deckp=3.6, blister=0.012, crease=(0.6, 0.006),
+                   nose=[(0.2, 0.12), (0.28, 0.04), (0.38, 0.0), (0.5, 0.015), (0.58, 0.05), (0.64, 0.1)],
+                   tail=[(0.25, 0.1), (0.35, 0.02), (0.5, 0.0), (0.86, 0.01), (0.92, 0.03)], rcF=0.3, rcR=0.17, endp=3.4, arch=0.035, lip_w=0.02, lip_t=0.006),
+    ),
+    'kartal': dict(  # 90s compact sports coupe: wedge beltline, crisp shoulder, short overhangs, box flares
+        stations=[[-2.2, 0.8, 0.33, 0.8, 0.83], [-2.0, 0.835, 0.27, 0.81, 0.845], [-1.34, 0.85, 0.22, 0.8, 0.845], [-0.4, 0.845, 0.21, 0.785, 0.835],
+                  [0.6, 0.845, 0.21, 0.765, 0.815], [1.37, 0.845, 0.215, 0.745, 0.79], [2.0, 0.835, 0.25, 0.725, 0.75], [2.22, 0.8, 0.3, 0.7, 0.725]],
+        glass=dict(ws0=1.0, ws1=0.3, rf1=-0.6, rb=-1.1, roof=1.385, gw=0.8, rw=0.71, crown=0.03, roof_r=0.06, side=[-1.0, 0.82], bp=None, taper=0.05, sill=0.018),
+        wheels=dict(f=1.37, r=-1.34, R=0.32, track=0.735, w=0.235, rim='star'),
+        style=dict(rocker_r=0.055, tuck=0.035, shoulder_r=0.02, top_in=0.012, deckp=5.5,
+                   nose=[(0.22, 0.1), (0.3, 0.03), (0.42, 0.0), (0.6, 0.012), (0.68, 0.04), (0.72, 0.07)],
+                   tail=[(0.25, 0.1), (0.35, 0.02), (0.5, 0.0), (0.76, 0.008), (0.84, 0.035)], rcF=0.16, rcR=0.14, endp=4.2, blister=0.014, crease=(0.62, 0.008), arch=0.04, lip_w=0.035, lip_t=0.016),
+    ),
+}
+
+
+def build_shape(car, outdir, render):
+    reset(); M = mats(); spec = SPECS2[car]
+    body, zl = build_body2(spec, M)
+    parts = [body] + arch_lips(spec, M, body)
+    parts += CB.wheel_liners(spec, M) if False else []
+    bodyobj = join(parts, 'body')
+    spin, cal = wheel(spec, M)
+    print(car, 'tris', sum(len(p.vertices) - 2 for p in bodyobj.data.polygons))
+    if render:
+        CB.preview(car, spec, outdir, bodyobj, spin, cal)
+
+
+def compat(spec):
+    """old helpers (liners, mirrors, interior, details) read 6-column stations [z, hw, yb, ys, yt, crown]"""
+    sp = dict(spec)
+    sp['stations'] = [r[:5] + [0.0] for r in spec['stations']]
+    return sp
+
+
+from shapely.geometry import Polygon, Point, box as sbox
+from shapely import affinity
+_orig_proj = CB.proj
+_M = {}
+
+
+def _pts(geom):
+    if geom.is_empty:
+        return []
+    if geom.geom_type == 'MultiPolygon':
+        geom = max(geom.geoms, key=lambda g: g.area)
+    c = list(geom.exterior.coords)[:-1]
+    return c if len(c) >= 3 else []
+
+
+def lamp_proj(name, mat, pts, plane, depth, body, thick=0.012, off=0.004, both=True, cuts=3):
+    """a lamp as a real unit: dark housing, chrome reflector, lit elements and a clear lens cover on top"""
+    M = _M['M']
+    poly = Polygon(pts).buffer(0)
+    minx, miny, maxx, maxy = poly.bounds
+    w, h = maxx - minx, maxy - miny
+    out = []
+    out += _orig_proj(name + '_hs', M['trim'], pts, plane, depth, body, thick=0.004, off=0.002, both=both, cuts=cuts)
+    inner = poly.buffer(-min(0.01, 0.18 * min(w, h)), join_style=2)
+    ip = _pts(inner)
+    if ip:
+        out += _orig_proj(name + '_rf', M['chrome'], ip, plane, depth, body, thick=0.003, off=0.006, both=both, cuts=cuts)
+    elems = []
+    if name.startswith('head') or name == 'fog':
+        r = max(0.012, min(0.042, 0.33 * min(w, h)))
+        n = max(1, int(w / (2.6 * r)))
+        cy = inner.centroid.y if ip else (miny + maxy) / 2
+        for k in range(n):
+            cx = minx + w * (k + 0.5) / n
+            c = Point(cx, cy).buffer(r, 16)
+            g = c.intersection(inner if ip else poly)
+            if g.area > 0.5 * c.area:
+                elems.append(_pts(g))
+        if not elems and ip:
+            elems.append(_pts(inner.buffer(-0.006)))
+    else:
+        # ribbed tail lamp: horizontal lit bands with dark gaps
+        nb = max(2, int(h / 0.022))
+        for k in range(nb):
+            y0 = miny + h * k / nb + 0.003; y1 = miny + h * (k + 1) / nb - 0.003
+            g = sbox(minx - 1, y0, maxx + 1, y1).intersection(inner if ip else poly)
+            if not g.is_empty and g.area > 1e-5:
+                elems.append(_pts(g))
+    for e in elems:
+        if e:
+            out += _orig_proj(name, mat, e, plane, depth, body, thick=0.003, off=0.009, both=both, cuts=2)
+    out += _orig_proj(name + '_ln', M['lens'], pts, plane, depth, body, thick=0.003, off=0.014, both=both, cuts=max(cuts, 3))
+    return out
+
+
+def proj_hook(name, mat, pts, plane, depth, body, thick=0.012, off=0.004, both=True, cuts=3):
+    if name in ('head', 'tail', 'fog'):
+        return lamp_proj(name, mat, pts, plane, depth, body, thick, off, both, cuts)
+    return _orig_proj(name, mat, pts, plane, depth, body, thick, off, both, cuts)
+
+
+CB.proj = proj_hook
+
+
+def build_full(car, outdir, render):
+    reset(); M = mats(); spec = SPECS2[car]; old = compat(spec); _M['M'] = M
+    body, zl = build_body2(spec, M)
+    parts = [body]
+    parts += arch_lips(spec, M, body)
+    parts += CB.wheel_liners(old, M)
+    parts += CB.details(car, old, body, M)
+    parts += extra_details(car, spec, body, M)
+    parts += CB.mirrors(old, M, M['paint'] if car != 'sahin' else M['trim'])
+    parts += CB.wipers(old, M)
+    parts += CB.interior(old, M)
+    parts += CB.exhausts(car, M)
+    for p in parts:
+        if p.modifiers:
+            apply_all(p)
+    g = spec['glass']
+    hz = (g.get('bp') if g.get('bp') is not None else g['side'][0] + 0.35) + 0.12
+    s = station_at(old['stations'], hz)
+    hm = M['chrome'] if car == 'sahin' else M['trim']
+    parts += CB.proj('handle', hm, rrect(hz, s[2] - 0.06, 0.13, 0.025, 0.01), 'left', 1.5, body, thick=0.01, off=0.003)
+    if car == 'sahin':
+        hz2 = g['bp'] - 0.8
+        s2 = station_at(old['stations'], hz2)
+        parts += CB.proj('handle', hm, rrect(hz2, s2[2] - 0.06, 0.13, 0.025, 0.01), 'left', 1.5, body, thick=0.01, off=0.003)
+    bodyobj = join(parts, 'body')
+    spin, cal = wheel(spec, M)
+    path = os.path.join(outdir, car + '.glb')
+    CB.export(path, [bodyobj, spin, cal]) if hasattr(CB, 'export') else export(path, [bodyobj, spin, cal])
+    print(car, 'tris', sum(len(p.vertices) - 2 for p in bodyobj.data.polygons), '->', os.path.getsize(path) // 1024, 'KB')
+    if render:
+        CB.preview(car, spec, outdir, bodyobj, spin, cal)
+
+
+def extra_details(car, spec, body, M):
+    """period details the v1 set did not have: lamp lenses, side repeaters, lamp lids, sills"""
+    st = spec['stations']
+    zf, zr = st[-1][0] + 0.5, st[0][0] - 0.5
+    out = []
+    P = lambda *a, **k: out.extend(CB.proj(*a, **k))
+    # amber side repeater just behind the front wheel arch
+    W = spec['wheels']
+    zrep = W['f'] - W['R'] - 0.14
+    srow = _station(st, zrep)
+    P('rep', M['amber'], rrect(zrep, srow[2] + (srow[3] - srow[2]) * 0.62, 0.06, 0.022, 0.008), 'left', 1.5, body, thick=0.008, off=0.003)
+    if car == 'sahin':
+        P('hlens', M['lens'], rrect(0.58, 0.585, 0.34, 0.13, 0.012), 'front', zf, body, thick=0.004, off=0.014)
+    if car == 'kuzgun':
+        P('hlens', M['lens'], poly_round([(0.34, 0.51), (0.84, 0.48), (0.88, 0.42), (0.56, 0.42), (0.36, 0.45)], 0.02), 'front', zf, body, thick=0.004, off=0.012)
+    if car == 'ruzgar':
+        # pop-up lamp lids: shut lines on the nose
+        for sx in (1, -1):
+            P('lid', M['trim'], rrect(sx * 0.56, 1.72, 0.36, 0.008, 0.003), 'top', 1.4, body, thick=0.003, off=0.001, both=False, cuts=1)
+            P('lid', M['trim'], rrect(sx * 0.56, 1.98, 0.36, 0.008, 0.003), 'top', 1.4, body, thick=0.003, off=0.001, both=False, cuts=1)
+    if car == 'atmaca':
+        zf2, zr2 = st[-1][0] + 0.6, st[0][0] - 0.6
+        P('head', M['head'], poly_round([(0.36, 0.6), (0.77, 0.585), (0.8, 0.52), (0.5, 0.5), (0.38, 0.54)], 0.015), 'front', zf, body, thick=0.01, off=0.006)
+        P('slot', M['trim'], rrect(0, 0.575, 0.52, 0.045, 0.012), 'front', zf, body, thick=0.008, off=0.004, both=False)
+        P('mouth', M['trim'], poly_round([(-0.56, 0.44), (0.56, 0.44), (0.62, 0.33), (-0.62, 0.33)], 0.03), 'front', zf, body, thick=0.008, off=0.004, both=False)
+        P('fog', M['head'], ellipse(0.66, 0.38, 0.045, 0.03), 'front', zf, body, thick=0.008, off=0.006)
+        P('tail', M['tail'], poly_round([(0.56, 0.88), (0.78, 0.87), (0.8, 0.62), (0.63, 0.62)], 0.015), 'rear', zr, body, thick=0.01, off=0.006)
+        P('skirt', M['trim'], rrect((W['f'] + W['r']) / 2, 0.27, abs(W['f'] - W['r']) - 2 * W['R'] - 0.2, 0.06, 0.01), 'left', 1.5, body, thick=0.012, off=0.004)
+        out.append(CB.plate(body, M, 0.4, zf2, True)); out.append(CB.plate(body, M, 0.52, zr2, False))
+        out.append(box('spoiler', M['paint'], (1.12, 0.03, 0.26), (0, 1.405, -1.36), (math.radians(-6), 0, 0), sub=2))
+        for sx in (-1, 1): out.append(box('spl_end', M['paint'], (0.03, 0.08, 0.22), (sx * 0.56, 1.37, -1.34), sub=1))
+    if car == 'kartal':
+        out.append(box('sill', M['trim'], (0.03, 0.06, abs(W['f'] - W['r']) - 2 * W['R'] - 0.25), (0, 0, 0)) if False else None)
+    return [o for o in out if o]
+
+
+if __name__ == '__main__':
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    outdir = args[0]; os.makedirs(outdir, exist_ok=True)
+    for c in args[1:] or list(SPECS2):
+        (build_shape if '--shape' in sys.argv else build_full)(c, outdir, '--render' in sys.argv)

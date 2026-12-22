@@ -1,0 +1,37 @@
+import sys, time, os
+from body import *
+import cars
+OUT = '/home/claude/game/models'; TMP = '/home/claude/car3/out'; os.makedirs(TMP, exist_ok=True)
+def finish(id, spec, b, P, Pw, Pc, lod=True):
+    M = P.merged(); occ = [(v, f) for m, (v, f, n) in M.items() if m not in ('glass', 'lens', 'mirror')]
+    W = spec['wheels']; wm = Pw.merged(); wocc = []
+    for zw in (b.zf, b.zr):
+        for sx in (1, -1):
+            for m in ('rubber', 'rim', 'cav'): v, f, n = wm[m]; wocc.append((v * [sx, 1, 1] + [sx * W['track'], W['R'], zw], f if sx > 0 else f[:, ::-1]))
+    ao = bake_ao(M, occ + wocc); body = {m: [*q, ao[m]] for m, q in M.items()}
+    pv = P.uv; V = np.concatenate([q[0] for q in pv]); F = np.concatenate([q[1] + 4 * i for i, q in enumerate(pv)]); N = np.concatenate([q[2] for q in pv]); U = np.concatenate([q[3] for q in pv]); body['plate'] = [V, F, N, np.full(len(V), 0.95), U]
+    # wheels sit in dark arches: occlusion inside the wheel only
+    wao = bake_ao(wm, [(v, f) for m, (v, f, n) in wm.items()], maxd=0.25, ground=False); wheel_ = {m: [*q, wao[m]] for m, q in wm.items()}; cm = Pc.merged(); cal = {m: [*q, np.full(len(q[0]), 0.8)] for m, q in cm.items()}
+    lines = {k: [[[round(float(a), 4), round(float(c), 4)] for a, c in l] if not isinstance(l, dict) else l for l in v] for k, v in b.lines.items()}
+    full = {}
+    for m, q in body.items():            # 'chrome.1' and the like are only kept apart for the distance model
+        k = m.split('.')[0]; full[k] = q if k not in full else [np.concatenate([full[k][0], q[0]]), np.concatenate([full[k][1], q[1] + len(full[k][0])]), np.concatenate([full[k][2], q[2]]), np.concatenate([full[k][3], q[3]])]
+    write_glb(f'{TMP}/{id}.glb', dict(body=full, wheel=wheel_, caliper=cal)); n = pack(f'{TMP}/{id}.glb', f'{OUT}/{id}.json', dict(lines=lines))
+    t = {m: len(q[1]) for m, q in body.items()}; print(id, 'KB', n // 1024, 'body', sum(t.values()), 'wheel', sum(len(q[1]) for q in wm.values()), t)
+    if lod: make_lod(id, body, wheel_, cal)
+def make_lod(id, body, wheel_, cal):
+    bud = dict(paint=3300, glass=260, cav=420, under=120, trim=900, rubber=220, chrome=300, interior=260, seat=220, lens=140, tail=160, tailglass=120, amber=60, grille=160) | {'chrome.1': 760, 'trim.1': 420}
+    def red(ms, bud, d):
+        o = {}
+        for m, q in ms.items():
+            if m in ('plate', 'head', 'mirror', 'cavl', 'gloss'): continue
+            V, F = weld(q[0], q[1]); V, F = simplify(V, F, bud.get(m, d), agg=7); V = V - [0, 0, 0.034] if m == 'tail' else V; V, F, N = flat_smooth(V, F, 42); o['gloss' if m == 'tailglass' else m] = [V, F, N]          # only the lamps inside the cluster glow
+        return o
+    lb = red(body, bud, 120); lw = red({k: v for k, v in wheel_.items() if k in ('rubber', 'rim', 'cav')}, dict(rubber=240, rim=420, cav=40), 60)
+    write_glb(f'{TMP}/{id}_lod.glb', dict(body=lb, wheel=lw)); n = pack(f'{TMP}/{id}_lod.glb', f'{OUT}/{id}_lod.json', args=('-vp', '14', '-vn', '8')); print('  lod KB', n // 1024, 'body', sum(len(q[1]) for q in lb.values()), 'wheel', sum(len(q[1]) for q in lw.values()))
+def weld(V, F):
+    u, inv = np.unique(np.round(V, 5), axis=0, return_inverse=True); F = inv.reshape(-1)[F]; ok = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2]); return u, F[ok]
+if __name__ == '__main__':
+    ids = [a for a in sys.argv[1:] if a[0] != '-'] or list(cars.CARS)
+    for id in ids:
+        t = time.time(); spec, b, P = cars.CARS[id](); Pw, Pc = Parts(), Parts(); wheel(Pw, spec['wheels'], spec['rim']); caliper(Pc, spec['wheels'], Pw.rd, Pw.fx); finish(id, spec, b, P, Pw, Pc, '-nolod' not in sys.argv); print('  %.1fs' % (time.time() - t), 'length %.2f' % (max(p[1] for p in spec['front']) - min(p[1] for p in spec['rear'])))

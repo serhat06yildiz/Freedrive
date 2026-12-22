@@ -1,0 +1,781 @@
+"""Procedural car builder for Blender (bpy 5.x).
+
+Everything is authored in GAME coordinates (x = car's left, y = up, z = forward) and converted to Blender
+(x, -z, y) so that the glTF exporter (which maps Blender +Z up / -Y forward to glTF +Y up / +Z) gives back the
+game frame exactly.
+
+Body: one control cage made of cross-section rings along the car. Each ring morphs between a "deck" profile
+(hood / trunk) and a "greenhouse" profile (pillars + roof), so the windscreen, roof and rear glass grow out of the
+same surface. Subdivision smooths it, solidify gives it thickness (inner shell = interior material), short
+boolean cylinders cut the wheel arches. Lamps, grille, plates etc. are flat outlines projected onto the body.
+"""
+import bpy, bmesh, math
+from mathutils import Vector, Matrix
+
+D = lambda x, y, z: Vector((x, -z, y))        # game -> blender
+
+
+# ----------------------------------------------------------------------------- scene / materials
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+MAT_DEF = {
+    # name: (base rgb, metallic, roughness, alpha, emission rgb)
+    'paint': ((0.6, 0.05, 0.06), 0.3, 0.25, 1, None),
+    'glass': ((0.05, 0.07, 0.08), 0.0, 0.05, 0.35, None),
+    'trim': ((0.02, 0.02, 0.022), 0.0, 0.55, 1, None),
+    'interior': ((0.035, 0.035, 0.04), 0.0, 0.8, 1, None),
+    'seat': ((0.06, 0.06, 0.065), 0.0, 0.9, 1, None),
+    'chrome': ((0.9, 0.9, 0.92), 1.0, 0.12, 1, None),
+    'rubber': ((0.025, 0.025, 0.027), 0.0, 0.85, 1, None),
+    'rim': ((0.75, 0.76, 0.78), 1.0, 0.3, 1, None),
+    'disc': ((0.35, 0.35, 0.36), 1.0, 0.45, 1, None),
+    'caliper': ((0.75, 0.08, 0.05), 0.2, 0.4, 1, None),
+    'head': ((0.95, 0.95, 0.92), 0.0, 0.1, 1, (1.0, 0.97, 0.9)),
+    'tail': ((0.5, 0.02, 0.02), 0.0, 0.2, 1, (0.8, 0.02, 0.01)),
+    'amber': ((0.9, 0.45, 0.05), 0.0, 0.2, 1, None),
+    'lens': ((0.9, 0.9, 0.9), 0.0, 0.05, 0.25, None),
+    'plate': ((0.92, 0.92, 0.9), 0.0, 0.4, 1, None),
+    'under': ((0.015, 0.015, 0.016), 0.0, 0.9, 1, None),
+    'accent': ((0.9, 0.7, 0.05), 0.2, 0.35, 1, None),
+}
+
+
+def mats():
+    out = {}
+    for n, (c, m, r, a, e) in MAT_DEF.items():
+        mt = bpy.data.materials.new(n)
+        mt.use_nodes = True
+        b = mt.node_tree.nodes.get('Principled BSDF')
+        b.inputs['Base Color'].default_value = (*c, 1)
+        b.inputs['Metallic'].default_value = m
+        b.inputs['Roughness'].default_value = r
+        if a < 1:
+            b.inputs['Alpha'].default_value = a
+            mt.blend_method = 'BLEND' if hasattr(mt, 'blend_method') else None
+        if e:
+            b.inputs['Emission Color'].default_value = (*e, 1)
+            b.inputs['Emission Strength'].default_value = 2.0
+        out[n] = mt
+    return out
+
+
+def new_obj(name, bm, materials):
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    for m in materials:
+        ob.data.materials.append(m)
+    return ob
+
+
+def smooth(ob, angle=None):
+    for p in ob.data.polygons:
+        p.use_smooth = True
+    if angle is not None:
+        ob.modifiers.new('ws', 'WEIGHTED_NORMAL') if False else None
+
+
+def apply_all(ob):
+    bpy.context.view_layer.objects.active = ob
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    ob.select_set(True)
+    for m in list(ob.modifiers):
+        bpy.ops.object.modifier_apply(modifier=m.name)
+
+
+def join(objs, name):
+    objs = [o for o in objs if o]
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    objs[0].name = name
+    objs[0].data.name = name
+    return objs[0]
+
+
+def set_mat_all(ob, m):
+    ob.data.materials.clear(); ob.data.materials.append(m)
+    for p in ob.data.polygons:
+        p.material_index = 0
+
+
+# ----------------------------------------------------------------------------- primitives (game coords)
+def box(name, mat, size, at, rot=(0, 0, 0), bevel=0.0, seg=2, sub=0):
+    """size (sx, sy, sz) in game axes, at = game position, rot = game euler (x, y, z) radians"""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * size[0], v.co.y * size[2], v.co.z * size[1]))
+    ob = new_obj(name, bm, [mat])
+    if bevel > 0:
+        b = ob.modifiers.new('bv', 'BEVEL'); b.width = bevel; b.segments = seg; b.limit_method = 'NONE'
+    if sub:
+        s = ob.modifiers.new('ss', 'SUBSURF'); s.levels = sub; s.render_levels = sub
+    place(ob, at, rot)
+    smooth(ob)
+    return ob
+
+
+def place(ob, at, rot=(0, 0, 0)):
+    ob.location = D(*at)
+    # game rotation (rx about game x, ry about game y=up, rz about game z=forward)
+    # blender axes: game x -> X, game y -> Z, game z -> -Y
+    ob.rotation_mode = 'XYZ'
+    ob.rotation_euler = (rot[0], -rot[2], rot[1])
+
+
+def cyl(name, mat, r, length, at, axis='x', seg=24, r2=None, cap=True):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=cap, cap_tris=False, segments=seg, radius1=r, radius2=r if r2 is None else r2, depth=length)
+    ob = new_obj(name, bm, [mat])
+    # cone is along blender Z = game y
+    if axis == 'x':
+        ob.rotation_euler = (0, math.pi / 2, 0)
+    elif axis == 'z':
+        ob.rotation_euler = (math.pi / 2, 0, 0)
+    ob.location = D(*at)
+    smooth(ob)
+    return ob
+
+
+def lathe(name, mat, profile, seg=48, axis='x'):
+    """profile: list of (radius, offset along axis). Revolved around game x axis (wheel axle)."""
+    bm = bmesh.new()
+    rings = []
+    for k in range(seg):
+        a = k / seg * math.tau
+        ring = []
+        for (r, o) in profile:
+            # axle along game x -> blender X; radius in game (y, z) plane -> blender (Z, -Y)
+            ring.append(bm.verts.new((o, -math.sin(a) * r, math.cos(a) * r)))
+        rings.append(ring)
+    n = len(profile)
+    for k in range(seg):
+        A, B = rings[k], rings[(k + 1) % seg]
+        for j in range(n - 1):
+            bm.faces.new((A[j], A[j + 1], B[j + 1], B[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = new_obj(name, bm, [mat])
+    smooth(ob)
+    return ob
+
+
+# ----------------------------------------------------------------------------- body cage
+def lerp(a, b, t):
+    return a + (b - a) * t
+
+
+def station_at(st, z):
+    """linear interpolation of [z, hw, yb, ys, yt, crown] rows sorted by z"""
+    if z <= st[0][0]:
+        return st[0][1:]
+    if z >= st[-1][0]:
+        return st[-1][1:]
+    for i in range(len(st) - 1):
+        a, b = st[i], st[i + 1]
+        if a[0] <= z <= b[0]:
+            t = (z - a[0]) / (b[0] - a[0])
+            return [lerp(a[k], b[k], t) for k in range(1, 6)]
+
+
+def gh_factor(g, z):
+    if z >= g['ws0'] or z <= g['rb']:
+        return 0.0
+    if z > g['ws1']:
+        return (g['ws0'] - z) / (g['ws0'] - g['ws1'])
+    if z >= g['rf1']:
+        return 1.0
+    return (z - g['rb']) / (g['rf1'] - g['rb'])
+
+
+def ring_half(s, g, z, style):
+    """half profile, bottom centre -> top centre, x >= 0"""
+    hw, yb, ys, yt, cr = s
+    h = gh_factor(g, z)
+    tuck = style.get('tuck', 0.035)
+    rock = style.get('rocker', 0.045)
+    P = [
+        (0.0, yb),
+        (hw * 0.8, yb),
+        (hw - tuck, yb + rock),
+        (hw, yb + (ys - yb) * 0.42),
+        (hw, ys - 0.03),
+        (hw * 0.985, ys + 0.012),
+    ]
+    roofY = g['roof']
+    # roof narrows a touch toward its ends (plan-view taper of the glasshouse)
+    taper = 1.0 - g.get('taper', 0.05) * (1 - min(1.0, h * 1.6))
+    deck = [(hw * 0.95, ys + (yt - ys) * 0.25), (hw * 0.9, ys + (yt - ys) * 0.45), (hw * 0.78, yt - 0.004 + cr * 0.3), (hw * 0.42, yt + cr * 0.85), (0.0, yt + cr)]
+    gw, rw = g['gw'], g['rw'] * taper
+    house = [(gw + 0.018, ys + 0.03), (gw, ys + 0.045), (rw, roofY - 0.075), (rw * 0.56, roofY - 0.008), (0.0, roofY)]
+    e = h  # linear in z keeps the glass flat in side view
+    for (dx, dy), (hx, hy) in zip(deck, house):
+        P.append((lerp(dx, hx, e), lerp(dy, hy, e)))
+    return P, h
+
+
+def build_body(spec, M):
+    st, g, style = spec['stations'], spec['glass'], spec.get('style', {})
+    W = spec['wheels']
+    z0, z1 = st[0][0], st[-1][0]
+    zs = set(round(r[0], 3) for r in st)
+    for wz in (W['f'], W['r']):
+        for d in (-1.25, -0.75, -0.3, 0.3, 0.75, 1.25):
+            zs.add(round(wz + d * W['R'], 3))
+    for k in ('ws0', 'ws1', 'rf1', 'rb'):
+        zs.add(round(g[k], 3))
+    for k in g['side']:
+        zs.add(round(k, 3))
+    if g.get('bp') is not None:
+        zs.add(round(g['bp'] - 0.045, 3)); zs.add(round(g['bp'] + 0.045, 3))
+    z = z0
+    while z < z1:
+        zs.add(round(z, 3)); z += 0.22
+    zl = sorted(x for x in zs if z0 <= x <= z1)
+    clean = [zl[0]]
+    for x in zl[1:]:
+        if x - clean[-1] > 0.04:
+            clean.append(x)
+    zl = clean
+
+    bm = bmesh.new()
+    rings, hs = [], []
+    for z in zl:
+        s = station_at(st, z)
+        half, h = ring_half(s, g, z, style)
+        full = half + [(-x, y) for (x, y) in reversed(half[1:-1])]
+        rings.append([bm.verts.new(D(x, y, z)) for (x, y) in full])
+        hs.append(h)
+    nh = len(half)            # points on the half profile (incl. both centres)
+    n = len(rings[0])
+    # nose / tail closing rings: shrink toward the ring centre a little beyond the ends
+    def end_ring(src, dz, k):
+        cx = sum(v.co.x for v in src) / len(src); cz = sum(v.co.z for v in src) / len(src)
+        out = []
+        for v in src:
+            co = v.co.copy(); co.x = cx + (co.x - cx) * k; co.z = cz + (co.z - cz) * k; co.y -= dz
+            out.append(bm.verts.new(co))
+        return out
+    ek = style.get('endk', 0.86)
+    rear = end_ring(rings[0], -0.035, ek)
+    front = end_ring(rings[-1], 0.035, ek)
+    allr = [rear] + rings + [front]
+    zmid_of = [z0 - 0.02] + zl + [z1 + 0.02]
+    faces = []
+    for i in range(len(allr) - 1):
+        A, B = allr[i], allr[i + 1]
+        zm = (zmid_of[i] + zmid_of[i + 1]) / 2
+        hm = gh_factor(g, zm)
+        for j in range(n):
+            f = bm.faces.new((A[j], A[(j + 1) % n], B[(j + 1) % n], B[j]))
+            # segment index on the half profile (mirror-aware)
+            seg = j if j < nh - 1 else (n - 1 - j)
+            mi = 0
+            side_glass = g['side'][0] < zm < g['side'][1] and hm > 0.25
+            if seg == 7 and side_glass:
+                bp = g.get('bp')
+                if bp is None or abs(zm - bp) > 0.045:
+                    mi = 1
+            if seg == 9 and 0.04 < hm < 0.985 and (g['ws1'] < zm < g['ws0'] or g['rb'] < zm < g['rf1']):
+                mi = 1
+            if seg == 6 and side_glass:
+                mi = 2      # thin black window seal under the side glass only
+            if seg == 0:
+                mi = 3   # underside
+            f.material_index = mi
+            faces.append(f)
+    for r in (rear, front):
+        f = bm.faces.new(r if r is front else list(reversed(r)))
+        f.material_index = 0
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.verts.index_update()
+    belt_idx = set()
+    for r in rings:
+        for j in (4, n - 4, 2, n - 2):
+            belt_idx.add(r[j].index)
+    ob = new_obj('body', bm, [M['paint'], M['glass'], M['trim'], M['under'], M['interior'], M['glass'], M['trim'], M['under']])
+    # crease the beltline and the rocker edge so they stay crisp after subdivision
+    me = ob.data
+    cl = me.attributes.get('crease_edge') or me.attributes.new('crease_edge', 'FLOAT', 'EDGE')
+    for e in me.edges:
+        a, b = e.vertices
+        if a in belt_idx and b in belt_idx:
+            cl.data[e.index].value = style.get('crease', 0.7)
+    sub = ob.modifiers.new('ss', 'SUBSURF'); sub.levels = 2; sub.render_levels = 2
+    so = ob.modifiers.new('so', 'SOLIDIFY'); so.thickness = 0.025; so.offset = -1; so.material_offset = 4; so.material_offset_rim = 0
+    so.use_even_offset = True
+    # wheel arches: short cylinders through each side only
+    cutters = []
+    for wz in (W['f'], W['r']):
+        for sx in (1, -1):
+            ra = W['R'] + style.get('arch', 0.07)
+            s = station_at(st, wz)
+            c = cyl('cut', M['trim'], ra, 0.5, (sx * (s[0] - 0.05), W['R'] + 0.012, wz), axis='x', seg=48)
+            cutters.append(c)
+    cut = join(cutters, 'cutters')
+    bo = ob.modifiers.new('arch', 'BOOLEAN'); bo.operation = 'DIFFERENCE'; bo.object = cut; bo.solver = 'EXACT'
+    smooth(ob)
+    apply_all(ob)
+    bpy.data.objects.remove(cut, do_unlink=True)
+    return ob, zl
+
+
+def wheel_liners(spec, M):
+    W, st, style = spec['wheels'], spec['stations'], spec.get('style', {})
+    out = []
+    for wz in (W['f'], W['r']):
+        s = station_at(st, wz)
+        ra = W['R'] + style.get('arch', 0.07) - 0.01
+        for sx in (1, -1):
+            # half tube (upper half) + inner wall closing the well
+            prof = []
+            bm = bmesh.new()
+            seg = 24
+            rows = []
+            for k in range(seg + 1):
+                a = math.pi * (k / seg)          # 0..pi over the top
+                zz = wz + math.cos(a) * ra
+                sz = station_at(st, zz)
+                y = min(W['R'] + 0.012 + math.sin(a) * ra, sz[2] + 0.02)   # never above the shoulder line
+                x0, x1 = sx * (min(s[0], sz[0]) - 0.035), sx * (min(s[0], sz[0]) - 0.42)
+                rows.append((bm.verts.new(D(x0, y, zz)), bm.verts.new(D(x1, y, zz))))
+            for k in range(seg):
+                bm.faces.new((rows[k][0], rows[k + 1][0], rows[k + 1][1], rows[k][1]))
+            inner = [r[1] for r in rows]
+            c = bm.verts.new(D(x1, W['R'] + 0.012, wz))
+            for k in range(seg):
+                bm.faces.new((inner[k], inner[k + 1], c))
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            ob = new_obj('liner', bm, [M['under']])
+            out.append(ob)
+    return out
+
+
+# ----------------------------------------------------------------------------- projected details
+def outline_obj(name, mat, pts, plane, depth, thick=0.012, cuts=3):
+    """pts: 2D outline. plane: 'front'|'rear' -> pts are (x, y) at z = depth; 'left'|'right' -> pts are (z, y) at x = depth;
+    'top' -> pts are (x, z) at y = depth"""
+    bm = bmesh.new()
+    vs = []
+    for (a, b) in pts:
+        if plane in ('front', 'rear'):
+            p = D(a, b, depth)
+        elif plane in ('left', 'right'):
+            p = D(depth, b, a)
+        else:
+            p = D(a, depth, b)
+        vs.append(bm.verts.new(p))
+    f = bm.faces.new(vs)
+    bmesh.ops.triangulate(bm, faces=[f], quad_method='BEAUTY', ngon_method='BEAUTY')
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=cuts, use_grid_fill=True)
+    ob = new_obj(name, bm, [mat])
+    return ob
+
+
+def project(ob, target, plane, offset=0.004, thick=0.012):
+    # remember where the outline plane is, so vertices that found no surface can be dropped
+    ax = 0 if plane in ('left', 'right') else (1 if plane in ('front', 'rear') else 2)
+    plane_c = [v.co[ax] for v in ob.data.vertices]
+    sw = ob.modifiers.new('sw', 'SHRINKWRAP')
+    sw.target = target
+    sw.wrap_method = 'PROJECT'
+    sw.use_project_x = plane in ('left', 'right')
+    sw.use_project_y = plane in ('front', 'rear')
+    sw.use_project_z = plane == 'top'
+    sw.use_negative_direction = True
+    sw.use_positive_direction = True
+    sw.offset = offset
+    apply_all(ob)
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    bm.verts.ensure_lookup_table()
+    miss = [v for v, c0 in zip(bm.verts, plane_c) if abs(v.co[ax] - c0) < 0.02]
+    if miss:
+        bmesh.ops.delete(bm, geom=miss, context='VERTS')
+    bm.to_mesh(ob.data); bm.free()
+    if thick:
+        so = ob.modifiers.new('so', 'SOLIDIFY'); so.thickness = thick; so.offset = 1
+    smooth(ob)
+    apply_all(ob)
+    return ob
+
+
+def rrect(cx, cy, w, h, r, n=4):
+    """rounded rectangle outline"""
+    pts = []
+    for (ox, oy, a0) in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)):
+        for k in range(n + 1):
+            a = math.radians(a0 + 90 * k / n)
+            pts.append((cx + ox + math.cos(a) * r, cy + oy + math.sin(a) * r))
+    return pts
+
+
+def ellipse(cx, cy, rx, ry, n=20):
+    return [(cx + math.cos(k / n * math.tau) * rx, cy + math.sin(k / n * math.tau) * ry) for k in range(n)]
+
+
+def poly_round(pts, r=0.02, n=3):
+    """round the corners of a polygon"""
+    out = []
+    m = len(pts)
+    for i in range(m):
+        p0, p1, p2 = Vector(pts[i - 1]), Vector(pts[i]), Vector(pts[(i + 1) % m])
+        a = (p0 - p1); b = (p2 - p1)
+        la, lb = a.length, b.length
+        rr = min(r, la * 0.45, lb * 0.45)
+        a.normalize(); b.normalize()
+        s, e = p1 + a * rr, p1 + b * rr
+        for k in range(n + 1):
+            t = k / n
+            q = (s * (1 - t) ** 2 + p1 * 2 * (1 - t) * t + e * t * t)
+            out.append((q.x, q.y))
+    return out
+
+
+# ----------------------------------------------------------------------------- wheels
+def wheel(spec, M):
+    W = spec['wheels']
+    R, w = W['R'], W['w']
+    Rr = R * 0.66                                   # rim radius (big wheel look)
+    hw = w / 2
+    tire = lathe('tire', M['rubber'], [
+        (Rr - 0.004, -hw + 0.012), (Rr + 0.012, -hw - 0.002), (R - 0.05, -hw - 0.008), (R - 0.018, -hw + 0.004), (R - 0.004, -hw + 0.02),
+        (R, -hw + 0.036), (R, -hw * 0.45 - 0.006), (R - 0.008, -hw * 0.45), (R - 0.008, -hw * 0.45 + 0.012), (R, -hw * 0.45 + 0.018),
+        (R, hw * 0.45 - 0.018), (R - 0.008, hw * 0.45 - 0.012), (R - 0.008, hw * 0.45), (R, hw * 0.45 + 0.006),
+        (R, hw - 0.036), (R - 0.004, hw - 0.02), (R - 0.018, hw - 0.004), (R - 0.05, hw + 0.008), (Rr + 0.012, hw + 0.002), (Rr - 0.004, hw - 0.012)], seg=56)
+    barrel = lathe('barrel', M['rim'], [(Rr - 0.004, hw - 0.012), (Rr + 0.006, hw - 0.004), (Rr + 0.002, hw + 0.004), (Rr - 0.018, hw + 0.002),
+                                        (Rr - 0.02, -hw + 0.01), (Rr - 0.005, -hw + 0.012)], seg=48)
+    parts = [tire, barrel]
+    face_x = hw - 0.012                              # outer face of the spokes
+    style = W['rim']
+    hub = lathe('hub', M['rim'], [(0.0, face_x + 0.004), (0.045, face_x + 0.004), (0.06, face_x - 0.006), (0.075, face_x - 0.02), (0.075, face_x - 0.06)], seg=32)
+    parts.append(hub)
+    cap = lathe('cap', M['trim'], [(0.0, face_x + 0.008), (0.03, face_x + 0.007), (0.034, face_x + 0.002)], seg=24)
+    parts.append(cap)
+    # lug nuts
+    for k in range(5):
+        a = k / 5 * math.tau
+        nut = cyl('nut', M['chrome'], 0.009, 0.014, (face_x + 0.002, math.sin(a) * 0.052, math.cos(a) * 0.052), axis='x', seg=6)
+        parts.append(nut)
+
+    def spoke(a, w0, w1, r0, r1, depth0, depth1, thick=0.018):
+        """tapered spoke from hub radius r0 to rim r1, at angle a, dish from depth0 (outer, at hub) to depth1 (at rim)"""
+        bm = bmesh.new()
+        ca, sa = math.cos(a), math.sin(a)
+        def P(r, t, d):          # radius, tangential offset, axial position
+            y = ca * r - sa * t; zz = sa * r + ca * t
+            return D(d, y, zz)
+        q = [bm.verts.new(P(r0, -w0 / 2, depth0)), bm.verts.new(P(r1, -w1 / 2, depth1)), bm.verts.new(P(r1, w1 / 2, depth1)), bm.verts.new(P(r0, w0 / 2, depth0))]
+        b = [bm.verts.new(P(r0, -w0 / 2 * 0.8, depth0 - thick)), bm.verts.new(P(r1, -w1 / 2 * 0.8, depth1 - thick)), bm.verts.new(P(r1, w1 / 2 * 0.8, depth1 - thick)), bm.verts.new(P(r0, w0 / 2 * 0.8, depth0 - thick))]
+        bm.faces.new(q); bm.faces.new(list(reversed(b)))
+        for i in range(4):
+            bm.faces.new((q[i], b[i], b[(i + 1) % 4], q[(i + 1) % 4]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        ob = new_obj('spoke', bm, [M['rim']])
+        return ob
+
+    r0, r1 = 0.06, Rr - 0.012
+    if style == 'six':        # six flat spokes, slight dish
+        for k in range(6):
+            parts.append(spoke(k / 6 * math.tau, 0.05, 0.075, r0, r1, face_x - 0.002, face_x - 0.03))
+    elif style == 'five':     # five long, deep-dish spokes with a lip
+        for k in range(5):
+            parts.append(spoke(k / 5 * math.tau, 0.042, 0.06, r0, r1, face_x - 0.004, face_x - 0.045))
+        parts.append(lathe('lip', M['chrome'], [(r1 - 0.005, face_x - 0.044), (Rr + 0.004, face_x - 0.044), (Rr + 0.006, face_x - 0.03)], seg=48))
+    elif style == 'mesh':     # cross-laced mesh: 10 pairs of thin spokes
+        for k in range(10):
+            a = k / 10 * math.tau
+            parts.append(spoke(a + 0.13, 0.016, 0.018, r0, r1, face_x - 0.002, face_x - 0.03, 0.012))
+            parts.append(spoke(a - 0.13, 0.016, 0.018, r0, r1, face_x - 0.004, face_x - 0.03, 0.012))
+    else:                     # 'star': five double spokes
+        for k in range(5):
+            a = k / 5 * math.tau
+            for s in (-0.11, 0.11):
+                parts.append(spoke(a + s, 0.03, 0.028, r0, r1, face_x - 0.002, face_x - 0.035))
+    rimobj = join(parts[1:], 'rim')
+    for o in [rimobj]:
+        pass
+    # brake disc (spins with the wheel)
+    disc = lathe('disc', M['disc'], [(0.07, face_x - 0.07), (Rr * 0.86, face_x - 0.07), (Rr * 0.86, face_x - 0.1), (0.07, face_x - 0.1)], seg=40)
+    hat = lathe('hat', M['disc'], [(0.06, face_x - 0.06), (0.09, face_x - 0.06), (0.09, face_x - 0.09)], seg=24)
+    spin = join([tire, rimobj, disc, hat], 'wheel')
+    # caliper (does not spin): curved block hugging the disc, toward the rear-top
+    bm = bmesh.new()
+    a0, a1, rin, rout = math.radians(285), math.radians(345), Rr * 0.6, Rr * 0.93   # top-rear of the disc
+    segs = 8
+    rows = []
+    for k in range(segs + 1):
+        a = lerp(a0, a1, k / segs)
+        row = []
+        for (r, x) in ((rin, face_x - 0.055), (rout, face_x - 0.055), (rout, face_x - 0.115), (rin, face_x - 0.115)):
+            row.append(bm.verts.new(D(x, math.cos(a) * r, math.sin(a) * r)))
+        rows.append(row)
+    for k in range(segs):
+        for j in range(4):
+            bm.faces.new((rows[k][j], rows[k][(j + 1) % 4], rows[k + 1][(j + 1) % 4], rows[k + 1][j]))
+    bm.faces.new(rows[0]); bm.faces.new(list(reversed(rows[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    cal = new_obj('caliper', bm, [M['caliper']])
+    bv = cal.modifiers.new('bv', 'BEVEL'); bv.width = 0.006; bv.segments = 2
+    smooth(cal); apply_all(cal)
+    for o in (spin, cal):
+        smooth(o)
+    return spin, cal
+
+
+# ----------------------------------------------------------------------------- export
+def export(path, objs):
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    for o in objs:
+        o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True,
+                              export_yup=True, export_normals=True, export_texcoords=True, export_materials='EXPORT',
+                              export_cameras=False, export_lights=False)
+
+
+# ============================================================================= v2 body: dense analytic surface, no subdivision
+# Crisp production-car surfacing: flat taut sides with a small tumblehome, a tight shoulder radius, a flat deck with a
+# little crown, plan-view squircle corners and a side-view nose/tail profile. Every vertex is placed directly, so
+# nothing gets puffed up by smoothing.
+def _interp(pts, x):
+    """monotone cubic (PCHIP) through sorted (x, y) pairs, clamped: smooth, no overshoot, no flat spots at the stations"""
+    n = len(pts)
+    if x <= pts[0][0]:
+        return pts[0][1]
+    if x >= pts[-1][0]:
+        return pts[-1][1]
+    xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+    h = [xs[i + 1] - xs[i] for i in range(n - 1)]
+    d = [(ys[i + 1] - ys[i]) / h[i] for i in range(n - 1)]
+    m = [0.0] * n
+    m[0], m[-1] = d[0], d[-1]
+    for i in range(1, n - 1):
+        if d[i - 1] * d[i] <= 0:
+            m[i] = 0.0
+        else:
+            w1, w2 = 2 * h[i] + h[i - 1], h[i] + 2 * h[i - 1]
+            m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+    for i in range(n - 1):
+        if x <= xs[i + 1]:
+            t = (x - xs[i]) / h[i]
+            t2, t3 = t * t, t * t * t
+            return ((2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h[i] * m[i]
+                    + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h[i] * m[i + 1])
+    return ys[-1]
+
+
+def _station(st, z):
+    """stations rows: [z, hw, yb, ys, yt]; smooth interpolation per column"""
+    return [_interp([(r[0], r[k]) for r in st], z) for k in range(1, 5)]
+
+
+NTOP = 20
+
+
+def section2(spec, zn):
+    """half profile at nominal z: list of (x, y, tag) from bottom centre up to top centre"""
+    st, g, sty = spec['stations'], spec['glass'], spec.get('style', {})
+    hw, yb, ys, yt = _station(st, zn)
+    h = gh_factor(g, zn)
+    rr = sty.get('rocker_r', 0.07)
+    tuck = sty.get('tuck', 0.05)
+    rs = sty.get('shoulder_r', 0.02)
+    P = [(0.0, yb, 'u'), (hw * 0.45, yb, 'u'), (hw - rr - tuck, yb, 'u')]
+    for a in (35, 65):
+        r = math.radians(a)
+        P.append((hw - tuck - rr + rr * math.sin(r), yb + rr - rr * math.cos(r), 'p'))
+    # side: taut, widest just under the shoulder, tucked toward the sill
+    y0, y1 = yb + rr, ys - rs
+    # fender blisters: the side swells around each wheel (flat-topped bump along z, strongest at mid height)
+    W = spec['wheels']
+    bl = sty.get('blister', 0.0) * sum(math.exp(-((zn - wz) / (W['R'] * 1.45)) ** 4) for wz in (W['f'], W['r']))
+    cs, cd = sty.get('crease', (None, 0.0))
+    svals = [0.0, 0.15, 0.32, 0.5, 0.68, 0.84, 0.95, 1.0]
+    if cs is not None:
+        svals = sorted(set(svals + [cs - 0.04, cs, cs + 0.012, cs + 0.05]))
+    for s in svals:
+        x = hw - tuck * (1 - s) ** 2.2 - sty.get('top_in', 0.012) * s ** 5
+        x += bl * math.sin(math.pi * min(1.0, s * 0.92 + 0.08)) ** 0.7
+        if cs is not None and s > cs:
+            t = min(1.0, (s - cs) / 0.012)
+            x -= cd * t * t * (3 - 2 * t)        # waist crease: a crisp step, upper surface a few mm inboard
+        P.append((x, y0 + (y1 - y0) * s, 'p'))
+    xs = hw - sty.get('top_in', 0.012) - (cd if cs is not None else 0.0)
+    # shoulder radius into the deck
+    for a in (35, 65):
+        r = math.radians(a)
+        P.append((xs - rs + rs * math.cos(r), ys - rs + rs * math.sin(r), 'p'))
+    xw = xs - rs
+    # deck (hood / boot): superellipse quadrant (high exponent = flat top, rounded edge) + optional fender peaks
+    p = sty.get('deckp', 5.0)
+    fend = sty.get('fend', 0.0)
+    deck = []
+    for k in range(NTOP):
+        th = (k / (NTOP - 1)) * math.pi / 2
+        c, s_ = math.cos(th), math.sin(th)
+        x = xw * (abs(c) ** (2 / p))
+        y = ys + (yt - ys) * (abs(s_) ** (2 / p))
+        v = x / xw
+        y += fend * math.exp(-((v - 0.84) / 0.17) ** 2) * min(1, (1 - v) * 10)
+        deck.append((x, y))
+    # greenhouse
+    gw, rw, roofY = g['gw'], g['rw'], g['roof']
+    rcr = g.get('crown', 0.035)
+    rr2 = g.get('roof_r', 0.075)
+    taper = 1.0 - g.get('taper', 0.05) * (1 - min(1.0, h * 1.6))
+    gw_, rw_ = min(gw, xw - 0.01), rw * taper
+    ysill = ys + g.get('sill', 0.03) + (yt - ys) * 0.15
+    edgeY = roofY - rcr
+    house = [(xw, deck[0][1]), (gw_ + 0.012, ysill), (gw_, ysill + 0.012)]
+    top_side = (rw_, edgeY - rr2)
+    for k in range(1, 6):                     # side glass, slight outward bow
+        t = k / 5
+        bow = 0.012 * math.sin(t * math.pi)
+        house.append((lerp(gw_, top_side[0], t) + bow, lerp(ysill + 0.012, top_side[1], t)))
+    for a in (30, 60):
+        r = math.radians(a)
+        house.append((rw_ - rr2 + rr2 * math.cos(r), edgeY - rr2 + rr2 * math.sin(r)))
+    house.append((rw_ - rr2, edgeY))
+    nroof = NTOP - len(house)
+    for k in range(1, nroof + 1):
+        t = k / nroof
+        x = (rw_ - rr2) * (1 - t)
+        house.append((x, edgeY + rcr * (1 - (x / (rw_ - rr2)) ** 2)))
+    assert len(house) == NTOP, len(house)
+    tags = ['a', 'a', 'b', 'b', 'b', 'b', 'b', 'b', 'c', 'c', 'c'] + ['d'] * (NTOP - 11)
+    for k in range(1, NTOP):
+        (dx, dy), (hx, hy) = deck[k], house[k]
+        P.append((lerp(dx, hx, h), lerp(dy, hy, h), tags[k]))
+    return P, h
+
+
+def _endmap(spec, zn, y):
+    """nominal z -> real z, and plan-view width factor (squircle corners)"""
+    st, sty = spec['stations'], spec.get('style', {})
+    zR, zF = st[0][0], st[-1][0]
+    L = sty.get('endL', 0.55)
+    for (zend, prof, rc, sgn) in ((zF, sty['nose'], sty.get('rcF', 0.32), 1), (zR, sty['tail'], sty.get('rcR', 0.3), -1)):
+        d = (zend - zn) * sgn                    # nominal distance inside from that end
+        if d < L:
+            sb = _interp(prof, y)               # set-back of the end face at this height
+            frac = 1 - d / L
+            z = zend - sgn * (L - frac * (L - sb))
+            e = (1 - frac) * (L - sb)            # real distance from the local end face
+            pe = sty.get('endp', 3.2)
+            u = max(0.0, 1 - e / rc)
+            f = (1 - u ** pe) ** (1 / pe) if u > 0 else 1.0
+            return z, f
+    return zn, 1.0
+
+
+def build_body2(spec, M):
+    st, g, sty, W = spec['stations'], spec['glass'], spec.get('style', {}), spec['wheels']
+    zR, zF = st[0][0], st[-1][0]
+    L = sty.get('endL', 0.55)
+    zs = set()
+    n_end = 16
+    for k in range(n_end + 1):                    # cosine-clustered rings in each end zone
+        t = 0.5 - 0.5 * math.cos(k / n_end * math.pi)
+        zs.add(round(zF - L + L * t, 4))
+        zs.add(round(zR + L * t, 4))
+    z = zR + L
+    while z < zF - L:
+        zs.add(round(z, 4)); z += 0.06
+    for k in ('ws0', 'ws1', 'rf1', 'rb'):
+        zs.add(round(g[k], 4))
+    for wz in (W['f'], W['r']):
+        for d in range(-14, 15):
+            zs.add(round(wz + d * W['R'] * 0.1, 4))
+    zl = sorted(x for x in zs if zR <= x <= zF)
+    clean = [zl[0]]
+    for x in zl[1:]:
+        if x - clean[-1] > 0.008:
+            clean.append(x)
+    if clean[-1] != zl[-1]:
+        clean[-1] = zl[-1]                       # always keep the collapsed end ring
+    zl = clean
+    bm = bmesh.new()
+    rings, tagrow, hs, zreal = [], None, [], []
+    for zn in zl:
+        half, h = section2(spec, zn)
+        full = half + [(-x, y, t) for (x, y, t) in reversed(half[1:-1])]
+        ring = []
+        for (x, y, t) in full:
+            zz, f = _endmap(spec, zn, y)
+            ring.append(bm.verts.new(D(x * f, y, zz)))
+        rings.append(ring); hs.append(h); zreal.append(zn)
+        tagrow = [t for (_, _, t) in full]
+    n = len(rings[0])
+    side0, side1 = g['side']
+    bp = g.get('bp')
+    for i in range(len(rings) - 1):
+        A, B = rings[i], rings[i + 1]
+        zm = (zl[i] + zl[i + 1]) / 2
+        hm = gh_factor(g, zm)
+        for j in range(n):
+            j2 = (j + 1) % n
+            f = bm.faces.new((A[j], A[j2], B[j2], B[j]))
+            ta, tb = tagrow[j], tagrow[j2]
+            tag = ta if ta == tb else (tb if ta in 'up' else ta)
+            mi = 0
+            side_glass = side0 < zm < side1 and hm > 0.3
+            in_ramp = (g['ws1'] < zm < g['ws0'] or g['rb'] < zm < g['rf1']) and g.get('gmin', 0.1) < hm < 0.99
+            if tag == 'u':
+                mi = 3
+            elif tag == 'b' and side_glass and ta == tb:
+                mi = 2 if (bp is not None and abs(zm - bp) < 0.05) else 1
+            elif tag == 'a' and side_glass and ta == tb and tagrow[j2] == 'a' and False:
+                mi = 2
+            elif tag in 'cd' and in_ramp:
+                mi = 1
+            elif tag == 'b' and in_ramp and sty.get('black_pillars'):
+                mi = 2
+            f.material_index = mi
+    # the end rings have collapsed onto the centre line (width factor 0): welding closes the nose and tail
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0015)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = new_obj('body', bm, [M['paint'], M['glass'], M['trim'], M['under'], M['interior'], M['glass'], M['trim'], M['under']])
+    so = ob.modifiers.new('so', 'SOLIDIFY'); so.thickness = 0.012; so.offset = -1; so.material_offset = 4; so.material_offset_rim = 0
+    so.use_even_offset = False; so.use_quality_normals = True
+    cutters = []
+    for wz in (W['f'], W['r']):
+        for sx in (1, -1):
+            ra = W['R'] + sty.get('arch', 0.045)
+            c = cyl('cut', M['trim'], ra, 0.6, (sx * 0.95, W['R'] + sty.get('arch_dy', 0.01), wz), axis='x', seg=64)
+            cutters.append(c)
+    cut = join(cutters, 'cutters')
+    bo = ob.modifiers.new('arch', 'BOOLEAN'); bo.operation = 'DIFFERENCE'; bo.object = cut; bo.solver = 'EXACT'
+    smooth(ob)
+    apply_all(ob)
+    bpy.data.objects.remove(cut, do_unlink=True)
+    return ob, zl
+
+
+def arch_lips(spec, M, body, mat=None):
+    """raised lip / flare following each wheel arch, projected onto the body side"""
+    W, sty = spec['wheels'], spec.get('style', {})
+    ra = W['R'] + sty.get('arch', 0.045)
+    cy = W['R'] + sty.get('arch_dy', 0.01)
+    lw, th = sty.get('lip_w', 0.035), sty.get('lip_t', 0.01)
+    out = []
+    for wz in (W['f'], W['r']):
+        a0, a1 = math.radians(-8), math.radians(188)
+        pts = []
+        n = 40
+        for k in range(n + 1):
+            a = lerp(a0, a1, k / n)
+            pts.append((wz + math.cos(a) * (ra + lw), cy + math.sin(a) * (ra + lw)))
+        for k in range(n, -1, -1):
+            a = lerp(a0, a1, k / n)
+            pts.append((wz + math.cos(a) * (ra - 0.004), cy + math.sin(a) * (ra - 0.004)))
+        for sx in (1, -1):
+            o = outline_obj('lip', mat or M['paint'], pts, 'left', sx * 1.5, cuts=1)
+            out.append(project(o, body, 'left', 0.001, th))
+    return out

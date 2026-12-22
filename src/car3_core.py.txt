@@ -1,0 +1,340 @@
+"""Car modeller, third generation. Surfaces are signed-distance fields made from design curves (side view, plan view,
+cross-section); lamps, grille and windows are really cut out of the body, meshed with dual contouring so cut edges stay
+crisp, and shaded with the exact surface normal. Game frame: x = car's left, y = up, z = forward, metres."""
+import numpy as np, math, json, struct, subprocess, os, base64
+from scipy.interpolate import PchipInterpolator
+from scipy.ndimage import gaussian_filter1d
+from scipy.spatial import Delaunay
+from shapely.geometry import Polygon, Point, LineString, MultiPolygon, box as sbox
+from shapely.prepared import prep
+import shapely
+import fast_simplification
+import numba as nb
+
+# ------------------------------------------------------------------ curves
+def curve(pts, s=0.03, step=0.002, ext=0.6):
+    pts = sorted(pts); a = np.array([p[0] for p in pts], float); b = np.array([p[1] for p in pts], float)
+    f = PchipInterpolator(a, b, extrapolate=False)
+    t = np.arange(a[0] - ext, a[-1] + ext, step); v = f(t)
+    d = f.derivative(); d0, d1 = float(d(a[0])), float(d(a[-1]))
+    v = np.where(t < a[0], b[0] + (t - a[0]) * d0, np.where(t > a[-1], b[-1] + (t - a[-1]) * d1, v))
+    if s > 0: v = gaussian_filter1d(v, s / step, mode='nearest')
+    return lambda q: np.interp(q, t, v)
+def poly_curve(pts, s=0.004, step=0.001, ext=0.6):       # straight segments with slightly softened corners (creases)
+    pts = sorted(pts); a = [p[0] for p in pts]; b = [p[1] for p in pts]
+    t = np.arange(a[0] - ext, a[-1] + ext, step); v = np.interp(t, a, b)
+    if s > 0: v = gaussian_filter1d(v, s / step, mode='nearest')
+    return lambda q: np.interp(q, t, v)
+def smax(a, b, k):
+    h = np.maximum(k - np.abs(a - b), 0) / np.maximum(k, 1e-9); return np.maximum(a, b) + h * h * k * 0.25
+def smin(a, b, k): return -smax(-a, -b, k)
+def ss(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+def bump(u): return np.exp(-u * u)
+
+# ------------------------------------------------------------------ 2-D polygons
+@nb.njit(parallel=True, cache=True, fastmath=True)
+def _psd(px, py, qx, qy, out):
+    m = len(px)
+    for i in nb.prange(len(qx)):
+        x, y = qx[i], qy[i]; d = 1e18; s = 1.0; j = m - 1
+        for k in range(m):
+            ex, ey = px[j] - px[k], py[j] - py[k]; wx, wy = x - px[k], y - py[k]
+            t = (wx * ex + wy * ey) / (ex * ex + ey * ey + 1e-18); t = min(1.0, max(0.0, t))
+            bx, by = wx - ex * t, wy - ey * t; d = min(d, bx * bx + by * by)
+            c1, c2, c3 = y >= py[k], y < py[j], ex * wy > ey * wx
+            if (c1 and c2 and c3) or (not c1 and not c2 and not c3): s = -s
+            j = k
+        out[i] = s * math.sqrt(d)
+def psdf(poly, a, b):
+    c = np.array(poly.exterior.coords)[:-1]
+    A, B = np.broadcast_arrays(a, b); o = np.empty(A.size); _psd(c[:, 0].copy(), c[:, 1].copy(), A.ravel().astype(float), B.ravel().astype(float), o); return o.reshape(A.shape)
+def rpoly(pts, r=0.02, n=6):
+    """polygon with rounded corners; a point may carry its own radius as a third value"""
+    out = []; m = len(pts)
+    for i in range(m):
+        p0, p1, p2 = (np.array(pts[(i + k) % m][:2], float) for k in (-1, 0, 1)); rr = pts[i][2] if len(pts[i]) > 2 else r
+        u, v = p0 - p1, p2 - p1; lu, lv = np.linalg.norm(u), np.linalg.norm(v); u /= lu; v /= lv
+        ang = math.acos(max(-1, min(1, float(u @ v)))); t = min(rr / max(1e-6, math.tan(ang / 2)), 0.48 * lu, 0.48 * lv)
+        a, b = p1 + u * t, p1 + v * t
+        for k in range(n + 1):
+            q = k / n; w = 1 / math.sin(ang / 2) if False else 1.0
+            out.append(tuple((a * (1 - q) ** 2 + 2 * p1 * q * (1 - q) + b * q * q)))
+    return Polygon(out).buffer(0)
+def rrect(cx, cy, w, h, r=0.01): return rpoly([(cx - w / 2, cy - h / 2), (cx + w / 2, cy - h / 2), (cx + w / 2, cy + h / 2), (cx - w / 2, cy + h / 2)], r)
+def disc(cx, cy, r, ry=None, n=40): return Polygon([(cx + math.cos(i / n * math.tau) * r, cy + math.sin(i / n * math.tau) * (ry or r)) for i in range(n)])
+def mirrored(p): return shapely.affinity.scale(p, -1, 1, origin=(0, 0))
+def big(p): return max(p.geoms, key=lambda g: g.area) if p.geom_type in ('MultiPolygon', 'GeometryCollection') else p
+
+# ------------------------------------------------------------------ field helpers
+def grad(f, P, e=0.0015):
+    x, y, z = P.T
+    g = np.stack([f(x + e, y, z) - f(x - e, y, z), f(x, y + e, z) - f(x, y - e, z), f(x, y, z + e) - f(x, y, z - e)], 1) / (2 * e)
+    return g
+def unit(v): return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-12)
+def sym(f): return lambda x, y, z: f(np.abs(x), y, z)
+
+def dual_contour(f, lo, hi, h, half=True):
+    """dual contouring with hermite data. half: only x >= 0 is computed and mirrored"""
+    x = (np.arange(-1, math.ceil(hi[0] / h) + 2) + 0.5) * h if half else np.arange(lo[0], hi[0] + h, h)
+    y = np.arange(lo[1], hi[1] + h, h); z = np.arange(lo[2], hi[2] + h, h)
+    D = np.asarray(np.broadcast_to(f(x[:, None, None], y[None, :, None], z[None, None, :]), (len(x), len(y), len(z))), float)
+    S = D < 0; ax = [x, y, z]; nx, ny, nz = D.shape
+    cid = lambda i, j, k: (i * ny + j) * nz + k
+    E_P, E_N, E_C, quads = [], [], [], []
+    for a in range(3):
+        sl0 = [slice(None)] * 3; sl1 = [slice(None)] * 3; sl0[a] = slice(0, -1); sl1[a] = slice(1, None)
+        c = np.argwhere(S[tuple(sl0)] != S[tuple(sl1)])
+        b, d = [q for q in range(3) if q != a]
+        ok = (c[:, b] > 0) & (c[:, d] > 0) & (c[:, b] < D.shape[b] - 1) & (c[:, d] < D.shape[d] - 1); c = c[ok]
+        if half and a != 0: c = c[c[:, 0] > 0]
+        if not len(c): continue
+        c1 = c.copy(); c1[:, a] += 1
+        p0 = np.stack([ax[q][c[:, q]] for q in range(3)], 1); p1 = np.stack([ax[q][c1[:, q]] for q in range(3)], 1)
+        d0 = D[tuple(c.T)].copy(); d1 = D[tuple(c1.T)].copy(); s0 = d0 < 0
+        for it in range(9):
+            t = d0 / (d0 - d1); t = np.clip(t, 0.08, 0.92) if it < 8 else np.clip(t, 0, 1); pm = p0 + (p1 - p0) * t[:, None]; dm = np.asarray(f(*pm.T), float)
+            m = (dm < 0) == s0; p0[m] = pm[m]; d0[m] = dm[m]; p1[~m] = pm[~m]; d1[~m] = dm[~m]
+        N = unit(grad(f, pm, 0.0006))
+        cells = []
+        for (ob, od) in ((-1, -1), (0, -1), (0, 0), (-1, 0)):
+            q = c.copy(); q[:, b] += ob; q[:, d] += od; cells.append(cid(*q.T)); E_P.append(pm); E_N.append(N); E_C.append(cells[-1])
+        Q = np.stack(cells, 1); flip = s0 if a != 1 else ~s0
+        Q[~flip] = Q[~flip][:, ::-1]; quads.append(Q)
+    P = np.concatenate(E_P); N = np.concatenate(E_N); C = np.concatenate(E_C); Q = np.concatenate(quads)
+    u, inv = np.unique(C, return_inverse=True); n = len(u); cnt = np.bincount(inv, minlength=n)
+    M = np.stack([np.bincount(inv, P[:, q], n) / cnt for q in range(3)], 1)
+    R = P - M[inv]; bb = (N * R).sum(1)
+    A = np.zeros((n, 3, 3)); B = np.zeros((n, 3))
+    for i in range(3):
+        B[:, i] = np.bincount(inv, N[:, i] * bb, n)
+        for j in range(3): A[:, i, j] = np.bincount(inv, N[:, i] * N[:, j], n)
+    A += np.eye(3)[None] * 0.06
+    X = M + np.linalg.solve(A, B[..., None])[..., 0]
+    ci = np.stack([u // (ny * nz), (u // nz) % ny, u % nz], 1); L = np.stack([ax[q][ci[:, q]] for q in range(3)], 1)
+    X = np.clip(X, L - 0.15 * h, L + 1.15 * h)
+    if half: X[ci[:, 0] == 0, 0] = 0
+    lut = np.searchsorted(u, Q); good = (u[np.clip(lut, 0, n - 1)] == Q).all(1); lut = lut[good]
+    F = np.concatenate([lut[:, [0, 1, 2]], lut[:, [0, 2, 3]]])
+    a, b, c = X[F[:, 0]], X[F[:, 1]], X[F[:, 2]]; ar = np.linalg.norm(np.cross(b - a, c - a), axis=1); F = F[ar > 1e-10]
+    if half: X, F = mirror(X, F)
+    return X, F
+def mirror(X, F):
+    n = len(X); Y = X * [-1, 1, 1]; mp = np.where(np.abs(X[:, 0]) < 1e-9, np.arange(n), np.arange(n) + n)
+    return compact(np.concatenate([X, Y]), np.concatenate([F, mp[F][:, ::-1]]))
+def compact(X, F):
+    u, inv = np.unique(F, return_inverse=True); return X[u], inv.reshape(F.shape)
+def simplify(X, F, n, agg=4):
+    if len(F) <= n: return X, F
+    V, G = X.astype(np.float32), F.astype(np.int32)
+    for a in (agg, 3, 5, 7):
+        if len(G) > n * 1.03 and a >= agg: V, G = fast_simplification.simplify(V, G, target_count=int(n), agg=a)
+    return V.astype(float), G.astype(int)
+def snap(f, X, it=3, lim=0.006):
+    for _ in range(it):
+        g = grad(f, X); d = np.asarray(f(*X.T), float); s = -g * (d / np.maximum((g * g).sum(1), 1e-6))[:, None]
+        l = np.linalg.norm(s, axis=1, keepdims=True); X = X + s * np.minimum(1, lim / np.maximum(l, 1e-9))
+    return X
+def corner_normals(f, X, F, pull=0.22, crease=0.80):
+    """per-corner normals from the field, looked up a little inside each face so that both sides of an edge stay sharp"""
+    T = X[F]; c = T.mean(1, keepdims=True); fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); fn = unit(fn)
+    P = (T + (c - T) * pull).reshape(-1, 3); d = np.asarray(f(*P.T), float); g = grad(f, P); P = P - g * (np.clip(d, -0.004, 0.004) / np.maximum((g * g).sum(1), 1e-6))[:, None]
+    N = unit(grad(f, P)).reshape(-1, 3, 3); bad = (N * fn[:, None]).sum(2) < 0.35; N[bad] = np.broadcast_to(fn[:, None], N.shape)[bad]
+    # weld: corners of a vertex whose normals agree share one
+    V = X[F].reshape(-1, 3); N = N.reshape(-1, 3); vid = F.reshape(-1)
+    order = np.argsort(vid, kind='stable'); out = np.empty(len(vid), int); reps_v, reps_n = [], []; i = 0
+    vs = vid[order]; st = np.flatnonzero(np.r_[True, vs[1:] != vs[:-1], True])
+    for a, b in zip(st[:-1], st[1:]):
+        ids = order[a:b]; left = list(ids)
+        while left:
+            n0 = N[left[0]]; same = [q for q in left if N[q] @ n0 > crease]; nn = N[same].sum(0); nn /= np.linalg.norm(nn)
+            for q in same: out[q] = len(reps_v)
+            reps_v.append(V[left[0]]); reps_n.append(nn); left = [q for q in left if N[q] @ n0 <= crease]
+    return np.array(reps_v), out.reshape(F.shape), np.array(reps_n)
+
+# ------------------------------------------------------------------ parts
+class Parts:
+    def __init__(s): s.list = []
+    def add(s, mat, V, F, N=None, both=False):
+        V = np.asarray(V, float); F = np.asarray(F, int)
+        if len(F) == 0: return
+        if N is None: V, F, N = flat_smooth(V, F)
+        s.list.append([mat, V, F, np.asarray(N, float)])
+        if both: s.list.append([mat, V * [-1, 1, 1], F[:, ::-1], N * [-1, 1, 1]])
+    def merged(s):
+        out = {}
+        for m, V, F, N in s.list:
+            v, f, n = out.setdefault(m, ([], [], [])); o = sum(len(q) for q in v); v.append(V); f.append(F + o); n.append(N)
+        return {m: [np.concatenate(v), np.concatenate(f), np.concatenate(n)] for m, (v, f, n) in out.items()}
+    def tris(s): r = {}; [r.__setitem__(m, r.get(m, 0) + len(F)) for m, V, F, N in s.list]; return r
+def flat_smooth(V, F, ang=38):
+    fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); fu = unit(fn); c = math.cos(math.radians(ang))
+    # merge coincident vertices for the angle test
+    key = np.unique(np.round(V, 5), axis=0, return_inverse=True)[1].reshape(-1); inc = {}
+    for t, tri in enumerate(F):
+        for q in tri: inc.setdefault(int(key[q]), []).append(t)
+    nv, nn, nf = [], [], np.empty_like(F); memo = {}
+    for t, tri in enumerate(F):
+        for k, q in enumerate(tri):
+            l = [u for u in inc[int(key[q])] if fu[u] @ fu[t] > c]; n = fn[l].sum(0); n /= max(1e-12, np.linalg.norm(n)); kk = (int(key[q]), *np.round(n, 2))
+            if kk not in memo: memo[kk] = len(nv); nv.append(V[q]); nn.append(n)
+            nf[t, k] = memo[kk]
+    return np.array(nv), nf, np.array(nn)
+
+VIEW = {'front': ((0, 1), 2, 1), 'rear': ((0, 1), 2, -1), 'left': ((2, 1), 0, 1), 'top': ((0, 2), 1, 1)}      # (axes of the outline), depth axis, side it is seen from
+def cast(f, uv, view, span=(-0.2, 3.2), n=260, start=None):
+    """first hit of the field seen from outside along the view axis"""
+    (a, b), d, s = VIEW[view]; m = len(uv)
+    hi = {'front': 2.7, 'rear': 2.9, 'left': 1.15, 'top': 1.75}[view]; T = np.linspace(hi, -0.2 if view in ('left', 'top') else 0.0, n) * s
+    P = np.zeros((m, 3)); P[:, a] = uv[:, 0]; P[:, b] = uv[:, 1]
+    lo_t = np.full(m, np.nan); hi_t = np.full(m, np.nan); prev = np.full(m, T[0]); act = np.ones(m, bool)
+    for t in T:
+        if not act.any(): break
+        q = P[act].copy(); q[:, d] = t; v = np.asarray(f(*q.T), float) < 0; idx = np.flatnonzero(act)[v]
+        lo_t[idx] = t; hi_t[idx] = prev[idx]; prev[act] = t; act[idx] = False
+    ok = ~np.isnan(lo_t); A, B = lo_t.copy(), hi_t.copy(); A[~ok] = B[~ok] = 0
+    for _ in range(14):
+        M = (A + B) / 2; q = P.copy(); q[:, d] = M; v = np.asarray(f(*q.T), float) < 0; A = np.where(v, M, A); B = np.where(v, B, M)
+    P[:, d] = (A + B) / 2; return P, ok
+def tess(poly, cell):
+    """points and triangles filling a polygon (holes allowed): boundary kept, inside a regular grid"""
+    if poly.geom_type != 'Polygon':
+        V, F = [], []; o = 0
+        for g in poly.geoms:
+            if g.geom_type != 'Polygon' or g.area < 1e-7: continue
+            v, t = tess(g, cell); V.append(v); F.append(t + o); o += len(v)
+        return np.concatenate(V), np.concatenate(F)
+    rings = [poly.exterior, *poly.interiors]; pts = []
+    for r in rings:
+        c = np.array(r.coords)
+        for i in range(len(c) - 1):
+            L = np.linalg.norm(c[i + 1] - c[i]); k = max(1, int(math.ceil(L / cell)))
+            for q in range(k): pts.append(c[i] + (c[i + 1] - c[i]) * q / k)
+    nb_ = len(pts); x0, y0, x1, y1 = poly.bounds; inner = poly.buffer(-cell * 0.45)
+    if not inner.is_empty:
+        gx = np.arange(x0, x1, cell); gy = np.arange(y0, y1, cell * 0.866); X, Y = np.meshgrid(gx, gy); X = X + (np.arange(len(gy)) % 2)[:, None] * cell / 2
+        q = np.stack([X.ravel(), Y.ravel()], 1); m = shapely.contains_xy(inner, q[:, 0], q[:, 1]); pts += list(q[m])
+    P = np.array(pts); _, u = np.unique(np.round(P, 6), axis=0, return_index=True); P = P[np.sort(u)]
+    T = Delaunay(P, qhull_options='QJ Qbb').simplices; c = P[T].mean(1); T = T[shapely.contains_xy(poly.buffer(1e-6), c[:, 0], c[:, 1])]
+    a, b, d = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]; ar = (b[:, 0] - a[:, 0]) * (d[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (d[:, 0] - a[:, 0]); T = T[np.abs(ar) > 1e-9]; ar = ar[np.abs(ar) > 1e-9]
+    T[ar < 0] = T[ar < 0][:, ::-1]; return P, T
+def drape(parts, mat, f, poly, view, off=0.0, cell=0.03, thick=0.0, both=True, lift=None, flat=None):
+    """lay an outline on the surface, moved off along the normal by `off`, with an edge of height `thick`"""
+    if poly.is_empty: return
+    uv, T = tess(poly, cell); P, ok = cast(f, uv, view)
+    if not ok.all():
+        keep = ok[T].all(1); T = T[keep]
+        if not len(T): return
+    N = unit(grad(f, P, 0.004)); o = off if lift is None else off + lift(uv); V = P + N * (np.asarray(o).reshape(-1, 1) if np.ndim(o) else o)
+    if view in ('front', 'top'): pass
+    if view == 'front': T2 = T
+    elif view == 'rear': T2 = T[:, ::-1]
+    elif view == 'left': T2 = T[:, ::-1]
+    else: T2 = T[:, ::-1]
+    parts.add(mat, V, T2, N, both)
+    if thick > 0:
+        e = {}
+        for t in T2:
+            for i in range(3):
+                a, b = int(t[i]), int(t[(i + 1) % 3]); 
+                if (b, a) in e: del e[(b, a)]
+                else: e[(a, b)] = 1
+        vs, fs = [], []
+        for a, b in e: q = len(vs); vs += [V[a], V[b], V[b] - N[b] * thick, V[a] - N[a] * thick]; fs += [[q, q + 2, q + 1], [q, q + 3, q + 2]]
+        parts.add(mat, np.array(vs), np.array(fs), None, both)
+
+# ---- plain solids
+def lathe(profile, seg=48, axis='x', at=(0, 0, 0), arc=(0, math.tau)):
+    """profile [(radius, offset along axis)]; normals follow the profile with creases above 40 degrees"""
+    full = abs(arc[1] - arc[0] - math.tau) < 1e-6; n = len(profile); V = []; F = []
+    A = [arc[0] + (arc[1] - arc[0]) * k / seg for k in range(seg + (0 if full else 1))]
+    for a in A:
+        c, s = math.cos(a), math.sin(a)
+        for r, o in profile: V.append({'x': (o, c * r, s * r), 'z': (c * r, s * r, o), 'y': (s * r, o, c * r)}[axis])
+    for k in range(seg):
+        k2 = (k + 1) % len(A)
+        for j in range(n - 1):
+            a, b, c, d = k * n + j, k * n + j + 1, k2 * n + j + 1, k2 * n + j
+            if profile[j][0] > 1e-9: F.append((a, b, d))
+            if profile[j + 1][0] > 1e-9: F.append((b, c, d))
+    return np.array(V) + np.array(at), np.array(F)
+def sweep(path, sec, up=(0, 1, 0), closed=False, cap=True):
+    """cross-section sec [(side, up)] carried along a 3-D path"""
+    P = np.asarray(path, float); n, m = len(P), len(sec); V = []
+    for i in range(n):
+        t = P[(i + 1) % n] - P[i - 1] if closed else P[min(n - 1, i + 1)] - P[max(0, i - 1)]; t = t / np.linalg.norm(t)
+        u = np.array(up, float); s = np.cross(t, u); s /= np.linalg.norm(s); u = np.cross(s, t)
+        for a, b in sec: V.append(P[i] + s * a + u * b)
+    F = []
+    for i in range(n if closed else n - 1):
+        k = (i + 1) % n
+        for j in range(m): a, b, c, d = i * m + j, i * m + (j + 1) % m, k * m + (j + 1) % m, k * m + j; F += [(a, b, c), (a, c, d)]
+    if cap and not closed: F += [(0, j + 1, j) for j in range(1, m - 1)] + [((n - 1) * m, (n - 1) * m + j, (n - 1) * m + j + 1) for j in range(1, m - 1)]
+    return np.array(V), np.array(F)
+RECT = lambda w, h: [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]
+CIRC = lambda r, n=10: [(math.cos(k / n * math.tau) * r, math.sin(k / n * math.tau) * r) for k in range(n)]
+def rot(V, rx=0, ry=0, rz=0, at=(0, 0, 0)):
+    cx, sx, cy, sy, cz, sz = math.cos(rx), math.sin(rx), math.cos(ry), math.sin(ry), math.cos(rz), math.sin(rz)
+    R = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]]) @ np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]]) @ np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
+    return np.asarray(V) @ R.T + np.array(at)
+def rbox(x, y, z, c, s, r, rx=0, ry=0, rz=0):
+    """rounded box field, optionally turned"""
+    X, Y, Z = x - c[0], y - c[1], z - c[2]
+    if rx: a, b = math.cos(rx), math.sin(rx); Y, Z = Y * a + Z * b, -Y * b + Z * a
+    if ry: a, b = math.cos(ry), math.sin(ry); X, Z = X * a - Z * b, X * b + Z * a
+    if rz: a, b = math.cos(rz), math.sin(rz); X, Y = X * a + Y * b, -X * b + Y * a
+    qx, qy, qz = np.abs(X) - s[0] / 2 + r, np.abs(Y) - s[1] / 2 + r, np.abs(Z) - s[2] / 2 + r
+    return np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2) + np.minimum(np.maximum(qx, np.maximum(qy, qz)), 0) - r
+def solid(parts, mat, f, lo, hi, h, n=None, half=True, crease=0.8, both=False):
+    X, F = dual_contour(f, lo, hi, h, half); X, F = simplify(X, F, n or len(F)); g = sym(f) if half else f
+    V, G, N = corner_normals(g, X, F, crease=crease); parts.add(mat, V, G, N, both)
+
+# ------------------------------------------------------------------ ambient occlusion
+def bake_ao(meshes, occl, rays=96, maxd=1.1, ground=True, floor=0.0):
+    """meshes {mat: [V, F, N]} -> {mat: ao per vertex}; occl: list of (V, F) that block light"""
+    from embreex import rtcore_scene as rtcs
+    from embreex.mesh_construction import TriangleMesh
+    V = []; F = []; o = 0
+    for v, f in occl: V.append(v); F.append(f + o); o += len(v)
+    if ground: V.append(np.array([[-9, floor, -9], [9, floor, -9], [9, floor, 9], [-9, floor, 9]], float)); F.append(np.array([[0, 2, 1], [0, 3, 2]]) + o)
+    V = np.concatenate(V).astype(np.float32); F = np.concatenate(F).astype(np.int32); sc = rtcs.EmbreeScene(); TriangleMesh(sc, V, F)
+    rng = np.random.default_rng(5); k = np.arange(rays) + 0.5; phi = math.pi * (1 + 5 ** 0.5) * k; r = np.sqrt(k / rays); L = np.stack([r * np.cos(phi), r * np.sin(phi), np.sqrt(1 - r * r)], 1)
+    out = {}
+    for m, (v, f, n) in meshes.items():
+        t = np.where(np.abs(n[:, :1]) > 0.7, [[0, 1, 0]], [[1, 0, 0]]); a = unit(np.cross(n, t)); b = np.cross(n, a); acc = np.zeros(len(v))
+        for q in range(0, rays):
+            d = a * L[q, 0] + b * L[q, 1] + n * L[q, 2]; O = v + n * 0.0025 + d * 0.0015
+            dist = sc.run(O.astype(np.float32), d.astype(np.float32), query='DISTANCE'); dist = np.where(np.isfinite(dist), dist, 1e9); up = np.clip(d[:, 1] * 0.5 + 0.75, 0.4, 1)
+            acc += np.where(dist < maxd, np.clip(dist / maxd, 0, 1) ** 1.6, 1.0) * up
+        q = np.clip(acc / rays / 0.86, 0, 1)
+        # smooth over the mesh (coincident vertices together) so single vertices do not show as blotches
+        key = np.unique(np.round(v, 4), axis=0, return_inverse=True)[1].reshape(-1); K = key.max() + 1; q = np.bincount(key, q, K) / np.bincount(key, minlength=K); e = np.concatenate([key[f[:, [0, 1]]], key[f[:, [1, 2]]], key[f[:, [2, 0]]]]); e = np.concatenate([e, e[:, ::-1]])
+        for _ in range(2): q = 0.5 * q + 0.5 * np.bincount(e[:, 0], q[e[:, 1]], K) / np.maximum(1, np.bincount(e[:, 0], minlength=K))
+        out[m] = q[key]
+    return out
+
+# ------------------------------------------------------------------ glb
+def write_glb(path, nodes):
+    """nodes {name: {mat: [V, F, N, ao or None, uv or None]}}"""
+    J = dict(asset=dict(version='2.0'), scene=0, scenes=[dict(nodes=[])], nodes=[], meshes=[], materials=[], accessors=[], bufferViews=[], buffers=[]); B = bytearray(); mats = {}
+    def acc(a, ct, ty, tgt, mm=False):
+        while len(B) % 4: B.append(0)
+        J['bufferViews'].append(dict(buffer=0, byteOffset=len(B), byteLength=a.nbytes, target=tgt)); B.extend(a.tobytes()); d = dict(bufferView=len(J['bufferViews']) - 1, componentType=ct, count=len(a) if ty != 'SCALAR' else a.size, type=ty)
+        if mm: d['min'] = a.min(0).tolist(); d['max'] = a.max(0).tolist()
+        if ct == 5121: d['normalized'] = True
+        J['accessors'].append(d); return len(J['accessors']) - 1
+    for name, ms in nodes.items():
+        prim = []
+        for m, q in ms.items():
+            V, F, N = q[:3]; ao = q[3] if len(q) > 3 else None; uv = q[4] if len(q) > 4 else None
+            if m not in mats: mats[m] = len(J['materials']); J['materials'].append(dict(name=m, pbrMetallicRoughness=dict(baseColorFactor=[0.1 + 0.02 * len(mats), 0.5, 0.5, 1])))
+            at = dict(POSITION=acc(V.astype(np.float32), 5126, 'VEC3', 34962, True), NORMAL=acc(unit(N).astype(np.float32), 5126, 'VEC3', 34962))
+            if ao is not None: c = np.repeat((np.clip(ao, 0, 1) * 255).astype(np.uint8)[:, None], 4, 1); c[:, 3] = 255; at['COLOR_0'] = acc(c, 5121, 'VEC4', 34962)
+            if uv is not None: at['TEXCOORD_0'] = acc(uv.astype(np.float32), 5126, 'VEC2', 34962)
+            prim.append(dict(attributes=at, indices=acc(F.astype(np.uint32).ravel(), 5125, 'SCALAR', 34963), material=mats[m]))
+        J['meshes'].append(dict(name=name, primitives=prim)); J['nodes'].append(dict(name=name, mesh=len(J['meshes']) - 1)); J['scenes'][0]['nodes'].append(len(J['nodes']) - 1)
+    J['buffers'] = [dict(byteLength=len(B))]; js = json.dumps(J, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4); B += b'\0' * (-len(B) % 4)
+    open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(B)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(B), b'BIN\0') + bytes(B))
+PACK = '/home/claude/p2p/node_modules/.bin/gltfpack'
+def pack(src, dst_json, extra=None, args=('-vp', '15', '-vn', '13', '-vtf', '-vc', '8')):
+    t = src.replace('.glb', '_q.glb'); subprocess.run([PACK, '-i', src, '-o', t, '-kn', '-km', '-kv', *args], check=True, stdout=subprocess.DEVNULL)
+    b = open(t, 'rb').read(); d = dict(format='glb', glb=base64.b64encode(b).decode()); d.update(extra or {}); json.dump(d, open(dst_json, 'w'), separators=(',', ':')); return len(b)
