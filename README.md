@@ -33,3 +33,6 @@ Oyuncu iki yer yazar, aradaki gerçek yol tarayıcıda kendiliğinden kurulur. D
 
 Veri: © OpenStreetMap katkıcıları, OpenMapTiles, OpenFreeMap. Yol: OSRM. Yükseklik: Mapzen Terrain Tiles (AWS). Yer arama: Open-Meteo / GeoNames, yedek Photon.
 Logodaki yazı Exo 2 (SIL OFL) harflerinden çizildi.
+
+## Yayına göndermeden önce
+`node src/stamp.mjs` çalıştır: dosya adreslerine sürüm ekler, telefon eski ve yeni dosyaları karıştırmaz.
