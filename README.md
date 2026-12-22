@@ -15,7 +15,7 @@ Depoda harita verisi yok; oyuncu bir rota seçince tarayıcı şu servislerden i
 | Ne | Nereden |
 |---|---|
 | Yolun şekli | OSRM açık sunucusu (OpenStreetMap verisi, © OpenStreetMap katkıcıları, ODbL) |
-| Yükseklik | Open-Meteo Elevation API (Copernicus DEM GLO-90) |
-| Tünel, köprü, yerleşim, kıyı | Overpass API (OpenStreetMap) |
+| Yükseklik ve arazi | AWS Terrain Tiles (Mapzen), yedek: Open-Meteo |
+| Tünel, köprü, orman, deniz, yerleşim | OpenFreeMap (© OpenMapTiles, OpenStreetMap verisi), yedek: Overpass |
 
 Servisler ücretsiz ve ticari olmayan kullanım içindir: rota başına az sayıda istek atılır.
