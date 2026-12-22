@@ -28,6 +28,7 @@ Oyuncu iki yer yazar, aradaki gerçek yol tarayıcıda kendiliğinden kurulur. D
 | `route-data.js`, `mvt.js` | Yer arama, yolun çizgisi, yükseklik ve harita karolarını indirir, cihazda saklar |
 | `route.js` | Çizgiden sürülebilir yol, eğim, köprü, tünel, kasaba; çevredeki arazi, deniz, ağaç ve evler |
 | `routeside.js` | Bariyer, banket, köprü, tünel, tabela |
+| `sideroads.js` | Çevredeki öbür yollar: yonca rampaları, üst ve alt geçitler, üzerlerindeki araçlar (görüntü) |
 | `routemap.js` | Küçük harita ve tüm rota haritası, gişe / tesis / benzinlik simgeleri |
 | `trip.js` | Menüdeki rota seçimi ve kaldığın yerden devam |
 | `rota.html` | Veri servislerini deneme sayfası |

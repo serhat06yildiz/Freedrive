@@ -11,6 +11,7 @@ import { detail, asphaltTex, rockTex2, groundTex2 } from './look.js';
 import { Stub, STUB_LEN, Interchange, warm as warmJunction } from './junction.js';
 import { warm as warmScenic, SEA, scenicWork, buildScenic, Backdrop, Sea, grit, smooth } from './scenic.js';
 import { RouteLand, landMat, STEP } from './route.js';
+import { SideTraffic } from './sideroads.js';
 import { smallMap } from './routemap.js';
 import { routeSteps, routeWarm } from './routeside.js';
 import { sheepHerd, Crowd, fieldRects, inFields, farmland, warm as warmLife } from './life.js';
@@ -1156,6 +1157,7 @@ export class Canyon {
       this.sea.update(x, z, dt, RT ? RT.anySea && Math.max(RT.seaAt(s), RT.seaAt(s - 700), RT.seaAt(s + 700)) > 0 : !!q); }
     if (this.stub && this.stub.nose && Math.abs(this.stub.nose.x - x) < 25 && Math.abs(this.stub.nose.z - z) < 25) this.obs.push(this.stub.nose);
     if (this.ix) for (const o of this.ix.statics) if (Math.abs(o.x - x) < 25 && Math.abs(o.z - z) < 25) this.obs.push(o);
+    if (this.far2) this.far2.update(RT, s, dt, V);
     if (RT && me) this._recentre(x, z);
     return L;
   }
@@ -1239,14 +1241,14 @@ export class Canyon {
   }
   setRoute(rt, s = 24) {
     this._finish(); for (const [ci, g] of [...this.chunks]) this._freeChunk(ci, g);
-    for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land']) { this[k]?.dispose(); this[k] = null; }
+    for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land', 'far2']) { this[k]?.dispose(); this[k] = null; }
     RT = this.route = rt; FCACHE = new Map(); RCACHE.clear(); MCACHE.clear(); SCACHE = new Map(); FCH.clear(); this._lyc = null; this._ub = null; this.startS = s; this.started = false; if (rt) { const p = rt.pos(s), dx = Math.round(p[0] / STEP) * STEP, dz = Math.round(p[1] / STEP) * STEP; if (dx || dz) rt.shift(dx, dz); } this._meS = undefined;
     if (rt) {
       const E = 600, n = Math.round(rt.len / DS) + 1; this.k0 = E; for (const a of ['px', 'pz', 'th', 'y', 'kap']) this[a] = new Array(n + 2 * E);
       for (let k = 0; k < n + 2 * E; k++) { const s = (k - E) * DS, p = rt.pos(s); this.px[k] = p[0]; this.pz[k] = p[1]; this.th[k] = rt.heading(s); this.y[k] = rt.elev(s); this.kap[k] = rt.curvature(s); }
-      this.land = new RouteLand(this, rt);
+      this.land = new RouteLand(this, rt); if (rt.others.length) this.far2 = new SideTraffic(this.group, 48);
     } else this._seed();
-    this.ni = this.k0; for (const c of this.traffic) { c.k = undefined; this._spawn(c, this.startS, true); }
+    this.ni = this.k0; for (const c of this.traffic) { c.k = undefined; c.seen = false; this._spawn(c, this.startS, true); }
   }
   biomeHere() { if (RT) return ''; return biomeName(this.sAt(this.ni)); }
   zoneHere() {
@@ -1335,21 +1337,32 @@ export class Canyon {
 
   // ------------------------------------------------------------ traffic: a few cars each way, keeping lane and distance
   setTraffic(make, n) { this.make = make; this.nTraffic = n; }
+  _reach() { return RT ? 1050 : 750; }
   _spawn(c, sMe, ahead) {
     const dir = Math.random() < 0.5 ? 1 : -1, heavy = c.len > 7;
     // lane index from the centre out; heavy vehicles keep to the outer (slow) lane
     c.dir = dir; c.dyn = null; c.vr = 0; c.pas = c.side = false; c.wt = 0;
+    c.agg = !heavy && Math.random() < 0.16;          // about one in six drives like he is late for something
+    // how he takes the speed limit: most within 15 % of it, lorries well below, the hurried far above
+    c.lim = heavy ? 0.66 + Math.random() * 0.1 : c.agg ? 1.3 + Math.random() * 0.45 : 0.85 + Math.random() * 0.3;
+    // out of sight there is only one natural way in: the slower ones and those coming the other way ahead of the player, the faster ones behind him
+    if (c.seen) { const v = this._meV || 0, fw = v >= -0.5 ? 1 : -1; ahead = dir !== fw ? fw > 0 : (c.lim * (c.pace || 26) > Math.abs(v)) !== (fw > 0); }
     for (let tries = 0; tries < 8; tries++) {
-      c.s = dir > 0 ? sMe + (ahead ? 1 : -1) * (160 + Math.random() * 480) : sMe + (ahead ? 1 : -1) * (200 + Math.random() * 480);
+      // the first ones anywhere along the road, later ones out in the haze, where nobody sees them appear
+      const R = this._reach(), D = c.seen ? R * (0.86 + 0.12 * Math.random()) : 160 + Math.random() * (R - 200); c.s = sMe + (ahead ? 1 : -1) * D;
       const ly = layout(c.s), n = ly.n;
       c.li = n === 1 ? 0 : heavy ? n - 1 : Math.random() < 0.45 ? n - 1 : Math.floor(Math.random() * (n - 1));
       c.lane = c.lat = laneOff(dir, c.li, c.s, ly);
       if (RT && (c.s < -30 || c.s > RT.len + 150) && tries < 7) { ahead = c.s < 0; continue; }
       if (!this.traffic.some((o) => o !== c && Math.abs(o.lane - c.lane) < 1 && Math.abs(o.s - c.s) < 30)) break;
     }
-    c.vT = (heavy ? 15 : dir > 0 ? 19 : 21) + Math.random() * (heavy ? 3 : 6); c.v = c.vT;
-    c.agg = !heavy && Math.random() < 0.16;          // about one in six drives like he is late for something
+    c.v = this._wish(c, c.s);
     c.lcT = 1 + Math.random() * 2; c.yieldT = 0; c.flash = 0;
+  }
+  // the speed he would like at s (m/s), from the kind of road: motorway 130, two lanes each way 110, one lane each way 90, streets 50 km/h
+  _wish(c, s) {
+    const L = this.lyK(Math.max(0, Math.min(this.px.length - 1, Math.round(s / DS) + this.k0))), town = Math.max(L.stone, L.urb), k = town > 0.5 ? 50 : L.p > 0.05 ? 90 : L.mot > 0.5 ? 130 : L.nar > 0.5 ? 90 : 110, v = k * (town > 0.5 ? Math.min(c.lim, 1.25) : c.lim) / 3.6;
+    return Math.min(v, c.len > 7 ? 26 : 62);
   }
   // nearest vehicle ahead of and behind c in the lane at lateral lat (other traffic, knocked cars, the player)
   _near(c, lat, meL, meV) {
@@ -1413,17 +1426,17 @@ export class Canyon {
         const yf = this.height(c.x + fx, c.z + fz), yb = this.height(c.x - fx, c.z - fz);
         c.obj.root.position.set(c.x, (yf + yb) / 2 + 0.02, c.z); c.obj.root.rotation.set(-Math.atan((yf - yb) / (2 * hl)), c.psi, 0, 'YXZ');
       } else {
-        if (Math.abs(c.s - sMe) > 750 || (RT && (c.s < -36 || c.s > RT.len + 156))) { this._spawn(c, sMe, c.s < sMe); continue; }
+        if (Math.abs(c.s - sMe) > this._reach() || (RT && (c.s < -36 || c.s > RT.len + 156))) { c.seen = true; c.pace = this._wish({ lim: 1, len: 4 }, sMe); this._spawn(c, sMe, c.s < sMe); continue; }
         // speed for the curve ahead (0.3 g); the driver's own wish on top
-        let v0 = c.vT * (c.agg ? 1.22 : 1);
-        for (let a = 10; a <= 60; a += 10) { const f = (c.s + c.dir * a) / DS + this.k0, k = Math.max(0, Math.min(this.kap.length - 1, Math.round(f))); const kp = Math.abs(this.kap[k]) + 1e-4; v0 = Math.min(v0, Math.sqrt((c.len > 7 ? 2.2 : c.agg ? 3.6 : 2.9) / kp)); }
+        // the road's speed, less where it soon bends, narrows or enters a town: he brakes in time for it
+        const latA = c.len > 7 ? 2.2 : c.agg ? 3.6 : 2.9, brk = c.agg ? 3.4 : 2.3, reach = Math.min(420, 30 + c.v * c.v / (2 * brk)); let v0 = this._wish(c, c.s);
+        for (let a = 10; a <= reach; a += a < 60 ? 10 : 25) { const f = (c.s + c.dir * a) / DS + this.k0, k = Math.max(0, Math.min(this.kap.length - 1, Math.round(f))), kp = Math.abs(this.kap[k]) + 1e-4; let q = latA / kp; if (a > 55 && a % 50 < 25) { const w = this._wish(c, c.s + c.dir * a); q = Math.min(q, w * w); } v0 = Math.min(v0, Math.sqrt(q + 2 * brk * Math.max(0, a - 10))); }
         // slow through the toll plaza (HGS lanes, barriers lift as they arrive)
         const kc = Math.round(c.s / DS) + this.k0, ly = this.lyK(kc), lyA = this.lyK(kc + c.dir * 35);
         const pA = Math.max(ly.p, lyA.p);
         if (pA > 0.05) v0 = Math.min(v0, 9 + (1 - pA) * 25);
         const lyB = this.lyK(kc + c.dir * 75);
         const n = Math.min(ly.n, lyA.n), heavy = c.len > 7;
-        if (ly.nar > 0.5) v0 = Math.min(v0, ly.stone > 0.5 ? 13.5 : 18.5);
         if (c.li > n - 1) c.li = n - 1;                                  // a lane ends: merge now
         else if (lyB.n < n && c.li > lyB.n - 1 && c.li > 0) {            // it ends soon: take the first gap, ease off until there is one
           const M = this._near(c, laneOff(c.dir, c.li - 1, c.s, ly), meL, meV);
@@ -1462,12 +1475,12 @@ export class Canyon {
           const minLi = heavy ? Math.max(0, n - 2) : 0;
           if (c.li > minLi) {      // overtake: blocked by something slower and the left lane is free
             const L = lane(c.li - 1), aL = idm(L);
-            const blocked = mine.gA < 60 && mine.vA < v0 - 2.5;
-            if (blocked && aL > acc + 0.3 && L.gB > 9 + Math.max(0, L.vB - c.v) * 1.6 && L.gA > 14) { c.li--; c.lcT = 3; }
+            const blocked = mine.gA < 60 + Math.max(0, c.v - mine.vA) * 5 && mine.vA < v0 - 2.5;
+            if (blocked && aL > acc + 0.3 && L.gB > 9 + Math.max(0, L.vB - c.v) * 2.6 && L.gA > 14) { c.li--; c.lcT = 3; }
           }
           if (c.lcT <= 0 && c.li < Math.min(n, lyB.n) - 1) {   // keep right: the lane to the right lets me keep my speed for a while
             const Rr = lane(c.li + 1), aR = idm(Rr);
-            const roomy = Rr.gA > (c.agg ? 70 : 38) + Math.max(0, c.v - Rr.vA) * 3.5 && Rr.gB > 10 + Math.max(0, Rr.vB - c.v) * 1.6;
+            const roomy = Rr.gA > (c.agg ? 70 : 38) + Math.max(0, c.v - Rr.vA) * 3.5 && Rr.gB > 10 + Math.max(0, Rr.vB - c.v) * 2.6;
             if ((roomy && aR > -0.4) || (c.yieldT > 0 && Rr.gB > 7 && Rr.gA > 10)) { c.li++; c.lcT = c.yieldT > 0 ? 2 : 3.5; c.yieldT = 0; }
           }
         }

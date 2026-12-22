@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildScenic, SEA } from './scenic.js';
+import { buildSide, closures, openAt } from './sideroads.js';
 import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, Bucket, SIGNS, buildPlaza, buildRest, canvasTex, fuelIcon, tree } from './highway.js';
 
 const CH = 50, DS = 2, BLUE = '#1c4f9e', GREEN = '#0d6b3c', WHITE = '#f4f4f0';
@@ -25,11 +26,11 @@ export function routeWarm(cy) { chevMat(); amber ??= new THREE.MeshBasicMaterial
 // where a guard rail is needed at a sample: the ground beside the road drops away, or there is water below
 function railAt(cy, rt, s, sg) {
   const M = (rt._rail ??= new Map()), i = Math.round(s / 6), key = i * 2 + (sg > 0 ? 1 : 0); let v = M.get(key); if (v !== undefined) return v;
-  const q = i * 6; if (rt.village(q) > 0.05 || rt.inTunnel(q, 4) || rt.onBridge(q)) v = false;
+  const q = i * 6; if (rt.village(q) > 0.05 || rt.inTunnel(q, 4) || rt.onBridge(q) || openAt(rt, q)) v = false;
   else { const p = cy.at(q, 0), y = p[1], w = rt.half(q, sg), a = cy.at(q, sg * (w + 4.5)), ya = rt.ground(a[0], a[2]); v = ya < y + 0.9; }
   M.set(key, v); return v;
 }
-const railed = (cy, rt, s, sg) => { let n = 0; for (let k = -2; k <= 2; k++) n += railAt(cy, rt, s + k * 6, sg) ? 1 : 0; return n >= 3 && !rt.inTunnel(s, 4) && !rt.onBridge(s) && rt.village(s) < 0.05; };
+const railed = (cy, rt, s, sg) => { let n = 0; for (let k = -2; k <= 2; k++) n += railAt(cy, rt, s + k * 6, sg) ? 1 : 0; return n >= 3 && !openAt(rt, s) && !rt.inTunnel(s, 4) && !rt.onBridge(s) && rt.village(s) < 0.05; };
 
 export function* routeSteps(cy, rt, grp, k0, s0, s1) {
   const M = cy.mats, add = (g, m, shadow = true, order = 0) => { if (!g) return null; const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.castShadow = shadow && cy.opt.shadows; o.matrixAutoUpdate = false; o.renderOrder = order; grp.add(o); return o; };
@@ -66,7 +67,7 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
     for (const sg of [1, -1]) cy._ribbon(k0, r0, r1, (k) => sg * cy.railK(k, sg), [[-1.5, sg * 0.75], [-1.5, sg * 0.3], [0.9, sg * 0.3], [0.9, 0], [0.2, -sg * 0.1], [0.0, -sg * 0.55]], L.concrete);
     cy._ribbonVar(k0, r0, r1, (k) => [[-1.5, cy.railK(k, 1) + 0.75], [-1.5, -cy.railK(k, -1) - 0.75]], L.concrete);
     for (let r = r0; r < r1; r++) {
-      const s = cy.sAt(k0 + r), b = rt.onBridge(s); if (!b || (Math.round((s - b[0]) / DS) % 14)) continue; const p = cy.at(s, 0), gy = Math.max(SEA - 8, rt.ground(p[0], p[2])), h = p[1] - 1.5 - gy; if (h < 0.7 || rt.crossings.some((c) => Math.abs(c.over - s) < 60)) continue;
+      const s = cy.sAt(k0 + r), b = rt.onBridge(s); if (!b || (Math.round((s - b[0]) / DS) % 14)) continue; const p = cy.at(s, 0), gy = Math.max(SEA - 8, rt.ground(p[0], p[2])), h = p[1] - 1.5 - gy; if (h < 0.7 || rt.crossings.some((c) => Math.abs(c.over - s) < 60) || rt.others.some((q) => q.meet.some((m) => m.how === 'under' && Math.abs(m.s - s) < (q.hw + 2.5) / m.sin))) continue;
       const w = cy.railK(k0 + r, 1); cy._box(L.concrete, s, 0, w * 1.3, h + 2, 1.5, -1.5 - h - 2); cy._box(L.concrete, s, 0, w * 2 + 0.6, 0.8, 2, -2.2);
     }
   }
@@ -75,6 +76,8 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
   add(merge(L.steel), M.rail); add(merge(L.post), M.post, false); add(merge(L.refl), M.refl, false); add(merge(L.concrete), M.concrete); add(merge(L.white), M.paintW, false, 1); add(merge(L.yellow), M.paintY, false, 1); yield 'merge';
   yield* tunnel(cy, rt, grp, k0, s0, s1, runs, add);
   signs(cy, rt, grp, k0, s0, s1, add); yield 'signs';
+  yield* buildSide(cy, rt, Math.round(s0 / 100), add);
+  { const R = [], W = []; for (const c of closures(rt, s0, s1)) for (const sg of [1, -1]) for (let d = -c.w, i = 0; d < c.w; d += 1.5, i++) cy._box(i % 2 ? R : W, c.s + d + 0.7, sg * (cy.railS(c.s + d, sg) + 0.35), 0.5, 0.85, 1.42, 0); if (W.length) { add(merge(W), signMats(cy).white); add(merge(R), signMats(cy).red); } }
   for (const q of rt.stops) if (q.s >= s0 && q.s < s1) { if (q.kind === 'toll') buildPlaza(cy, grp, q.s); else if (q.kind === 'rest') { buildRest(cy, grp, q.s); totem(cy, grp, q.s - 82, q.name); } else if (q.kind === 'fuel') filling(cy, grp, q); else gantry(cy, grp, q.s, SIGNS.hgsFree()); yield q.kind; }
   yield* buildScenic(cy, grp, k0, s0, s1, {}); yield 'village';
 }

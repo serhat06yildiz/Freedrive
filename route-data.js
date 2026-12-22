@@ -105,7 +105,14 @@ const LAYER = { sea: [0, 0], wood: [0, 1], town: [0, 2], farm: [1, 0], rock: [1,
 export async function fetchMap(coords, onStep, { z = 12, pad = 1500, areas = true, mainOnly = false } = {}) {
   let tj; try { tj = await getJson(FREEMAP); localStorage.setItem('fd-freemap', JSON.stringify(tj.tiles)); } catch (e) { let t = null; try { t = JSON.parse(localStorage.getItem('fd-freemap')); } catch { /* none */ } if (!t) throw e; tj = { tiles: t }; }
   const tpl = tj.tiles && tj.tiles[0]; if (!tpl) throw new RouteError('empty', 'karo adresi yok');
-  const out = { tunnels: [], bridges: [], places: [], roads: [], areas: [], bytes: 0, tiles: 0, server: 'OpenFreeMap' }, seen = new Set();
+  const out = { tunnels: [], bridges: [], places: [], roads: [], side: [], areas: [], bytes: 0, tiles: 0, server: 'OpenFreeMap' }, seen = new Set();
+  // roads within reach of the route, for the scenery of junctions: cut off where the tile ends, or neighbours would repeat them
+  const sp = plane(...coords[Math.floor(coords.length / 2)]), SG = new Set(); if (mainOnly) for (const q of resample(coords.map(sp.to), 150)) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) SG.add((Math.floor(q[0] / 300) + i) + ',' + (Math.floor(q[1] / 300) + j));
+  const addSide = (p, r, E, ll) => {
+    let part = []; const flush = () => { if (part.length > 1) { const line = part.map(ll); if (line.some((l) => { const w = sp.to(l); return SG.has(Math.floor(w[0] / 300) + ',' + Math.floor(w[1] / 300)); }) || part.length < 3) out.side.push({ cls: p.class, ramp: !!p.ramp, one: p.oneway === 1, br: p.brunnel === 'bridge', tun: p.brunnel === 'tunnel', line }); } part = []; };
+    for (let i = 1; i < r.length; i++) { const a = r[i - 1], b = r[i]; let t0 = 0, t1 = 1; for (let k = 0; k < 2; k++) { const d = b[k] - a[k]; if (d === 0) { if (a[k] < 0 || a[k] > E) t1 = -1; continue; } const u = -a[k] / d, v = (E - a[k]) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+      if (t0 >= t1) { flush(); continue; } const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; if (!part.length || t0 > 0) { flush(); part.push(at(t0)); } part.push(at(t1)); if (t1 < 1) flush(); } flush();
+  };
   const C = new Map();
   await pool(tilesAlong(coords, z, pad), 4, async ([x, y]) => {
     const pic = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = c.height = CN; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, CN, CN); g.globalCompositeOperation = 'lighter'; return g; });
@@ -114,7 +121,7 @@ export async function fetchMap(coords, onStep, { z = 12, pad = 1500, areas = tru
       const ll = ([a, b]) => [unX(x + a / L.extent, z), unY(y + b / L.extent, z)];
       for (const f of L.features) {
         const p = f.props;
-        if (L.name === 'transportation') { if (ROADS.has(p.class) && !p.ramp && (!mainOnly || p.class === 'motorway' || p.class === 'trunk')) for (const r of f.rings) out.roads.push({ cls: p.class, one: p.oneway === 1, line: r.map(ll) }); if (ROADS.has(p.class) && (p.brunnel === 'tunnel' || p.brunnel === 'bridge')) for (const r of f.rings) out[p.brunnel + 's'].push({ line: r.map(ll) }); }
+        if (L.name === 'transportation') { if (mainOnly && ROADS.has(p.class) && f.type === 2) for (const r of f.rings) addSide(p, r, L.extent, ll); if (ROADS.has(p.class) && !p.ramp && (!mainOnly || p.class === 'motorway' || p.class === 'trunk')) for (const r of f.rings) out.roads.push({ cls: p.class, one: p.oneway === 1, line: r.map(ll) }); if (ROADS.has(p.class) && (p.brunnel === 'tunnel' || p.brunnel === 'bridge')) for (const r of f.rings) out[p.brunnel + 's'].push({ line: r.map(ll) }); }
         else if (L.name === 'place') { const n = p['name:tr'] || p.name; if (n && ['city', 'town', 'village', 'suburb', 'hamlet'].includes(p.class)) { const at = ll(f.rings[0][0]), k = n + at.map((v) => v.toFixed(2)); if (!seen.has(k)) { seen.add(k); out.places.push({ name: n, kind: p.class, at }); } } }
         else {
           const kind = L.name === 'water' ? (p.class === 'ocean' ? 'sea' : p.class === 'swimming_pool' ? null : 'water') : L.name === 'landuse' ? (['residential', 'commercial', 'industrial', 'retail', 'suburb', 'quarter', 'neighbourhood'].includes(p.class) ? 'town' : null) : { wood: 'wood', forest: 'wood', farmland: 'farm', grass: 'grass', rock: 'rock', sand: 'sand', wetland: 'water', ice: 'ice' }[p.class] || null;
@@ -140,7 +147,7 @@ export async function fetchMap(coords, onStep, { z = 12, pad = 1500, areas = tru
 export function onRoad(lines, XY, step, pl, near = 35) {
   const cell = 200, G = new Map(); XY.forEach((p, i) => { const k = Math.floor(p[0] / cell) + ',' + Math.floor(p[1] / cell); G.get(k)?.push(i) ?? G.set(k, [i]); });
   const hit = new Uint8Array(XY.length);
-  for (const L of lines) for (const p of resample(L.map(pl.to), 15)) { const cx = Math.floor(p[0] / cell), cy = Math.floor(p[1] / cell); let b = near, at = -1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of G.get((cx + i) + ',' + (cy + j)) || []) { const d = Math.hypot(XY[q][0] - p[0], XY[q][1] - p[1]); if (d < b) { b = d; at = q; } } if (at >= 0) hit[at] = 1; }
+  for (const L of lines) { const R = resample(L.map(pl.to), 15); for (let ri = 0; ri < R.length; ri++) { const p = R[ri], pa = R[Math.max(0, ri - 1)], pb = R[Math.min(R.length - 1, ri + 1)], px = pb[0] - pa[0], py = pb[1] - pa[1], pn = Math.hypot(px, py) || 1; const cx = Math.floor(p[0] / cell), cy = Math.floor(p[1] / cell); let b = near, at = -1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of G.get((cx + i) + ',' + (cy + j)) || []) { const d = Math.hypot(XY[q][0] - p[0], XY[q][1] - p[1]); if (d < b) { b = d; at = q; } } if (at >= 0) { const a = XY[Math.max(0, at - 1)], c = XY[Math.min(XY.length - 1, at + 1)], n = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; if (Math.abs(px * (c[1] - a[1]) - py * (c[0] - a[0])) / n / pn < 0.5) hit[at] = 1; } } }      // a road that merely crosses does not count
   const out = []; let a = -1, last = -1; for (let i = 0; i < hit.length; i++) if (hit[i]) { if (a < 0) a = i; else if (i - last > 2) { out.push([a, last]); a = i; } last = i; } if (a >= 0) out.push([a, last]);
   return out.map(([p, q]) => [p * step, (q + 1) * step]).filter(([p, q]) => q - p > 25);
 }
