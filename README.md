@@ -45,5 +45,6 @@ Logodaki yazı Exo 2 (SIL OFL) harflerinden çizildi.
 Kök klasördeki oyuna dokunmaz; yalnızca `models/` klasörünü ve simgeleri ortak kullanır.
 
 - `atmos.js` hava, akan zaman, lambalar; `farland.js` ufuktaki gerçek dağlar, uzak kasaba ışıkları, ot; `scenery.js` elektrik hatları, rüzgâr gülleri, radarlar
-- `journey.js` para, yakıt, ceza, rozetler, seyahat defteri, sesli yol tarifi, otopilot; `radio.js` telefonda üretilen müzik
+- `wonders.js` sürüler, tekneler, balonlar, yamaç paraşütü, uçak
+- `journey.js` para, görevler, yakıt, ceza, rozetler, seyahat defteri, sesli yol tarifi, otopilot; `radio.js` telefonda üretilen müzik
 - Damga: `cd yeni && node ../src/stamp.mjs`

@@ -6,6 +6,8 @@ const $ = (id) => document.getElementById(id), MAXKM = 650;
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const IDEAS = [['Kaş', 'Fethiye'], ['Antalya', 'Olimpos'], ['Ankara', 'Eskişehir']];
+// drives worth taking; only their names are here, the roads themselves are fetched when one is picked
+const LUCKY = [['Of', 'Bayburt'], ['Kaş', 'Demre'], ['Datça', 'Marmaris'], ['Artvin', 'Şavşat'], ['Ürgüp', 'Avanos'], ['Rize', 'İspir'], ['Akseki', 'Manavgat'], ['İnebolu', 'Kastamonu'], ['Amasra', 'Cide'], ['Bozburun', 'Marmaris'], ['Pozantı', 'Tarsus'], ['Anamur', 'Gazipaşa'], ['Mudanya', 'İznik'], ['Eğirdir', 'Isparta'], ['Çanakkale', 'Assos'], ['Hopa', 'Artvin'], ['Van', 'Bitlis'], ['Safranbolu', 'Bartın'], ['Silifke', 'Mut'], ['Çeşme', 'Alaçatı'], ['Göreme', 'Nevşehir'], ['Trabzon', 'Maçka']];
 const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const WHY = { http: 'Harita servisi bu rotayı veremedi. Biraz sonra tekrar dene ya da başka bir yer seç.', offline: 'İnternet bağlantısı yok.', network: 'Harita servisine ulaşılamadı.', timeout: 'Harita servisi yanıt vermedi.', limit: 'Harita servisi şu an yoğun, birkaç dakika sonra tekrar dene.' };
 const seaAway = (a, b) => { const R = Math.PI / 180, c = Math.sin(a[1] * R) * Math.sin(b[1] * R) + Math.cos(a[1] * R) * Math.cos(b[1] * R) * Math.cos((a[0] - b[0]) * R); return Math.acos(Math.min(1, c)) * 6371; };
@@ -46,8 +48,8 @@ export class Trip {
       el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { const b = list.querySelector('button'); if (b) b.click(); else ask(); } });
     }
     $('rswap').addEventListener('click', () => { const p = this.pick, v = [$('rfrom').value, $('rto').value]; this.pick = { from: p.to, to: p.from }; $('rfrom').value = v[1]; $('rto').value = v[0]; this.show(); });
-    $('rideas').innerHTML = IDEAS.map(([a, b], i) => `<button class="opt" data-i="${i}">${a} → ${b}</button>`).join('');
-    for (const b of $('rideas').children) b.addEventListener('click', () => { const [a, c] = IDEAS[+b.dataset.i]; this.pick = { from: null, to: null }; $('rfrom').value = a; $('rto').value = c; this.build(); });
+    $('rideas').innerHTML = IDEAS.map(([a, b], i) => `<button class="opt" data-i="${i}">${a} → ${b}</button>`).join('') + '<button class="opt" data-i="-1">Beni şaşırt</button>';
+    for (const b of $('rideas').children) b.addEventListener('click', () => { const seen = read('fd-lucky', []), free = LUCKY.filter((q) => !seen.includes(q[0] + q[1])), P = free.length ? free : LUCKY, q = P[Math.floor(Math.random() * P.length)]; if (+b.dataset.i < 0) write('fd-lucky', [...(free.length ? seen : []), q[0] + q[1]]); const [a, c] = +b.dataset.i < 0 ? q : IDEAS[+b.dataset.i]; this.pick = { from: null, to: null }; $('rfrom').value = a; $('rto').value = c; this.build(); });
     $('rgo').addEventListener('click', () => this.build()); $('rcont').addEventListener('click', () => { const v = read('fd-route', null); if (v) { this.pick = { from: v.from, to: v.to }; $('rfrom').value = v.from.name; $('rto').value = v.to.name; this.build(v.s); } });
     this.show();
   }

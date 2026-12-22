@@ -17,7 +17,8 @@ import { Trip } from './trip.js';
 import { Atmos, Rain, Lamps, WEATHER } from './atmos.js';
 import { FarLand, TownLights, Grass, farU } from './farland.js';
 import { Turbines } from './scenery.js';
-import { Journey, Voice, pilot, NEON, NEONTL } from './journey.js';
+import { Wonders } from './wonders.js';
+import { Journey, Voice, pilot, NEON, NEONTL, JOBS } from './journey.js';
 import { Radio, STATIONS } from './radio.js';
 import { WX } from './look.js';
 import { wholeMap, STOPNAME } from './routemap.js';
@@ -230,7 +231,7 @@ const canyon = new Canyon(scene, env, { shadows: quality !== 'low', dens: { high
 // what a real route brings along: the far country, lights of towns, grass, turbines
 const extras = { far: null, town: null, grass: null, wind: null };
 function dropExtras() { for (const k in extras) { extras[k]?.dispose(); extras[k] = null; } }
-function makeExtras(r) { dropExtras(); if (r.horizon) extras.far = new FarLand(scene, r, r.horizon.mid, r.horizon.far); extras.town = new TownLights(scene, r); extras.wind = new Turbines(scene, r); setGrass(); }
+function makeExtras(r) { dropExtras(); if (r.horizon) extras.far = new FarLand(scene, r, r.horizon.mid, r.horizon.far); extras.town = new TownLights(scene, r); extras.wind = new Turbines(scene, r); extras.life = new Wonders(scene, r); setGrass(); }
 function setGrass() { extras.grass?.dispose(); extras.grass = null; if (canyon.route && quality !== 'low') extras.grass = new Grass(scene, canyon.route, canyon.land, quality === 'high' ? 1 : 0.6); }
 const rain = new Rain(scene, isTouch ? 1800 : 2600), lamps = new Lamps(scene, 420), gLight = { sun: new THREE.Color(), amb: new THREE.Color() };
 const birds = new Birds(scene), snowfall = new Snowfall(scene, 1000);
@@ -636,7 +637,7 @@ let headYaw = 0;
 let running = false, camMode = 0, total = 0, best = store.get('sd-best', 0);
 const drift = { active: false, pts: 0, time: 0, cool: 0, near: 0, mult: 1 };
 const nearCD = new Map();
-function resetCar(inPlace = false) {
+function resetCar(inPlace = false) { journey.P = null;
   camPrev.ok = false;
   const START = (inPlace && loc === 'canyon' && canyon.respawn(sim.x, sim.z)) || startPos();
   sim.reset(...START);
@@ -997,6 +998,7 @@ function around(dt, inCar) {
     if (car && !inCar && (on > 0.02 || wet > 0.3)) lamps.car(sim.x, carY, sim.z, sim.psi, 4.3, 1.75, -tiltP, cam, Math.max(on, 0.2) * (lightsOn || myBrake ? 1 : 0), wet * 0.4 * (0.3 + 0.7 * on), myBrake ? 2.2 : 0.8, false);
     { const L = WX.wxL.value, k = car && (lightsOn || flashT > 0) ? Math.max(0.02, on) * (flashT > 0 ? 1.7 : 1) : 0; if (k) { const f = Math.sin(sim.psi), c = Math.cos(sim.psi); L.set(sim.x + f * 2, carY + 0.75, sim.z + c * 2, k * 1.15); WX.wxD.value.set(f, -tiltP - 0.012, c).normalize(); } else L.w = 0; }
     const x = extras; if (x.far) x.far.update(sim.x, sim.z, !x.far.at); if (x.town) x.town.update(on * (0.4 + 0.6 * atm.n), 7000 * (1 - 0.9 * Math.min(1, atm.now.fog)), renderer.getPixelRatio() * 1.5); if (x.wind) x.wind.update(sim.x, sim.z, dt, WX.wxB.value.y, lamps, dark);
+    if (x.life) x.life.update(canyon.sAt(canyon.ni), dt, { hour: atm.live ? atm.hour : { day: 13, dusk: 18.6, night: 1 }[atm.time] ?? 13, wind: WX.wxB.value.y, rain: atm.now.rain, dark, fog: atm.now.fog, cloud: atm.now.cloud }, scene.fog.color, lamps);
     if (x.grass) { gLight.sun.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI * 0.85 * (1 - 0.9 * tunF)); gLight.amb.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.1); x.grass.update(sim.x, sim.z, dt, x.grass.i0 === null ? 60 : 0.8, { wind: WX.wxB.value.y, snow: atm.white }, gLight); }
   }
   lamps.end(500 + 500 * (1 - atm.now.fog));
@@ -1022,11 +1024,11 @@ function drive(dt) {
 }
 function journeyStep(dt) {
   if (loc !== 'canyon') return; const s = canyon.sAt(canyon.ni), r = canyon.route, L = r && canyon.locate(sim.x, sim.z); if (r && s > r.len + 5) { journey.empty = false; return; }
-  journey.step(dt, { rt: r, s: L ? L.s : s, d: L ? L.d : 0, y: r ? r.elev(s) + 11 : null, v: sim.speed, throttle: inp.throttle, limit: canyon.limitAt(s), dark: atm.dark, wet: atm.wet, white: atm.white });
+  journey.step(dt, { rt: r, s: L ? L.s : s, d: L ? L.d : 0, y: r ? r.elev(s) + 11 : null, v: sim.speed, throttle: inp.throttle, limit: canyon.limitAt(s), vx: sim.vx, vz: sim.vz, slide: Math.abs(sim.v || 0), dark: atm.dark, wet: atm.wet, white: atm.white });
   if (journey.flash) { journey.flash = 0; const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 }
 function miniHud() {
-  if (loc !== 'canyon') return; const j = journey, h = atm.hour, t = atm.live ? String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') : TODNAME[atm.time]; setText('jlim', String(j.limit ?? '')); $('jlim').classList.toggle('over', !!j.over); setText('jinfo', t + (atm.pick !== 'acik' || atm.live ? '\n' + (atm.name() || WXNAME[atm.pick]) : '')); setText('jcash', '₺' + fmt(j.j.money));
+  if (loc !== 'canyon') return; const j = journey, h = atm.hour, t = atm.live ? String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') : TODNAME[atm.time]; setText('jlim', String(j.limit ?? '')); $('jlim').classList.toggle('over', !!j.over); setText('jinfo', t + (atm.pick !== 'acik' || atm.live ? '\n' + (atm.name() || WXNAME[atm.pick]) : '')); setText('jcash', '₺' + fmt(j.j.money)); { const q = canyon.route ? j.jobText() : null; $('jjob').hidden = !q; if (q) { setText('jjob', q[0]); $('jjob').classList.toggle('low', !!q[1]); } }
   const f = canyon.route && j.useFuel; $('jfuel').hidden = !f; if (f) { $('jfuel').firstElementChild.style.width = Math.round(j.j.fuel * 100) + '%'; $('jfuel').classList.toggle('low', j.j.fuel < 0.15); $('jfuel').classList.toggle('fill', !!j.pumping); } const sos = !!(f && j.empty && sim.speed < 1.5); if ($('sos').hidden === sos) $('sos').hidden = !sos;
 }
 
@@ -1356,11 +1358,13 @@ for (const b of document.querySelectorAll('.place')) b.addEventListener('click',
   await setLoc(l); net.setLoc(loc); renderGarage();
 });
 
+const renderJobs = () => { const id = journey.j.pick || 'gez'; $('jobRow').innerHTML = segHTML(JOBS.map((q) => [q[0], q[1]]), id); $('jobwhy').textContent = JOBS.find((q) => q[0] === id)[2]; }; renderJobs(); onSeg('jobRow', (v) => { journey.j.pick = v; journey.save(); renderJobs(); });
+
 // ---- a road between two real places
 const trip = new Trip({
   busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.game,
   go: async (r, s) => {
-    if (!canyon.warmed) canyon.warm(); canyon.setRoute(r, s ? Math.min(s, r.len - 200) : 24); makeExtras(r); journey.begin(r); { const m = r.toMap(...r.pos(s || 0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = false; tripT = performance.now(); lastZone = null; routeOpen = true;
+    if (!canyon.warmed) canyon.warm(); canyon.setRoute(r, s ? Math.min(s, r.len - 200) : 24); makeExtras(r); journey.begin(r, s, (q) => canyon.limitAt(q)); { const m = r.toMap(...r.pos(s || 0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = false; tripT = performance.now(); lastZone = null; routeOpen = true;
     document.body.classList.add('routemode'); mood.sea = r.seaAt(canyon.startS); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
   },
 });
