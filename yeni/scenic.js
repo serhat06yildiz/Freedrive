@@ -359,7 +359,7 @@ function instances(grp, shapes, mat, lists, shadow, farS, tiny) {
   // simpler shapes once a piece of road is well away, the simplest far out
   if (lod.length) (grp.userData.ticks || (grp.userData.ticks = [])).push((dt, me) => { if (!me) return; for (const [im, a, b, c, t] of lod) { const d = (c.x - me.x) ** 2 + (c.z - me.z) ** 2, g = d > 210 * 210 && t ? t : d > 125 * 125 ? b : a; if (im.geometry !== g) im.geometry = g; } });
 }
-function parked(cy, grp, sp, dp, yaw, idx) {
+export function parked(cy, grp, sp, dp, yaw, idx) {
   if (!cy.make) return;
   const statics = grp.userData.statics || (grp.userData.statics = []);
   Promise.resolve(cy.make(idx)).then((ob) => {
@@ -369,9 +369,9 @@ function parked(cy, grp, sp, dp, yaw, idx) {
     for (const [o, r] of ob.circles || [[1.2, 1.05], [-1.2, 1.05]]) statics.push({ x: p[0] + Math.sin(pg.rotation.y) * o, z: p[2] + Math.cos(pg.rotation.y) * o, r, name: 'Park halindeki araç' });
   });
 }
-const CARIDX = (q) => Math.floor(hsh(q) * 60) * 12 + [0, 2, 4, 6, 8, 10, 11][Math.floor(hsh(q + 1) * 7)];
+export const CARIDX = (q) => Math.floor(hsh(q) * 60) * 12 + [0, 2, 4, 6, 8, 10, 11][Math.floor(hsh(q + 1) * 7)];
 // people strolling along a path between two points in road coordinates
-function strollers(cy, grp, list) {
+export function strollers(cy, grp, list) {
   const crowd = cy.crowd; if (!crowd || !list.length) return;
   const slots = grp.userData.crowd || (grp.userData.crowd = []), ticks = grp.userData.ticks || (grp.userData.ticks = []);
   const peds = list.map(([a, b, seed, still]) => { const q = { id: -1, seed, a, b, t: hsh(seed), dir: hsh(seed + 1) < 0.5 ? 1 : -1, v: 0.8 + hsh(seed + 2) * 0.5, wait: 0, ph: hsh(seed + 3) * 6, still }; slots.push(q); return q; });

@@ -2,6 +2,7 @@
 //   Route      the centre line, its heights, widths, tunnels, bridges and villages, and the shape of the ground around it
 //   RouteLand  the ground, sea and everything that grows or stands on it, built in square pieces around the car
 // World axes: x = west, z = north (so that +d, the left of travel, matches the rest of the game), y = height, sea at SEA.
+import { placeViews, viewDepth } from './views.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plane, resample, onRoad } from './route-data.js';
@@ -184,14 +185,16 @@ export class Route {
     // nothing known about stops at all: at sensible distances
     if (!found) for (let s = 14000; s < L - 6000; s += mot(s) ? 34000 : 19000) add(mot(s) ? 'rest' : 'fuel', s);
     S.sort((a, b) => a.s - b.s); this.stopsKnown = !!found;
+    S.push(...placeViews(this, (a, b) => hit(a, b) || this.others.some((r) => r.meet.some((m) => m.s > a - 40 && m.s < b + 40)))); S.sort((a, b) => a.s - b.s);
   }
   stopNear(s, pad = 0) { const S = this.stops; let a = 0, b = S.length; while (a < b) { const m = (a + b) >> 1; if (S[m].s + S[m].r + pad < s) a = m + 1; else b = m; } const q = S[a]; return q && s > q.s - q.r - pad ? q : null; }
   plaza(s) { const q = this.stopNear(s); return q && q.kind === 'toll' ? 1 - ss(30, q.r - 4, Math.abs(s - q.s)) : 0; }
+  view(s) { const q = this.stopNear(s); return q && q.kind === 'view' ? q : null; }
   lot(s) { const q = this.stopNear(s); if (!q) return 0; const d = Math.abs(s - q.s); return q.kind === 'rest' ? 40 * (1 - ss(85, 175, d)) : q.kind === 'fuel' ? 25 * (1 - ss(34, 80, d)) : 0; }
   // everything about the cross-section at s; el/er: edge of the asphalt, hl/hr: the barrier, left and right
   sec(s, o = {}) {
     o.v = this.village(s); o.p = this.plaza(s); o.mot = this.lay(this.motw, s); o.nar = (1 - this.lay(this.wide, s)) * (1 - ss(0, 0.5, o.p)); o.dv = this.lay(this.divd, s) * (1 - ss(0, 0.05, o.v)) * (1 - ss(0, 0.3, o.p)); o.lot = this.lot(s);
-    o.mh = Math.max(1.6 * o.mot, 1.1 * o.dv, 1.6 * ss(0, 0.4, o.p)); let e = o.mh + 7.9 - 3.4 * o.nar + 5.1 * o.mot; e += (o.mh + 22.5 - e) * o.p; o.e = e; o.hl = e + 0.95 + 3.6 * o.v; o.hr = o.hl + o.lot; return o;
+    o.mh = Math.max(1.6 * o.mot, 1.1 * o.dv, 1.6 * ss(0, 0.4, o.p)); let e = o.mh + 7.9 - 3.4 * o.nar + 5.1 * o.mot; e += (o.mh + 22.5 - e) * o.p; o.e = e; o.hl = e + 0.95 + 3.6 * o.v; o.hr = o.hl + o.lot; const w = this.view(s), d = w ? viewDepth(w, s) : 0; o.vl = d && w.side > 0 ? d : 0; o.vr = d && w.side < 0 ? d : 0; o.hl += o.vl; o.hr += o.vr; return o;
   }
   side(s, d) { const p = this.pos(s), t = this.heading(s); return [p[0] + Math.cos(t) * d, p[1] - Math.sin(t) * d]; }
   cover(x, z, o = this.o) { if (!this.map) return o.fill(0); const m = this.toMap(x, z); return this.map.cover(m[0], m[1], o); }
@@ -340,9 +343,9 @@ export class RouteLand {
   _nearRoad(cx, cz, size) { const k = cx + ',' + cz + ',' + size, C = this._nr ??= new Map(); let v = C.get(k); if (v === undefined) { v = false; for (let i = -1; i <= 1 && !v; i++) for (let j = -1; j <= 1 && !v; j++) v = this.r.road(cx + i * size / 3, cz + j * size / 3) < this.r.hit.w + 38; C.set(k, v); } return v; }
 
   *_piece(cx, cz, size) {
-    const r = this.r, st = size / Q, n = Q + 3, H = new Float32Array(n * n), S = new Float32Array(n * n), A = new Float32Array(n * n), hole = new Uint8Array(n * n), C = new Float32Array(n * n * 3), x0 = cx - size / 2 - st, z0 = cz - size / 2 - st; let wet = false, lo = 1e9;
+    const r = this.r, st = size / Q, n = Q + 3, H = new Float32Array(n * n), S = new Float32Array(n * n), A = new Float32Array(n * n), hole = new Uint8Array(n * n), C = new Float32Array(n * n * 3), K = new Float32Array(n * n), x0 = cx - size / 2 - st, z0 = cz - size / 2 - st; let wet = false, lake = false, lo = 1e9;
     for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) { const q = j * n + i, x = x0 + i * st, z = z0 + j * st; H[q] = r.ground(x, z, st); S[q] = r.hit.sea; A[q] = r.hit.a; hole[q] = r.hit.hole ? 1 : 0; lo = Math.min(lo, H[q]); if (r.hit.sea > 0.05 && H[q] < SEA + 0.4) wet = true; C.set([r.o[1], r.o[2], r.o[3] + r.o[4] * 2], q * 3); if (r.o[5] > 0.5 && A[q] > 14) C[q * 3] = -1; }
+      for (let i = 0; i < n; i++) { const q = j * n + i, x = x0 + i * st, z = z0 + j * st; H[q] = r.ground(x, z, st); S[q] = r.hit.sea; A[q] = r.hit.a; hole[q] = r.hit.hole ? 1 : 0; lo = Math.min(lo, H[q]); if (r.hit.sea > 0.05 && H[q] < SEA + 0.4) wet = true; C.set([r.o[1], r.o[2], r.o[3] + r.o[4] * 2], q * 3); if (r.o[5] > 0.25) { K[q] = r.o[5]; const k = 2.4 * ss(0.35, 0.72, r.o[5]) * ss(11, 19, A[q]); if (k > 0) { H[q] -= k; lake = true; } if (r.o[5] > 0.5 && A[q] > 14) C[q * 3] = -1; } }
       if (j % 5 === 4) yield;
     }
     const m = Q + 1, pos = new Float32Array((m * m + 4 * m) * 3), nor = new Float32Array(pos.length), col = new Float32Array(pos.length), uv = new Float32Array(pos.length / 3 * 2), idx = [], c = [0, 0, 0];
@@ -359,9 +362,13 @@ export class RouteLand {
     edge((i) => i); edge((i) => Q * m + i); edge((i) => i * m); edge((i) => i * m + Q);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, this.mat); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = 3; const out = { mesh, water: null };
-    if (wet) {     // shallow water that knows how deep it is
-      const P = new Float32Array(m * m * 3), D = new Float32Array(m * m), I = []; for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const v = j * m + i; P.set([pos[v * 3], SEA, pos[v * 3 + 2]], v * 3); D[v] = (SEA - pos[v * 3 + 1]) * 1.15; if (i && j) I.push(v - m - 1, v - 1, v - m, v - m, v - 1, v); }
-      const w = new THREE.BufferGeometry(); w.setAttribute('position', new THREE.BufferAttribute(P, 3)); w.setAttribute('aD', new THREE.BufferAttribute(D, 1)); w.setIndex(I); w.computeBoundingSphere(); out.water = new THREE.Mesh(w, seaMaterial()); out.water.matrixAutoUpdate = false; out.water.userData.noTod = true;
+    if (wet || lake) {     // shallow water that knows how deep it is
+      const P = [], D = [], I = []; if (wet) for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const v = j * m + i; P.push(pos[v * 3], SEA, pos[v * 3 + 2]); D.push((SEA - pos[v * 3 + 1]) * 1.15); if (i && j) I.push(v - m - 1, v - 1, v - m, v - m, v - 1, v); }
+      if (lake) {  // lakes and rivers lie where the map has them, a hand below their banks
+        const at = new Int32Array(m * m).fill(-1), vx = (i, j) => { const v = j * m + i; if (at[v] < 0) { const q = (j + 1) * n + i + 1, k = 2.4 * ss(0.35, 0.72, K[q]) * ss(11, 19, A[q]), y = H[q] + k - 0.35; at[v] = P.length / 3; P.push(pos[v * 3], y, pos[v * 3 + 2]); D.push((k - 0.35) * 5); } return at[v]; };
+        for (let j = 1; j < m; j++) for (let i = 1; i < m; i++) { const q = (j + 1) * n + i + 1; if (Math.max(K[q], K[q - 1], K[q - n], K[q - n - 1]) < 0.35 || Math.max(S[q], S[q - n - 1]) > 0.3) continue; const a = vx(i - 1, j - 1), b = vx(i - 1, j), c = vx(i, j - 1), d = vx(i, j); I.push(a, b, c, c, b, d); }
+      }
+      const w = new THREE.BufferGeometry(); w.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); w.setAttribute('aD', new THREE.Float32BufferAttribute(D, 1)); w.setIndex(I); w.computeBoundingSphere(); out.water = new THREE.Mesh(w, seaMaterial()); out.water.matrixAutoUpdate = false; out.water.userData.noTod = true;
     }
     return out;
   }

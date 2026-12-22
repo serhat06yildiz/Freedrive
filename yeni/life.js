@@ -91,8 +91,15 @@ export class Crowd {
       pelvis: mk(new THREE.BoxGeometry(0.32, 0.16, 0.2)),
       torso: mk((() => { const g = new THREE.CylinderGeometry(0.19, 0.155, 0.5, 12); g.scale(1, 1, 0.62); g.translate(0, 0.25, 0); return g; })()),
       neck: mk((() => { const g = new THREE.CylinderGeometry(0.05, 0.055, 0.1, 8); g.translate(0, 0.05, 0); return g; })()),
-      head: mk((() => { const g = new THREE.SphereGeometry(0.105, 12, 8); g.scale(0.92, 1.12, 1); g.translate(0, 0.1, 0); return g; })()),
-      hair: mk((() => { const g = new THREE.SphereGeometry(0.112, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.55); g.scale(0.95, 1.1, 1.04); g.translate(0, 0.112, -0.01); return g; })()),
+      head: mk((() => {   // a plain face: brows, eyes, nose, mouth, ears, in shades of the skin's own colour
+        const L = [], put = (g, r, gr, b) => { const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { c[i * 3] = r; c[i * 3 + 1] = gr; c[i * 3 + 2] = b; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); L.push(g.index ? g.toNonIndexed() : g); };
+        { const g = new THREE.SphereGeometry(0.105, 14, 10); g.scale(0.92, 1.12, 1); g.translate(0, 0.1, 0); put(g, 1, 1, 1); }
+        for (const e of [-1, 1]) { let g = new THREE.SphereGeometry(0.0085, 6, 4); g.scale(1.5, 1, 0.6); g.translate(e * 0.036, 0.108, 0.0965); put(g, 0.05, 0.05, 0.06); g = new THREE.BoxGeometry(0.034, 0.006, 0.01); g.rotateZ(-e * 0.1); g.rotateY(e * 0.36); g.translate(e * 0.037, 0.13, 0.093); put(g, 0.12, 0.09, 0.08); g = new THREE.SphereGeometry(0.022, 6, 5); g.scale(0.45, 1, 0.8); g.translate(e * 0.097, 0.1, 0); put(g, 0.92, 0.84, 0.8); }
+        { const g = new THREE.ConeGeometry(0.014, 0.042, 5); g.rotateX(-0.25); g.translate(0, 0.091, 0.105); put(g, 0.96, 0.9, 0.87); }
+        { const g = new THREE.TorusGeometry(0.03, 0.0042, 4, 8, 1.7); g.rotateZ(-Math.PI / 2 - 0.85); g.translate(0, 0.077, 0.0925); put(g, 0.62, 0.3, 0.28); }
+        return mergeGeometries(L);
+      })()),
+      hair: mk((() => { const g = new THREE.SphereGeometry(0.114, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.53); g.scale(0.96, 1.12, 1.03); g.rotateX(-0.5); g.translate(0, 0.108, -0.008); return g; })()),
       scarf: mk((() => { const g = new THREE.SphereGeometry(0.125, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.8); g.scale(0.98, 1.12, 1.04); g.rotateX(0.2); g.translate(0, 0.095, -0.012); return g; })()),
       cap: mk((() => { const g = new THREE.CylinderGeometry(0.105, 0.11, 0.06, 14); g.scale(1, 1, 1.08); g.translate(0, 0.19, 0); const v = new THREE.BoxGeometry(0.16, 0.012, 0.09); v.translate(0, 0.17, 0.1); return mergeGeometries([g.toNonIndexed(), v.toNonIndexed()]); })()),
       skirt: mk((() => { const g = new THREE.CylinderGeometry(0.17, 0.27, 0.6, 14, 1, true); g.translate(0, -0.3, 0); return g; })(), 1, THREE.DoubleSide),
@@ -100,11 +107,11 @@ export class Crowd {
       thigh: mk(hang(0.078, 0.062, 0.43), 2), shin: mk(hang(0.058, 0.045, 0.42), 2),
       shoe: mk((() => { const g = new THREE.BoxGeometry(0.1, 0.07, 0.26); g.translate(0, -0.035, 0.05); return g; })(), 2),
     };
-    this.zero = new THREE.Matrix4().makeScale(0, 0, 0); this.c = new THREE.Color();
+    this.P.head.material.vertexColors = true; this.zero = new THREE.Matrix4().makeScale(0, 0, 0); this.c = new THREE.Color();
     this.A = new THREE.Matrix4(); this.B = new THREE.Matrix4(); this.C = new THREE.Matrix4(); this.T = new THREE.Matrix4(); this.R = new THREE.Matrix4();
     for (const p of Object.values(this.P)) { for (let i = 0; i < p.count; i++) { p.setMatrixAt(i, this.zero); p.setColorAt(i, this.c.set(0xffffff)); } p.count = 0; }
   }
-  add(seed) {
+  add(seed, own) {
     if (!this.free.length) return -1;
     const i = this.free.pop(), h = (k) => hsh(seed * 1.37 + k * 17.3);
     const fem = h(1) < 0.48, old = h(14) < 0.18;
@@ -114,7 +121,7 @@ export class Crowd {
       scarf: fem && h(8) < 0.38 ? SCARF[Math.floor(h(9) * SCARF.length)] : 0, skirt: fem && h(10) < 0.45, cap: !fem && (old ? h(11) < 0.6 : h(11) < 0.12),
       shoe: h(12) < 0.5 ? 0x1a1a1c : 0x4a3424, sleeve: h(13) < 0.55, gait: old ? 0.6 : 1,
     };
-    this.look[i] = L;
+    Object.assign(L, own); this.look[i] = L;
     const set = (part, col, n = 1) => { for (let q = 0; q < n; q++) this.P[part].setColorAt(i * n + q, this.c.set(col)); this.P[part].instanceColor.needsUpdate = true; };
     set('pelvis', L.skirt ? L.top : L.bot); set('torso', L.top); set('neck', L.scarf || L.skin); set('head', L.skin); set('hair', L.hair); set('scarf', L.scarf || 0x777777); set('cap', 0x3a3530); set('skirt', L.bot);
     set('uarm', L.top, 2); set('farm', L.sleeve ? L.top : L.skin, 2); set('hand', L.skin, 2); set('thigh', L.bot, 2); set('shin', L.bot, 2); set('shoe', L.shoe, 2);
@@ -150,7 +157,7 @@ export class Crowd {
     for (let q = 0; q < 2; q++) {
       const side = q ? -1 : 1, ph2 = q ? -1 : 1;
       // arm: shoulder swing opposite to the leg on that side, elbow bent a little more on the back swing
-      const shA = -sw * ph2 * 0.9, el = 0.18 + Math.max(0, -shA) * 0.5 + 0.1 * st;
+      const up = L.arm && L.arm[q], shA = up ? -up : -sw * ph2 * 0.9, el = up ? 0.12 : 0.18 + Math.max(0, -shA) * 0.5 + 0.1 * st;
       const sh = B.copy(tor).multiply(R.makeTranslation(side * 0.215 * w, 0.47 * sc, 0)).multiply(R.makeRotationZ(side * 0.07)).multiply(R.makeRotationX(shA)).clone();
       put('uarm', i * 2 + q, C.copy(sh).multiply(S(sc, sc, sc)));
       const elb = C.copy(sh).multiply(R.makeTranslation(0, -0.3 * sc, 0)).multiply(R.makeRotationX(-el)).clone();

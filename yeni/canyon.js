@@ -945,10 +945,11 @@ export class Canyon {
       dashed((ly) => sg * (ly.mh + 3.5), L.white, (ly) => road(ly) && ly.nar < 0.12);
       dashed((ly) => sg * (ly.mh + 7), L.white, (ly) => road(ly) && ly.l3 > 0.6);
       const edgeLine = (ly) => sg * (ly.mh + 7 - 3.4 * ly.nar + 3.5 * ly.l3 + 0.15);
-      solid(edgeLine, L.yellow, (ly) => ly.nar >= 0.6 && ly.stone < 0.5);
+      const bay = (ly) => (sg > 0 ? ly.vl : ly.vr) > 1.5;      // open towards a bay with a view
+      solid(edgeLine, L.yellow, (ly) => ly.nar >= 0.6 && ly.stone < 0.5 && !bay(ly)); dashed(edgeLine, L.yellow, (ly) => ly.nar >= 0.6 && bay(ly));
       const open = (ly) => !(ly.fkO && ly.fkSide === sg);
-      if (sg > 0) solid(edgeLine, L.white, (ly) => road(ly) && open(ly) && ly.nar < 0.6);
-      else { solid(edgeLine, L.white, (ly) => road(ly) && ly.lot < 1 && open(ly) && ly.nar < 0.6); dashed(edgeLine, L.white, (ly) => road(ly) && ly.lot >= 1); }
+      if (sg > 0) { solid(edgeLine, L.white, (ly) => road(ly) && open(ly) && ly.nar < 0.6 && !bay(ly)); dashed(edgeLine, L.white, (ly) => road(ly) && ly.nar < 0.6 && bay(ly)); }
+      else { solid(edgeLine, L.white, (ly) => road(ly) && ly.lot < 1 && open(ly) && ly.nar < 0.6 && !bay(ly)); dashed(edgeLine, L.white, (ly) => road(ly) && (ly.lot >= 1 || (ly.nar < 0.6 && bay(ly)))); }
     }
   }
   // buildings: houses in towns, towers in the city; kept off the inside of tight bends

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr" data-v="b112d71f5f">
+<html lang="tr" data-v="da88ee3643">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -148,6 +148,18 @@ body.touch.routemode #map{top:calc(var(--st) + 128px)}body.touch #trip{left:calc
 body.touch.trackmode #map{width:92px;height:92px;top:calc(var(--st) + 104px)}
 body.touch #board{left:calc(var(--sl) + 116px);max-width:170px;font-size:12px}
 body.touch #fps{bottom:auto;top:2px}
+/* on foot */
+#out{position:absolute;left:50%;bottom:calc(var(--sb) + 150px);transform:translateX(-50%);padding:13px 22px;font:italic 800 17px "Exo 2",sans-serif;pointer-events:auto;white-space:nowrap}
+#foot{position:absolute;inset:0}#fpad{position:absolute;inset:0;pointer-events:auto;touch-action:none;cursor:grab}#foot button{pointer-events:auto;position:absolute}
+#joy{position:absolute;left:calc(var(--sl) + 78px);top:calc(100% - var(--sb) - 78px);width:116px;height:116px;margin:-58px 0 0 -58px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(20,16,28,.3);pointer-events:none;opacity:.75}#joy i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.75)}#joy.on{opacity:1}body:not(.touch) #joy{display:none}
+#fcam{right:var(--sr);bottom:var(--sb);width:84px;height:84px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 0 0 5px rgba(255,255,255,.28)}#fcam svg{width:36px;fill:none;stroke:#16111a;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#fcar,#fact{left:50%;bottom:calc(var(--sb) + 6px);transform:translateX(-50%);padding:13px 20px;border-radius:12px;font:italic 800 16px "Exo 2",sans-serif;background:var(--glass);border:1px solid var(--line);white-space:nowrap}#fact{bottom:calc(var(--sb) + 68px);background:var(--red);border-color:#ff9a9d}
+body.foot #pad,body.foot #tach,body.foot #score,body.foot #drift,body.foot #auto,body.foot #cam,body.foot #reset,body.foot #sos,body.foot #rot{display:none!important}
+body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:none;background:#000;--r:min(42vh,33vw);-webkit-mask:radial-gradient(circle at calc(50% - var(--r)*.55) 46%,transparent calc(var(--r) - 2px),#000 var(--r)),radial-gradient(circle at calc(50% + var(--r)*.55) 46%,transparent calc(var(--r) - 2px),#000 var(--r));-webkit-mask-composite:source-in;mask-composite:intersect}
+@media (max-width:480px){#photo #plook{flex-wrap:nowrap}#photo #plook button{padding:10px 6px;font-size:13px}}
+#pself.sel{background:#fff;color:#16111a}#pshare{position:fixed;top:var(--st);right:var(--sr);background:rgba(20,16,28,.6);display:flex;align-items:center;gap:10px;padding:4px 14px 4px 5px}#pshare[hidden],#pself[hidden]{display:none}#pshare img{height:38px;border-radius:7px;display:block}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:18px}.shots button{padding:0;border-radius:10px;overflow:hidden;aspect-ratio:16/10;background:var(--soft)}.shots img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
+#shot{position:fixed;inset:0;z-index:20;background:rgba(8,6,11,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:calc(var(--st) + 4px) var(--sr) calc(var(--sb) + 4px) var(--sl)}#shot[hidden]{display:none}#shotimg{min-height:0;flex:1 1 auto;max-width:100%;object-fit:contain;border-radius:10px}#shotcap{margin:0;font-weight:600}#shot .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#shot button{padding:11px 18px;border-radius:12px;background:var(--soft);font-weight:700}#shot button:disabled{opacity:.35}#sshare{background:#fff!important;color:#16111a}#sdel.sure{background:var(--red)}
 #rot{display:none}
 
 /* online */
@@ -191,7 +203,7 @@ body.touch #fps{bottom:auto;top:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./atmos.js":"./atmos.js?v=d83bcd8f","./canyon.js":"./canyon.js?v=d0a63c90","./cars.js":"./cars.js?v=65eadb71","./cockpit.js":"./cockpit.js?v=5290f9e2","./farland.js":"./farland.js?v=c2c58cbb","./fx.js":"./fx.js?v=851eeb16","./game.js":"./game.js?v=10cea53d","./glb.js":"./glb.js?v=64d17a0e","./highway.js":"./highway.js?v=d2b62e70","./journey.js":"./journey.js?v=d94fb4fe","./junction.js":"./junction.js?v=6d675d0a","./life.js":"./life.js?v=0ec3253c","./look.js":"./look.js?v=06adc6a8","./mods.js":"./mods.js?v=154a6d0a","./mvt.js":"./mvt.js?v=d9778500","./net.js":"./net.js?v=8db097b0","./physics.js":"./physics.js?v=0025982d","./radio.js":"./radio.js?v=93de8c5b","./route-data.js":"./route-data.js?v=7239110c","./route.js":"./route.js?v=4a6ef9fe","./routemap.js":"./routemap.js?v=d680d4c3","./routeside.js":"./routeside.js?v=911aa1c0","./scenery.js":"./scenery.js?v=21fe9f54","./scenic.js":"./scenic.js?v=8fe4841a","./sideroads.js":"./sideroads.js?v=21e55622","./synth.js":"./synth.js?v=aa05c4fc","./towns.js":"./towns.js?v=7cc3f59b","./track.js":"./track.js?v=d46b516c","./trafficcars.js":"./trafficcars.js?v=662b48ed","./trip.js":"./trip.js?v=7ab3dcc4","./trystero.js":"./trystero.js?v=4878226c","./urban.js":"./urban.js?v=6e961292","./vehicles.js":"./vehicles.js?v=4a6ab619","./wonders.js":"./wonders.js?v=3d0bf232","./world.js":"./world.js?v=9b9add28"}}
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./album.js":"./album.js?v=434db4b0","./atmos.js":"./atmos.js?v=d83bcd8f","./canyon.js":"./canyon.js?v=4e93a857","./cars.js":"./cars.js?v=65eadb71","./cockpit.js":"./cockpit.js?v=5290f9e2","./farland.js":"./farland.js?v=c2c58cbb","./fx.js":"./fx.js?v=851eeb16","./game.js":"./game.js?v=d68f2c5e","./glb.js":"./glb.js?v=64d17a0e","./highway.js":"./highway.js?v=d2b62e70","./journey.js":"./journey.js?v=3a73dd19","./junction.js":"./junction.js?v=6d675d0a","./life.js":"./life.js?v=5f6f8d54","./look.js":"./look.js?v=06adc6a8","./mods.js":"./mods.js?v=154a6d0a","./mvt.js":"./mvt.js?v=d9778500","./net.js":"./net.js?v=8db097b0","./physics.js":"./physics.js?v=0025982d","./radio.js":"./radio.js?v=93de8c5b","./route-data.js":"./route-data.js?v=7239110c","./route.js":"./route.js?v=f1df8035","./routemap.js":"./routemap.js?v=09dfdddb","./routeside.js":"./routeside.js?v=2eb62bd2","./scenery.js":"./scenery.js?v=bdbf1e17","./scenic.js":"./scenic.js?v=37a1cc3c","./sideroads.js":"./sideroads.js?v=21e55622","./synth.js":"./synth.js?v=11c7bfbf","./towns.js":"./towns.js?v=7cc3f59b","./track.js":"./track.js?v=d46b516c","./trafficcars.js":"./trafficcars.js?v=662b48ed","./trip.js":"./trip.js?v=5f281343","./trystero.js":"./trystero.js?v=4878226c","./urban.js":"./urban.js?v=6e961292","./vehicles.js":"./vehicles.js?v=4a6ab619","./views.js":"./views.js?v=05ecef8c","./walk.js":"./walk.js?v=8be990ce","./wonders.js":"./wonders.js?v=3d0bf232","./world.js":"./world.js?v=9b9add28"}}
 </script>
 </head>
 <body>
@@ -230,7 +242,7 @@ body.touch #fps{bottom:auto;top:2px}
           <button class="ghost" id="restart">Baştan başla<small>Başlangıç noktasına dön</small></button>
           <button class="ghost" id="garage">Ana menü<small>Araba ya da yer değiştir</small></button>
         </div>
-        <div class="rmap" hidden><canvas id="rmapP" role="img" aria-label="Rota haritası"></canvas><div class="rkey"><span><i style="background:#0d7a45"></i>Gişe</span><span><i style="background:#1c5fc4"></i>Dinlenme tesisi</span><span><i style="background:#d9731a"></i>Benzinlik</span></div></div>
+        <div class="rmap" hidden><canvas id="rmapP" role="img" aria-label="Rota haritası"></canvas><div class="rkey"><span><i style="background:#0d7a45"></i>Gişe</span><span><i style="background:#1c5fc4"></i>Dinlenme tesisi</span><span><i style="background:#d9731a"></i>Benzinlik</span><span><i style="background:#7b4a22"></i>Manzara</span></div></div>
       </section>
       <section data-pane="drive">
         <div class="sec"><h2>Nerede?</h2><div class="places">
@@ -245,7 +257,7 @@ body.touch #fps{bottom:auto;top:2px}
             <div class="jobs"><h2>Bu yolculukta</h2><div class="seg" id="jobRow"></div><p class="why" id="jobwhy"></p></div>
             <button id="rgo">Yolu kur</button>
             <p id="rmsg" class="why" aria-live="polite"></p>
-            <div class="rmap" hidden><canvas id="rmapD" role="img" aria-label="Rota haritası"></canvas><div class="rkey"><span><i style="background:#0d7a45"></i>Gişe</span><span><i style="background:#1c5fc4"></i>Dinlenme tesisi</span><span><i style="background:#d9731a"></i>Benzinlik</span></div></div>
+            <div class="rmap" hidden><canvas id="rmapD" role="img" aria-label="Rota haritası"></canvas><div class="rkey"><span><i style="background:#0d7a45"></i>Gişe</span><span><i style="background:#1c5fc4"></i>Dinlenme tesisi</span><span><i style="background:#d9731a"></i>Benzinlik</span><span><i style="background:#7b4a22"></i>Manzara</span></div></div>
             <div class="seg" id="rideas"></div>
             <p class="attr">Harita verisi © OpenStreetMap katkıcıları, OpenMapTiles ve OpenFreeMap. Yol: OSRM. Yükseklik: Mapzen Terrain Tiles. Yer arama: Open-Meteo, GeoNames.</p>
           </div>
@@ -289,6 +301,7 @@ body.touch #fps{bottom:auto;top:2px}
         <div class="sec mob"><h2>Dokunmatik</h2><dl class="keys"><dt>Sol baş parmak</dt><dd>Direksiyon</dd><dt>Sağ baş parmak</dt><dd>Gaz, fren, el freni</dd><dt>Sağ üst</dt><dd>Kamera, yola geri koy, duraklat</dd></dl></div>
         <div class="sec"><h2>Drift</h2><p>Gazla kaydır, arka kayınca direksiyonu ters yöne çevirip açıyı tut. Drift uzadıkça çarpan büyür, çarparsan o driftin puanı yanar.</p></div>
         <div class="sec"><h2>Yolculuk</h2><p>Rota modunda para kazanırsın, yakıt harcarsın. Depoyu doldurmak için benzinlikte pompanın yanında dur. Radardan sınırı aşarak geçersen ceza yersin, uygun geçersen ödül alırsın.</p><p>Yola çıkmadan bir görev seçebilirsin. Ücreti varınca ödenir. Gördüğün yerler ve rozetler Defter'e yazılır.</p></div>
+        <div class="sec"><h2>Arabadan inmek</h2><p>Yolun kenarına ya da bir manzara cebine çek ve dur, "Arabadan in" düğmesi çıkar. Sol parmağınla yürü, sağ parmağınla etrafa bak. Çektiğin fotoğraflar Defter'de saklanır, oradan paylaşırsın.</p></div>
         <div class="sec"><h2>Üstteki düğmeler</h2><p>Direksiyon: otopilot. Gaza, frene ya da direksiyona dokununca kapanır. Nota: radyo, her basışta sonraki kanal. Kamera: yakın, uzak, kokpit, sinema.</p></div>
         <div class="sec"><h2>Hava</h2><p>Islak ve karlı yolda araba daha kolay kayar, trafik de yavaşlar. Hava, Sür sekmesinden seçilir. Gerçek hava, rotada bulunduğun yerin o anki havasını indirir.</p></div>
         <div class="sec"><h2>Kalkış</h2><p>Dururken el freni ile gaza birlikte bas, devir tutar. El frenini bırakınca fırlarsın.</p></div>
@@ -299,6 +312,8 @@ body.touch #fps{bottom:auto;top:2px}
 </div>
 
 <div id="hud" hidden>
+  <div id="foot" hidden><div id="fpad"></div><div id="joy"><i></i></div><button id="fact" hidden></button><button id="fcar">Arabaya bin</button><button id="fcam" aria-label="Fotoğraf çek"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div>
+  <button id="out" class="panel" hidden>Arabadan in</button>
   <div id="score" class="panel"><div class="big" id="total" aria-label="Toplam puan">0</div><div class="sub">En iyi drift <span id="best">0</span></div></div>
   <div id="lap" class="panel"></div>
   <div id="drift" class="panel"><div id="dpts">0</div><div class="meta"><span id="dmult">×1</span><span id="dang">0°</span></div></div>
@@ -330,8 +345,9 @@ body.touch #fps{bottom:auto;top:2px}
 </div>
 
 <div id="flash"></div>
-<div id="photo" hidden><div class="pbar"><div class="seg" id="plook"><button class="opt sel" data-v="0">Doğal</button><button class="opt" data-v="1">Sıcak</button><button class="opt" data-v="2">Siyah beyaz</button><button class="opt" data-v="3">Film</button><button class="opt" data-v="4">Canlı</button></div><label>Yakınlık<input type="range" id="pfov" min="14" max="75" value="45"></label><div class="pgo"><button class="ghost" id="pclose">Kapat</button><button id="pshot">Çek</button></div></div></div>
+<div id="shot" hidden><img id="shotimg" alt=""><p id="shotcap"></p><div class="row"><button id="sprev">Önceki</button><button id="snext">Sonraki</button><button id="sshare">Paylaş</button><button id="sdel">Sil</button><button id="sclose">Kapat</button></div></div>
+<div id="photo" hidden><button class="ghost" id="pshare" hidden><img id="pthumb" alt="">Paylaş</button><div class="pbar"><div class="seg" id="plook"><button class="opt sel" data-v="0">Doğal</button><button class="opt" data-v="1">Sıcak</button><button class="opt" data-v="2">Siyah beyaz</button><button class="opt" data-v="3">Film</button><button class="opt" data-v="4">Canlı</button></div><label>Yakınlık<input type="range" id="pfov" min="14" max="75" value="45"></label><div class="pgo"><button class="ghost" id="pself" hidden>Selfie</button><button class="ghost" id="pclose">Kapat</button><button id="pshot">Çek</button></div></div></div>
 
-<script type="module" src="./game.js?v=10cea53d"></script>
+<script type="module" src="./game.js?v=d68f2c5e"></script>
 </body>
 </html>

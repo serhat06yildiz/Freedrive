@@ -126,7 +126,7 @@ export class Synth {
     this.boost = 0; this.bov = 0; this.bovAmp = 0; this.prevLoad = 0;
     // limiter
     this.limT = 0; this.limFire = true; this.bark = 0; this.gate = 1;
-    this.q = []; this.ns = 0;              // ECU cut/resume events from the physics, scheduled to the sample
+    this.q = []; this.ns = 0; this.odd = 0;              // ECU cut/resume events from the physics, scheduled to the sample
     this.pops = []; this.hits = [];
     // ambience
     this.brown = 0; this.crowdBP = new Biquad('bp', 650, 1.2, sr); this.crowdBP2 = new Biquad('bp', 1500, 1.5, sr);
@@ -156,8 +156,10 @@ export class Synth {
     if (d.hit) this.hits.push({ t: 0, a: Math.min(1.2, d.hit), ph: 0, lp: 0 });
     if (d.cheer) this.cheer = Math.min(1.5, this.cheer + d.cheer);
     if (d.ecu) {                            // [[seconds relative to now (<= 0), fire 0/1], ...] -> play 30 ms later, sample exact
-      for (const [off, f] of d.ecu) this.q.push([this.ns + Math.max(0, (0.03 + off) * this.sr), f]);
-      this.q.sort((a, b) => a[0] - b[0]);
+      // always in the order they happened: two frames close together must not let a 'resume' overtake the cut before it,
+      // or the engine stays muted (and spits unburnt fuel) until the next time the limiter is reached
+      let lo = this.q.length ? this.q[this.q.length - 1][0] + 1 : 0;
+      for (const [off, f] of d.ecu) { const at = Math.max(lo, this.ns + Math.max(0, (0.03 + off) * this.sr)); this.q.push([at, f]); lo = at + 1; }
       if (this.q.length > 128) this.q.splice(0, this.q.length - 128);
     }
   }
@@ -198,6 +200,8 @@ export class Synth {
           if (f && !this.limFire) { this.bark = pr.limHard; if (rnd() < pr.limPop * 0.6) this.addPop(0.18 + rnd() * 0.25, (rnd() - 0.5) * 0.6); }
           this.limFire = !!f;
         }
+        // whatever got lost on the way (car reset, another car, a pause): the state the physics reports wins
+        if (this.q.length || P.cut === undefined || this.limFire === !P.cut) this.odd = 0; else if (++this.odd > 0.06 * sr) { this.limFire = !P.cut; this.odd = 0; }
       } else if (P.lim > 0.5 || rpm > P.limit - 40) {
         this.limT -= dt;
         if (this.limT <= 0) {
@@ -269,7 +273,7 @@ export class Synth {
       if (eng) e *= pr.wg.vol || 1;
 
       // decel burble
-      if (load < 0.15 && rpm > 3200 && rnd() < dt * 5.5 * (rpm / 7600) * (pr.popRate ?? 1)) this.addPop(0.08 + rnd() * 0.16, (rnd() - 0.5) * 0.5);
+      if (load < 0.15 && rpm > 3200 && P.speed > 2 && rnd() < dt * 5.5 * (rpm / 7600) * (pr.popRate ?? 1)) this.addPop(0.08 + rnd() * 0.16, (rnd() - 0.5) * 0.5);
 
       // ---------- turbo + blow-off with flutter
       const bTarget = pr.turbo > 0 ? (P.als ? 0.95 : load * Math.max(0, Math.min(1, (rpm - 2800) / 4000))) : 0;   // anti-lag holds boost on the two-step

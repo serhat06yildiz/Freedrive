@@ -18,6 +18,8 @@ import { Atmos, Rain, Lamps, WEATHER } from './atmos.js';
 import { FarLand, TownLights, Grass, farU } from './farland.js';
 import { Turbines } from './scenery.js';
 import { Wonders } from './wonders.js';
+import { Walk } from './walk.js';
+import { album, sharePhoto } from './album.js';
 import { Journey, Voice, pilot, NEON, NEONTL, JOBS } from './journey.js';
 import { Radio, STATIONS } from './radio.js';
 import { WX } from './look.js';
@@ -217,7 +219,7 @@ function aimSun(dir, yaw) {
   const r = !running ? 14 : quality === 'high' ? 48 : 42, ahead = running ? r * 0.62 : 0, c = sun.shadow.camera;
   if (shade.r !== r) { shade.r = r; c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix(); }
   const texel = 2 * r / sun.shadow.mapSize.x; sun.shadow.normalBias = 0.01 + texel * 2.4; sun.shadow.bias = -0.00015 - texel * 0.0055;
-  _sc.set(sim.x + Math.sin(yaw) * ahead, carY, sim.z + Math.cos(yaw) * ahead); shade.x = _sc.x; shade.z = _sc.z;
+  if (walk.on) _sc.set(walk.x + Math.sin(walk.yaw) * 14, walk.y, walk.z + Math.cos(walk.yaw) * 14); else _sc.set(sim.x + Math.sin(yaw) * ahead, carY, sim.z + Math.cos(yaw) * ahead); shade.x = _sc.x; shade.z = _sc.z;
   // move in whole shadow pixels, or the edges of standing shadows crawl
   _sx.crossVectors(UPV, dir).normalize(); _sy.crossVectors(dir, _sx);
   const a = _sc.dot(_sx), b = _sc.dot(_sy); _sc.addScaledVector(_sx, Math.round(a / texel) * texel - a).addScaledVector(_sy, Math.round(b / texel) * texel - b);
@@ -339,9 +341,11 @@ const KEYS = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', A
 addEventListener('keydown', (e) => {
   if (running && !paused && KEYS[e.code]) { held.add(KEYS[e.code]); e.preventDefault(); }
   if (e.target.tagName === 'INPUT' && e.target.type !== 'range') { held.clear(); return; }
-  if (e.code === 'Escape' && !e.repeat) { if (paused) resume(); else if (running) pause(); }
+  if (e.code === 'Escape' && !e.repeat) { if (photo.on) setPhoto(false); else if (paused) resume(); else if (running) pause(); }
   if (e.code === 'Enter' && !running && e.target === document.body) $('start').click();
   if (!running || paused) return;
+  if (e.code === 'KeyF' && !e.repeat) { if (walk.on) getIn(); else if (walk.can()) getOut(); }
+  if (walk.on) { if (e.code === 'KeyP') footPhoto(true); return; }
   if (e.code === 'KeyR') resetCar(true);
   if (e.code === 'KeyC') toggleCam();
   if (e.code === 'KeyM') toggleMute();
@@ -639,7 +643,7 @@ let headYaw = 0;
 let running = false, camMode = 0, total = 0, best = store.get('sd-best', 0);
 const drift = { active: false, pts: 0, time: 0, cool: 0, near: 0, mult: 1 };
 const nearCD = new Map();
-function resetCar(inPlace = false) { journey.P = null;
+function resetCar(inPlace = false) { journey.P = null; getIn(true);
   camPrev.ok = false;
   const START = (inPlace && loc === 'canyon' && canyon.respawn(sim.x, sim.z)) || startPos();
   sim.reset(...START);
@@ -893,11 +897,11 @@ function visuals(dt, t) {
   car.flash.intensity = Math.max(fk, flashV) * 22;
   cheer *= Math.exp(-dt * 0.6);
   if (loc === 'track') track.crowdUpdate(t, cheer);
-  audio?.send({ p: { speed: sim.speed, rpm: sim.rpm, thr: sim.reverse ? inp.brake * 0.6 : (sim.clutch > 0 ? (sim.shiftDir < 0 ? 0.75 : 0) : inp.throttle), slip: sim.speed > 1.5 || sim.spin > 2 ? slip : 0, ext: 1, als: sim.alsOn ? 1 : 0 }, ecu: sim.ecuEv.length ? sim.ecuEv.map(([t, f]) => [t - sim.tSim, f]) : undefined });
+  audio?.send({ p: { speed: sim.speed, rpm: sim.rpm, thr: sim.reverse ? inp.brake * 0.6 : (sim.clutch > 0 ? (sim.shiftDir < 0 ? 0.75 : 0) : inp.throttle), slip: sim.speed > 1.5 || sim.spin > 2 ? slip : 0, ext: 1, als: sim.alsOn ? 1 : 0, cut: sim.cutting ? 1 : 0 }, ecu: sim.ecuEv.length ? sim.ecuEv.map(([t, f]) => [t - sim.tSim, f]) : undefined });
   sim.ecuEv.length = 0;
 
   // camera
-  const inCar = running && camMode === 2 && cockpit && !photo.on;
+  const foot = walk.on, inCar = running && camMode === 2 && cockpit && !photo.on && !foot;
   if (cockpit) { cockpit.active = !!inCar; cockpit.update(dt, sim, wheelRange); }
   const velAng = Math.atan2(sim.vx, sim.vz);
   const target = sim.speed > 3 && sim.u > 0 ? lerpAng(sim.psi, velAng, 0.55) : sim.psi;
@@ -925,7 +929,7 @@ function visuals(dt, t) {
     look.copy(camera.position).addScaledVector(fw, 10); look.y -= 0.55;
     camPrev.ok = false;
   }
-  if (camMode === 3 && running) cinema(dt); if (photo.on) photoCam();
+  if (camMode === 3 && running && !foot) cinema(dt); if (photo.on) photoCam(); else if (foot) { walk.cam(dt, camera, look); camPrev.ok = false; }
   const W = innerWidth, Hh = innerHeight;
   if (!running && !photo.on) {      // keep the car in the middle of what the menu leaves free
     if (menuBox.w !== W || menuBox.h !== Hh) { const r = document.querySelector('.menu').getBoundingClientRect(); menuBox.w = W; menuBox.h = Hh; menuBox.up = r.width > W * 0.9; menuBox.x = menuBox.up ? 0 : -r.width / 2; menuBox.y = menuBox.up ? r.height / 2 : 0; }
@@ -933,13 +937,13 @@ function visuals(dt, t) {
   } else if (camera.view) camera.clearViewOffset();
   shake *= Math.exp(-dt * 9);
   camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake;
-  if (!inCar && !photo.on && !(camMode === 3 && running)) { if (running) look.set(sim.x + Math.sin(sim.psi) * 1.3, 0.85 + carY, sim.z + Math.cos(sim.psi) * 1.3); else look.set(sim.x, 0.55 + carY, sim.z); }
+  if (!inCar && !photo.on && !foot && !(camMode === 3 && running)) { if (running) look.set(sim.x + Math.sin(sim.psi) * 1.3, 0.85 + carY, sim.z + Math.cos(sim.psi) * 1.3); else look.set(sim.x, 0.55 + carY, sim.z); }
   camera.lookAt(look);
   if (inCar) camera.rotateZ(-(car.body.rotation.z || 0) * 0.6);      // the cabin rolls with the body
   fov += ((inCar ? 70 : 60) + Math.min(7, sim.speed * 0.14) - fov) * Math.min(1, dt * 3);
   const near = inCar ? 0.04 : 0.1;
   if (camera.near !== near) camera.near = near;
-  camera.fov = photo.on ? photo.fov : camMode === 3 && running ? cine.fov : fov; camera.updateProjectionMatrix();
+  camera.fov = photo.on ? photo.fov : foot ? (camera.aspect < 1 ? 72 : 58) : camMode === 3 && running ? cine.fov : fov; camera.updateProjectionMatrix();
   { const sd = mood.dir; if (car && car.spot) { car.spot.userData.k ??= car.spot.intensity; car.spot.intensity = car.spotOn ? car.spot.userData.k * (car.spotK || 1) * (0.12 + 0.88 * Math.min(1, atm.dark * 1.5)) : 0; } aimSun(sd, inCar ? sim.psi : camYaw); }
   fill.position.copy(camera.position).add(tmpV.set(0, 6, 0)); fill.target.position.set(sim.x, 0.5, sim.z);
   sky.position.copy(camera.position);
@@ -1001,7 +1005,7 @@ function around(dt, inCar) {
     if (car && !inCar && (on > 0.02 || wet > 0.3)) lamps.car(sim.x, carY, sim.z, sim.psi, 4.3, 1.75, -tiltP, cam, Math.max(on, 0.2) * (lightsOn || myBrake ? 1 : 0), wet * 0.4 * (0.3 + 0.7 * on), myBrake ? 2.2 : 0.8, false);
     const x = extras; if (x.far) x.far.update(sim.x, sim.z, !x.far.at); if (x.town) x.town.update(on * (0.4 + 0.6 * atm.n), 7000 * (1 - 0.9 * Math.min(1, atm.now.fog)), renderer.getPixelRatio() * 1.5); if (x.wind) x.wind.update(sim.x, sim.z, dt, WX.wxB.value.y, lamps, dark);
     if (x.life) x.life.update(canyon.sAt(canyon.ni), dt, { hour: atm.live ? atm.hour : { day: 13, dusk: 18.6, night: 1 }[atm.time] ?? 13, wind: WX.wxB.value.y, rain: atm.now.rain, dark, fog: atm.now.fog, cloud: atm.now.cloud }, scene.fog.color, lamps);
-    if (x.grass) { gLight.sun.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI * 0.85 * (1 - 0.9 * tunF)); gLight.amb.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.1); x.grass.update(sim.x, sim.z, dt, x.grass.i0 === null ? 60 : 0.8, { wind: WX.wxB.value.y, snow: atm.white }, gLight); }
+    if (x.grass) { gLight.sun.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI * 0.85 * (1 - 0.9 * tunF)); gLight.amb.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.1); x.grass.update(walk.on ? walk.x : sim.x, walk.on ? walk.z : sim.z, dt, x.grass.i0 === null ? 60 : 0.8, { wind: WX.wxB.value.y, snow: atm.white }, gLight); }
   }
   lamps.end(500 + 500 * (1 - atm.now.fog));
   // spray behind the wheels on a wet road
@@ -1019,6 +1023,7 @@ function setStation(i) { station = i; store.set('fd-radio', i); if (audio) { rad
 
 // ------------------------------------------------------------ the pilot, the journey, the instruments that belong to them
 const auto = { on: false };
+const walk = new Walk({ canyon, sim, carY: () => carY, say: (t, c) => say(t, c), audio: () => audio });
 function setAuto(on) { if (on && loc !== 'canyon') { say('Otopilot yolda çalışır, pistte değil'); return; } auto.on = on; auto.li = undefined; auto.grace = 0.6; $('auto').classList.toggle('lit', on); if (running) say(on ? 'Otopilot açık · gaz, fren ya da direksiyona dokununca kapanır' : 'Otopilot kapalı', on ? 'good' : ''); voice.say(on ? 'Otopilot devrede.' : 'Kontrol sende.'); if (!on) held.clear(); }
 function drive(dt) {
   if (auto.on) { auto.grace -= dt; if (auto.grace < 0 && (held.size || slide !== null)) setAuto(false); else if (journey.empty) setAuto(false); else pilot(auto, canyon, sim, inp, dt, canyon.limitAt(canyon.sAt(canyon.ni)), atm.grip); }
@@ -1046,18 +1051,48 @@ function cinema(dt) {
 
 // ------------------------------------------------------------ photo mode
 const photo = { on: false, a: 0, e: 0.18, d: 7, h: 0.7, fov: 45, look: 0 }, PH = document.createElement('canvas');
-function photoCam() { const c = Math.cos(photo.e); look.set(sim.x, carY + photo.h, sim.z); camera.position.set(sim.x + Math.sin(photo.a) * c * photo.d, carY + photo.h + Math.sin(photo.e) * photo.d, sim.z + Math.cos(photo.a) * c * photo.d); camera.position.y = Math.max(camera.position.y, (loc === 'canyon' && canyon.route ? canyon.route.ground(camera.position.x, camera.position.z) : groundH(camera.position.x, camera.position.z)) + 0.35); if (camera.view) camera.clearViewOffset(); camPrev.ok = false; }
-function setPhoto(on) { photo.on = on; document.body.classList.toggle('photo', on); if (on) { photo.a = sim.psi + Math.PI * 0.8; photo.e = 0.12; photo.d = 7 * Math.max(1, 1.05 / camera.aspect); $('intro').hidden = true; $('hud').hidden = true; paused = true; } else { camPrev.ok = false; openPanel(true, 'pause'); } $('photo').hidden = !on; still = true; }
+function photoCam() { if (photo.foot) { walk.eye(camera, look, photo.self); walk.pose(!photo.self); if (camera.view) camera.clearViewOffset(); return; }  const c = Math.cos(photo.e); look.set(sim.x, carY + photo.h, sim.z); camera.position.set(sim.x + Math.sin(photo.a) * c * photo.d, carY + photo.h + Math.sin(photo.e) * photo.d, sim.z + Math.cos(photo.a) * c * photo.d); camera.position.y = Math.max(camera.position.y, (loc === 'canyon' && canyon.route ? canyon.route.ground(camera.position.x, camera.position.z) : groundH(camera.position.x, camera.position.z)) + 0.35); if (camera.view) camera.clearViewOffset(); camPrev.ok = false; }
+function setPhoto(on) {
+  if (photo.foot || (on && walk.on)) return footPhoto(on); photo.on = on; document.body.classList.toggle('photo', on); $('pshare').hidden = $('pself').hidden = true; photo.self = false; $('pfov').min = 14; $('pfov').max = 75; $('pfov').value = photo.fov = 45;
+  if (on) { photo.a = sim.psi + Math.PI * 0.8; photo.e = 0.12; photo.d = 7 * Math.max(1, 1.05 / camera.aspect); $('intro').hidden = true; $('hud').hidden = true; paused = true; } else { camPrev.ok = false; openPanel(true, 'pause'); } $('photo').hidden = !on; still = true;
+}
+// on foot the world goes on while one looks through the camera; glass: the coin telescope
+function footPhoto(on, glass = false) {
+  if (on && paused) resume();
+  photo.on = photo.foot = on; photo.self = false; walk.arm(false); photo.glass = glass; document.body.classList.toggle('photo', on); document.body.classList.toggle('glass', on && glass); $('hud').hidden = on; $('photo').hidden = !on; $('pshare').hidden = true; $('pself').hidden = !on || glass; $('pself').classList.remove('sel');
+  if (on) { held.clear(); walk.jx = walk.jy = 0; $('pfov').min = glass ? 4 : 14; $('pfov').max = glass ? 22 : 75; $('pfov').value = photo.fov = glass ? 11 : 58; if (glass) { walk.pitch = -0.02; aimGlass(); } } else { photo.look = 0; for (const q of $('plook').children) q.classList.toggle('sel', q.dataset.v === '0'); walk.pose(); walk.first = true; } still = true;
+}
 { const P = new Map(), el = $('photo'); let pin = 0; const dist = () => { const [a, b] = [...P.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
-  el.addEventListener('pointerdown', (e) => { if (e.target.closest('.pbar')) return; el.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 2) pin = dist(); });
-  el.addEventListener('pointermove', (e) => { const p = P.get(e.pointerId); if (!p) return; if (P.size === 1) { photo.a -= (e.clientX - p[0]) * 0.006; photo.e = Math.max(-0.05, Math.min(1.35, photo.e + (e.clientY - p[1]) * 0.005)); } P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 2) { const d = dist(); photo.d = Math.max(2.6, Math.min(45, photo.d * pin / d)); pin = d; } still = true; });
+  el.addEventListener('pointerdown', (e) => { if (e.target.closest('.pbar, button')) return; el.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 2) pin = dist(); });
+  el.addEventListener('pointermove', (e) => { const p = P.get(e.pointerId); if (!p) return; if (P.size === 1 && photo.foot) walk.drag((e.clientX - p[0]) * (photo.self ? -1 : 1), e.clientY - p[1], photo.fov / 62); else if (P.size === 1) { photo.a -= (e.clientX - p[0]) * 0.006; photo.e = Math.max(-0.05, Math.min(1.35, photo.e + (e.clientY - p[1]) * 0.005)); } P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 2 && photo.foot) { const d = dist(); photo.fov = Math.max(+$('pfov').min, Math.min(+$('pfov').max, photo.fov * pin / d)); $('pfov').value = photo.fov; pin = d; } else if (P.size === 2) { const d = dist(); photo.d = Math.max(2.6, Math.min(45, photo.d * pin / d)); pin = d; } still = true; });
   for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, (e) => P.delete(e.pointerId)); el.addEventListener('wheel', (e) => { photo.d = Math.max(2.6, Math.min(45, photo.d * (1 + e.deltaY * 0.001))); still = true; }, { passive: true });
   $('pfov').addEventListener('input', () => { photo.fov = +$('pfov').value; still = true; }); $('plook').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; photo.look = +b.dataset.v; for (const q of $('plook').children) q.classList.toggle('sel', q === b); still = true; });
-  $('pclose').addEventListener('click', () => setPhoto(false)); $('pshot').addEventListener('click', async () => {
-    const pr = renderer.getPixelRatio(); renderer.setPixelRatio(Math.min(3, Math.max(2, devicePixelRatio))); renderer.setSize(innerWidth, innerHeight, false); if (quality !== 'low') { composer._pixelRatio = renderer.getPixelRatio(); composer.setSize(innerWidth, innerHeight); } visuals(0.0001, tAll); render(); const c = renderer.domElement; PH.width = c.width; PH.height = c.height; const g = PH.getContext('2d'); g.drawImage(c, 0, 0); renderer.setPixelRatio(pr); resize();
-    const u = c.width / 1000; g.font = `italic 900 ${Math.max(16, 22 * u)}px "Exo 2",sans-serif`; g.textAlign = 'right'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8 * u; g.fillStyle = '#fff'; g.fillText('FREEDRIVE', PH.width - 24 * u, PH.height - 24 * u); if (canyon.route && loc === 'canyon') { g.font = `600 ${Math.max(11, 14 * u)}px "Exo 2",sans-serif`; g.fillText(canyon.route.title, PH.width - 24 * u, PH.height - 50 * u); }
-    const b = await new Promise((r) => PH.toBlob(r, 'image/jpeg', 0.93)), f = new File([b], 'freedrive.jpg', { type: 'image/jpeg' }); try { if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f] }); return; } } catch (e) { if (e.name === 'AbortError') return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'freedrive.jpg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  $('pclose').addEventListener('click', () => setPhoto(false)); $('pshare').addEventListener('click', () => photo.last && sharePhoto(photo.last)); $('pself').addEventListener('click', () => { photo.self = !photo.self; walk.arm(photo.self); walk.yaw += Math.PI; $('pself').classList.toggle('sel', photo.self); photo.fov = photo.self ? 64 : 58; $('pfov').value = photo.fov; }); $('pshot').addEventListener('click', async () => {
+    if (photo.busy) return; photo.busy = true; walk.snd('shutter'); const fl = $('flash'); const pr = renderer.getPixelRatio(); renderer.setPixelRatio(Math.min(3, Math.max(2, devicePixelRatio))); renderer.setSize(innerWidth, innerHeight, false); if (quality !== 'low') { composer._pixelRatio = renderer.getPixelRatio(); composer.setSize(innerWidth, innerHeight); } visuals(0.0001, tAll); render(); const c = renderer.domElement; PH.width = c.width; PH.height = c.height; const g = PH.getContext('2d'); g.drawImage(c, 0, 0); renderer.setPixelRatio(pr); resize();
+    const u = c.width / 1000; g.font = `italic 900 ${Math.max(16, 22 * u)}px "Exo 2",sans-serif`; g.textAlign = 'right'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8 * u; g.fillStyle = '#fff'; g.fillText('FREEDRIVE', PH.width - 24 * u, PH.height - 24 * u); { const T = photoPlace(); if (T) { g.font = `600 ${Math.max(11, 14 * u)}px "Exo 2",sans-serif`; g.fillText(T, PH.width - 24 * u, PH.height - 50 * u); } } fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+    const b = await new Promise((r) => PH.toBlob(r, 'image/jpeg', 0.92)), t = document.createElement('canvas'), k = 420 / PH.width; t.width = 420; t.height = Math.round(PH.height * k); t.getContext('2d').drawImage(PH, 0, 0, t.width, t.height); photo.last = b; photo.busy = false; $('pshare').hidden = false; $('pthumb').src = t.toDataURL('image/jpeg', 0.75);
+    try { await album.add({ t: Date.now(), place: photoPlace(), blob: b, thumb: $('pthumb').src }); journey.shot(); } catch (e) { console.warn('albüm', e); sharePhoto(b); }
   }); }
+// ------------------------------------------------------------ out of the car
+function photoPlace() { const r = canyon.route; if (loc !== 'canyon') return LOCNAME[loc] || ''; if (!r) return canyon.zoneHere() || 'Serbest sürüş'; const s = canyon.sAt(canyon.ni), q = r.view(s); if (q && !q.name.startsWith('Seyir')) return q.name; const p = r.places.filter((e) => Math.abs(e.s - s) < 6000).sort((a, b) => Math.abs(a.s - s) - Math.abs(b.s - s))[0]; return p ? p.name : r.title; }
+let outT = 0, outShown = false;
+function outHud(dt) { if ((outT -= dt) > 0) return; outT = 0.2; const ok = loc === 'canyon' && !net.game && !auto.on && walk.can(); if (ok !== outShown) { outShown = ok; $('out').hidden = !ok; } }
+function getOut() {
+  if (walk.on || !running || !walk.can()) return; if (auto.on) setAuto(false); held.clear(); walk.enter(); outShown = false; $('out').hidden = true; document.body.classList.add('foot'); $('foot').hidden = false; audio?.send({ p: { on: 0 } }); footT = 0;
+  const r = canyon.route, q = r && r.view(canyon.locate(sim.x, sim.z).s); if (q) journey.view(q);
+  if (!store.get('fd-foot')) { store.set('fd-foot', 1); say(document.body.classList.contains('touch') ? 'Solda yürü, sağda etrafa bak' : 'W A S D ile yürü, sürükleyerek bak, F ile arabaya bin', 'blue'); }
+}
+function getIn(quiet) { if (!walk.on) return; if (photo.foot) footPhoto(false); walk.leave(); document.body.classList.remove('foot'); $('foot').hidden = true; held.clear(); camPrev.ok = false; audio?.send({ p: { on: 1 } }); if (!quiet) { camera.position.set(sim.x - Math.sin(sim.psi) * 6, carY + 2.4, sim.z - Math.cos(sim.psi) * 6); } }
+// what is within reach: the telescope, a glass of tea, the car
+let footT = 0, footAct = null;
+function footHud() {
+  if ((footT -= 1) > 0) return; footT = 6; const r = canyon.route, q = r && r.view(canyon.locate(walk.x, walk.z).s), near = (p, d) => p && Math.hypot(p[0] - walk.x, p[1] - walk.z) < d; let a = null;
+  if (q && q.at) { if (near(q.at.scope, 1.7)) a = ['glass', 'Dürbünle bak']; else if (near(q.at.tea, 2.9)) a = ['tea', 'Çay iç · ₺20']; } if ((a && a[0]) !== (footAct && footAct[0])) { $('fact').hidden = !a; if (a) $('fact').textContent = a[1]; } footAct = a;
+  const far = walk.carDist() > 5.5; setText('fcar', far ? 'Arabaya dön' : 'Arabaya bin');
+}
+// the telescope starts out on the nearest boat, if one is about; else straight out over the water
+function aimGlass() { const r = canyon.route, L = canyon.locate(walk.x, walk.z), q = r && r.view(L.s), out = canyon.at(L.s, 0)[3] + (q ? q.side : 1) * Math.PI / 2, o = extras.life?.K?.boat, M = new THREE.Matrix4(); walk.yaw = out; if (!o) return; let best = 1300; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); const dx = M.elements[12] - walk.x, dz = M.elements[14] - walk.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz); if (d < best && d > 60 && Math.cos(a - out) > 0.35) { best = d; walk.yaw = a; walk.pitch = Math.atan2(M.elements[13] + 4 - walk.y - 1.6, d); } } }
+const footDo = () => { if (!footAct) return; if (footAct[0] === 'glass') footPhoto(true, true); else { walk.snd('tea'); journey.tea(); } };
 const wallFn = (cx, cz, r, key) => track.wall(cx, cz, r, 'c' + key);
 const canyonWall = (cx, cz, r) => canyon.wall(cx, cz, r);
 let lastBiome = null, lastZone = null, lastRoad;
@@ -1074,7 +1109,7 @@ function lightFlash(dt) {
 canyon.onMats = () => todMaterials(canyon.group);
 // HGS: the booth reads the tag as you roll through -> a short beep and the vehicle class
 canyon.onEvent = (e, cls) => {
-  if (e === 'shift') { for (const o of [sim, camera.position, camPrev]) { o.x -= cls.dx; o.z -= cls.dz; } marks.clear(); smoke.clear(); for (const k in extras) extras[k]?.shift(cls.dx, cls.dz); return; }
+  if (e === 'shift') { for (const o of [sim, camera.position, camPrev]) { o.x -= cls.dx; o.z -= cls.dz; } marks.clear(); smoke.clear(); walk.shift(cls.dx, cls.dz); for (const k in extras) extras[k]?.shift(cls.dx, cls.dz); return; }
   if (!running) return;
   if (e === 'fork') { const N = cls.names; say((cls.c > 0 ? '← ' + N.left : N.right + ' →') + ' yönüne döndün', 'blue'); return; }
   if (e === 'flash') { flashT = 0.62; if (tAll > flashMsgT) { say('Selektör · öndeki sağa geçiyor', 'blue'); flashMsgT = tAll + 20; } return; }
@@ -1134,7 +1169,7 @@ function update(dt) {
   let hit = 0;
   moodStep(dt); skyStep(dt);
   if (loc === 'canyon') {
-    canyon.update(sim.x, sim.z, dt, { x: sim.x, z: sim.z, speed: sim.speed });
+    canyon.update(sim.x, sim.z, dt, walk.on ? { x: walk.x, z: walk.z, speed: walk.v } : { x: sim.x, z: sim.z, speed: sim.speed });
     birds.update(dt, camera, canyon.height(sim.x, sim.z), atm.n < 0.5 && atm.now.rain < 0.3);
     ambience(dt);
     const bn = canyon.biomeHere();
@@ -1144,8 +1179,9 @@ function update(dt) {
     const rn = canyon.roadHere();
     if (rn !== lastRoad) { if (rn && lastRoad !== undefined && running) say(rn, 'blue'); lastRoad = rn; }
   }
-  if (running) {
-    readInput(dt); drive(dt);
+  if (running && walk.on) { acc = 0; inp.throttle = inp.brake = inp.steer = 0; sim.vx = sim.vz = 0; walk.step(dt, held, photo.on); footHud(); updateHud(dt); }
+  else if (running) {
+    outHud(dt); readInput(dt); drive(dt);
     lightFlash(dt);
     acc += dt;
     const near = loc === 'canyon' ? (remoteObs.length ? canyon.obs.concat(remoteObs) : canyon.obs) : remoteObs;
@@ -1223,7 +1259,7 @@ const placeName = () => (place() === 'route' ? canyon.route.title : LOCNAME[loc]
 // how far it still is, where the next town is; and the moment of arrival
 let tripT = 0, arrived = false;
 // the next filling station, rest area and toll, the nearest first
-function stopLine(r, s, km) { const L = [], seen = {}; for (const q of r.stops) if (q.s > s - 20 && q.kind !== 'gantry' && !seen[q.kind]) { seen[q.kind] = 1; L.push(STOPNAME[q.kind] + ' ' + km(Math.max(0, q.s - s))); if (L.length === 2) break; } return L.length ? '\n' + L.join('  ·  ') : ''; }
+function stopLine(r, s, km) { const L = [], seen = {}; for (const q of r.stops) if (q.s > s - 20 && !(q.kind === 'view' && q.s < s + 60) && q.kind !== 'gantry' && !seen[q.kind]) { seen[q.kind] = 1; L.push(STOPNAME[q.kind] + ' ' + km(Math.max(0, q.s - s))); if (L.length === 2) break; } return L.length ? '\n' + L.join('  ·  ') : ''; }
 function showRouteMap() { const r = canyon.route; for (const id of ['rmapP', 'rmapD']) { const c = $(id), on = !!r && loc === 'canyon'; c.parentElement.hidden = !on; if (on) wholeMap(c, r, running ? Math.max(0, canyon.sAt(canyon.ni)) : canyon.startS); } }
 function tripHud() {
   const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), left = Math.max(0, r.len - s), km = (m) => (m < 9950 ? (m / 1000).toFixed(1).replace('.', ',') : Math.round(m / 1000)) + ' km', nx = r.places.find((p) => p.s > s + 250 && p.kind !== 'hamlet' && p.name !== r.to.name && p.s < r.len - 1500);
@@ -1271,13 +1307,19 @@ function renderSettings() {
   $('camname').textContent = CAMN[camMode];
 }
 function applyControls() { document.body.style.setProperty('--bs', btnSize); document.body.classList.toggle('slide', isTouch && steerKind === 'slide'); }
+let shots = [], shotI = 0;
+async function renderAlbum() { shots = await album.all(); const el = $('shots'); if (!el) return; el.innerHTML = '<h2>Fotoğraflar</h2>' + (shots.length ? '<div class="shots"></div>' : '<p class="why">Yol kenarına çekip arabadan in, çektiğin fotoğraflar burada birikir.</p>'); const g = el.querySelector('.shots'); shots.forEach((p, i) => { const b = document.createElement('button'), m = new Image(); m.src = p.thumb; m.alt = p.place || 'Fotoğraf'; b.append(m); b.addEventListener('click', () => openShot(i)); g.append(b); }); }
+let shotUrl = null;
+function openShot(i) { shotI = i; const p = shots[i]; if (shotUrl) URL.revokeObjectURL(shotUrl); shotUrl = null; $('shot').hidden = !p; if (!p) return; shotUrl = URL.createObjectURL(p.blob); $('shotimg').src = shotUrl; $('shotcap').textContent = (p.place ? p.place + ' · ' : '') + new Date(p.t).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); $('sprev').disabled = i <= 0; $('snext').disabled = i >= shots.length - 1; }
+$('sclose').addEventListener('click', () => openShot(-1)); $('sprev').addEventListener('click', () => openShot(shotI - 1)); $('snext').addEventListener('click', () => openShot(shotI + 1)); $('sshare').addEventListener('click', () => shots[shotI] && sharePhoto(shots[shotI].blob));
+$('sdel').addEventListener('click', async () => { const p = shots[shotI]; if (!p) return; if (!$('sdel').classList.contains('sure')) { $('sdel').classList.add('sure'); $('sdel').textContent = 'Silinsin mi?'; setTimeout(() => { $('sdel').classList.remove('sure'); $('sdel').textContent = 'Sil'; }, 2500); return; } $('sdel').classList.remove('sure'); $('sdel').textContent = 'Sil'; await album.del(p.t); await renderAlbum(); openShot(shots.length ? Math.min(shotI, shots.length - 1) : -1); });
 function showTab(t) {
   if (t === 'garage') allModels();
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t);
   for (const p of document.querySelectorAll('#panes section')) p.hidden = p.dataset.pane !== t;
   $('panes').scrollTop = 0;
   if (t === 'online') renderOnline();
-  if (t === 'book') $('book').innerHTML = journey.book();
+  if (t === 'book') { $('book').innerHTML = '<div id="shots"></div>' + journey.book(); renderAlbum(); }
   showRouteMap();
 }
 // ------------------------------------------------------------ own models (mods.js): stay in this browser only
@@ -1380,7 +1422,7 @@ function pause() {
   renderSettings(); openPanel(true, 'pause'); if (paused) audio?.ctx.suspend();
 }
 function resume() { paused = false; $('intro').hidden = true; $('hud').hidden = false; audio?.ctx.resume(); acc = 0; last = performance.now(); gov.reset(); }
-function toMenu() { if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
+function toMenu() { getIn(true); if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
 async function startGame() {
   if (!car || loc === 'none') return;
   if (!running && routeOpen && place() !== 'route') {      // "Rota" is open but no road has been built yet
@@ -1401,6 +1443,14 @@ $('garage').addEventListener('click', toMenu);
 $('pause').addEventListener('click', pause);
 $('cam').addEventListener('click', toggleCam); $('cam2').addEventListener('click', toggleCam);
 $('reset').addEventListener('click', () => resetCar(true));
+// (a second finger's tap makes no click, so these answer to the finger itself)
+for (const [id, fn] of [['out', getOut], ['fcar', () => getIn()], ['fcam', () => footPhoto(true)], ['fact', footDo]]) { $(id).addEventListener('touchend', (e) => { e.preventDefault(); fn(); }, { passive: false }); $(id).addEventListener('click', fn); }
+{ // left thumb: a stick that appears where it is put down; right thumb: look round
+  const el = $('fpad'), J = $('joy'), K = J.firstElementChild; let id = null, x0 = 0, y0 = 0; const L = new Map(), R = 46;
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); if (id === null && e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.45) { id = e.pointerId; x0 = e.clientX; y0 = e.clientY; J.style.left = x0 + 'px'; J.style.top = y0 + 'px'; J.classList.add('on'); } else { L.set(e.pointerId, [e.clientX, e.clientY]); walk.look.add(e.pointerId); } });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId === id) { let dx = e.clientX - x0, dy = e.clientY - y0; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } K.style.transform = `translate(${dx}px,${dy}px)`; walk.jx = dx / R; walk.jy = -dy / R; return; } const p = L.get(e.pointerId); if (!p) return; walk.drag(e.clientX - p[0], e.clientY - p[1]); L.set(e.pointerId, [e.clientX, e.clientY]); });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, (e) => { if (e.pointerId === id) { id = null; walk.jx = walk.jy = 0; K.style.transform = ''; J.classList.remove('on'); J.style.left = J.style.top = ''; } L.delete(e.pointerId); walk.look.delete(e.pointerId); });
+}
 $('auto').addEventListener('click', () => setAuto(!auto.on)); $('radio').addEventListener('click', () => { setStation(station >= STATIONS.length - 1 ? -1 : station + 1); }); $('photo2').addEventListener('click', () => setPhoto(true)); $('sos').addEventListener('click', () => journey.help());
 for (const [id, f] of [['voiceBtn', () => { voice.on = !voice.on; store.set('fd-voice', voice.on); if (!voice.on) voice.stop(); }], ['fuelBtn', () => { journey.useFuel = !journey.useFuel; store.set('fd-fuel', journey.useFuel); journey.empty = false; }], ['blurBtn', () => { blurOn = !blurOn; store.set('fd-blur', blurOn); }]]) $(id).addEventListener('click', () => { f(); renderSettings(); });
 $('neon').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; if (v && !journey.buyNeon(v)) { $('neonwhy').textContent = `Bunun için ₺${NEONTL} gerekiyor, cüzdanında ₺${fmt(journey.j.money)} var. Yol yaptıkça kazanırsın.`; return; } neon = v; store.set('fd-neon', v); $('neonwhy').textContent = ''; renderGarage(); });
@@ -1594,4 +1644,4 @@ modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
   renderGarage(); openPanel(false, 'drive');
   canyonTraffic();          // the traffic has its own small models; the other garage cars load when the garage is opened
 });
-window.__game = { atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, setStation, get radio() { return radio; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get track() { return track; }, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };
+window.__game = { walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, setStation, get radio() { return radio; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get track() { return track; }, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };

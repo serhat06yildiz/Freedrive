@@ -58,7 +58,7 @@ export class Trip {
     const ok = $('rfrom').value.trim() && $('rto').value.trim(); $('rgo').disabled = !ok || this.working;
     const v = read('fd-route', null), c = $('rcont'), r = this.route; c.hidden = !(v && v.s > 400 && !(r && r.from.name === v.from.name && r.to.name === v.to.name)); if (!c.hidden) c.textContent = `Devam et: ${v.from.name} → ${v.to.name}, ${Math.round(v.s / 1000)}. km`;
   }
-  count(r) { const n = (k) => r.stops.filter((q) => q.kind === k).length, L = [[n('toll'), 'gişe'], [n('rest'), 'dinlenme tesisi'], [n('fuel'), 'benzinlik']].filter((q) => q[0]).map((q) => q.join(' ')); return L.length ? L.join(', ') + (r.stopsKnown ? '.' : ' (gerçek yerleri alınamadı, araya serpiştirildi).') : ''; }
+  count(r) { const n = (k) => r.stops.filter((q) => q.kind === k).length, L = [[n('toll'), 'gişe'], [n('rest'), 'dinlenme tesisi'], [n('fuel'), 'benzinlik'], [n('view'), 'manzara cebi']].filter((q) => q[0]).map((q) => q.join(' ')); return L.length ? L.join(', ') + (r.stopsKnown ? '.' : ' (gerçek yerleri alınamadı, araya serpiştirildi).') : ''; }
   info(r) { let bends = 0, on = false; for (let s = 0; s < r.len; s += 10) { const k = Math.abs(r.curvature(s)) > 1 / 90; if (k && !on) bends++; on = k; } return `${r.title}: ${Math.round(r.len / 1000)} km, ${bends} viraj, en yüksek yer ${Math.round(r.top)} m. ${this.count(r)}${r.noMap ? ' Kasaba ve orman bilgisi alınamadı, yol onlarsız kuruldu.' : ''}`; }
   async build(s = 0) {
     if (this.working || this.guest()) return; this.working = true; this.show(); this.msg(''); document.activeElement?.blur?.();

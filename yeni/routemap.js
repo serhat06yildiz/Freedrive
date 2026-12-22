@@ -1,11 +1,12 @@
 // The road seen from above: symbols for what a traveller looks for, on the small map while driving and on the map of the whole route.
-export const STOPCOL = { toll: '#0d7a45', gantry: '#0d7a45', rest: '#1c5fc4', fuel: '#d9731a' };
-export const STOPNAME = { toll: 'Gişe', gantry: 'HGS geçişi', rest: 'Dinlenme', fuel: 'Benzinlik' };
+export const STOPCOL = { toll: '#0d7a45', gantry: '#0d7a45', rest: '#1c5fc4', fuel: '#d9731a', view: '#7b4a22' };
+export const STOPNAME = { toll: 'Gişe', gantry: 'HGS geçişi', rest: 'Dinlenme', fuel: 'Benzinlik', view: 'Manzara' };
 export function stopIcon(g, kind, x, y, r) {
   g.save(); g.translate(x, y); g.fillStyle = STOPCOL[kind]; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, r * 0.16); g.beginPath(); if (g.roundRect) g.roundRect(-r, -r, 2 * r, 2 * r, r * 0.45); else g.rect(-r, -r, 2 * r, 2 * r); g.fill(); g.stroke();
   g.scale(r / 10, r / 10); g.fillStyle = '#fff';
   if (kind === 'fuel') { g.fillRect(-5.5, -6, 7, 12); g.fillStyle = STOPCOL.fuel; g.fillRect(-4, -4.5, 4, 3.6); g.fillStyle = '#fff'; g.fillRect(3.4, -4, 1.6, 8.6); g.fillRect(1.5, 3, 3.5, 1.6); }
   else if (kind === 'rest') { g.font = '800 14px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P', 0, 0.8); }
+  else if (kind === 'view') { g.beginPath(); if (g.roundRect) g.roundRect(-6.4, -3.6, 12.8, 8.8, 1.8); else g.rect(-6.4, -3.6, 12.8, 8.8); g.rect(-2.7, -5.4, 5.4, 3); g.fill(); g.fillStyle = STOPCOL.view; g.beginPath(); g.arc(0, 0.9, 2.8, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0.9, 1.4, 0, 7); g.fill(); }
   else { g.fillRect(-6.5, -5, 13, 2.4); for (const a of [-5.8, -0.9, 4]) g.fillRect(a, -2.6, 1.9, 8); }
   g.restore();
 }
@@ -26,7 +27,7 @@ export function wholeMap(cv, rt, s) {
   const used = [], free = (x, y, r) => used.every((u) => Math.hypot(u[0] - x, u[1] - y) > u[2] + r), at = (q) => { const p = rt.pos(q); return [X(p[0]), Y(p[1])]; };
   const name = (t, x, y, bold) => { g.font = `${bold ? 800 : 600} ${bold ? 13 : 11.5}px "Exo 2",sans-serif`; const w = g.measureText(t).width, l = x + 9 + w > W - 4 ? x - 9 - w : x + 9; if (!free(l + w / 2, y, w / 2.6)) return; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(18,13,20,.85)'; g.strokeText(t, l, y); g.fillStyle = bold ? '#fff' : 'rgba(255,255,255,.8)'; g.fillText(t, l, y); used.push([l + w / 2, y, w / 2.6]); };
   const [x0, y0] = at(0), [x1, y1] = at(rt.len); used.push([x0, y0, 8], [x1, y1, 8]);
-  for (const kind of ['toll', 'rest', 'fuel', 'gantry']) for (const q of rt.stops) if (q.kind === kind) { const [x, y] = at(q.s); if (free(x, y, 8)) { stopIcon(g, kind, x, y, 7.5); used.push([x, y, 8]); } else if (free(x, y, 2)) { g.fillStyle = STOPCOL[kind]; g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); } }
+  for (const kind of ['toll', 'rest', 'fuel', 'view', 'gantry']) for (const q of rt.stops) if (q.kind === kind) { const [x, y] = at(q.s); if (free(x, y, 8)) { stopIcon(g, kind, x, y, 7.5); used.push([x, y, 8]); } else if (free(x, y, 2)) { g.fillStyle = STOPCOL[kind]; g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); } }
   for (const [x, y, col] of [[x0, y0, '#fff'], [x1, y1, '#e3242b']]) { g.fillStyle = col; g.strokeStyle = '#120d14'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.stroke(); }
   name(rt.from.name, x0, y0, true); name(rt.to.name, x1, y1, true); for (const kind of ['city', 'town']) for (const p of rt.places) if (p.kind === kind && p.name !== rt.from.name && p.name !== rt.to.name) { const [x, y] = at(p.s); name(p.name, x, y); }
   const [mx, my] = at(Math.max(0, s)); g.fillStyle = '#ffcf4a'; g.strokeStyle = '#120d14'; g.lineWidth = 2.5; g.beginPath(); g.arc(mx, my, 7, 0, 7); g.fill(); g.stroke();

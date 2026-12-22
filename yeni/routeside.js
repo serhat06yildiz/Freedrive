@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildScenic, SEA } from './scenic.js';
 import { buildSide, closures, openAt } from './sideroads.js';
 import { powerLine, radarIn } from './scenery.js';
+import { buildView, viewSigns, viewWarm } from './views.js';
 import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, Bucket, SIGNS, buildPlaza, buildRest, canvasTex, fuelIcon, tree } from './highway.js';
 
 const CH = 50, DS = 2, BLUE = '#1c4f9e', GREEN = '#0d6b3c', WHITE = '#f4f4f0';
@@ -22,7 +23,7 @@ function chevMat() {
   if (chev) return chev; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#c8161d'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#f6f6f2'; g.beginPath(); g.moveTo(28, 14); g.lineTo(62, 14); g.lineTo(102, 64); g.lineTo(62, 114); g.lineTo(28, 114); g.lineTo(68, 64); g.fill();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; chev = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.6, side: THREE.DoubleSide }); return chev;
 }
-export function routeWarm(cy) { chevMat(); amber ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.9, 0.75) }); amber.userData.fx = true; liner ??= new THREE.MeshStandardMaterial({ color: 0xa5a29b, roughness: 0.85, side: THREE.DoubleSide, emissive: 0xffc48a, emissiveIntensity: 0.15 }); return [chev, amber, liner]; }
+export function routeWarm(cy) { chevMat(); amber ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.9, 0.75) }); amber.userData.fx = true; liner ??= new THREE.MeshStandardMaterial({ color: 0xa5a29b, roughness: 0.85, side: THREE.DoubleSide, emissive: 0xffc48a, emissiveIntensity: 0.15 }); return [chev, amber, liner, ...viewWarm(cy)]; }
 
 // where a guard rail is needed at a sample: the ground beside the road drops away, or there is water below
 function railAt(cy, rt, s, sg) {
@@ -31,7 +32,7 @@ function railAt(cy, rt, s, sg) {
   else { const p = cy.at(q, 0), y = p[1], w = rt.half(q, sg), a = cy.at(q, sg * (w + 4.5)), ya = rt.ground(a[0], a[2]); v = ya < y + 0.9; }
   M.set(key, v); return v;
 }
-const railed = (cy, rt, s, sg) => { let n = 0; for (let k = -2; k <= 2; k++) n += railAt(cy, rt, s + k * 6, sg) ? 1 : 0; return n >= 3 && !openAt(rt, s) && !rt.inTunnel(s, 4) && !rt.onBridge(s) && rt.village(s) < 0.05; };
+const railed = (cy, rt, s, sg) => { const w = rt.view(s); if (w && w.side === sg && Math.abs(s - w.s) < 35) return false; let n = 0; for (let k = -2; k <= 2; k++) n += railAt(cy, rt, s + k * 6, sg) ? 1 : 0; return n >= 3 && !openAt(rt, s) && !rt.inTunnel(s, 4) && !rt.onBridge(s) && rt.village(s) < 0.05; };
 
 export function* routeSteps(cy, rt, grp, k0, s0, s1) {
   const M = cy.mats, add = (g, m, shadow = true, order = 0) => { if (!g) return null; const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.castShadow = shadow && cy.opt.shadows; o.matrixAutoUpdate = false; o.renderOrder = order; grp.add(o); return o; };
@@ -42,7 +43,7 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
     const pos = [], col = [], uv = [], idx = [], N = 4; let n = 0, last = false;
     for (const sg of [1, -1]) { last = false; for (let r = 0; r <= CH; r++) {
       const k = k0 + r, s = cy.sAt(k); if (rt.onBridge(s) || rt.inTunnel(s, -2)) { last = false; continue; }
-      const L = cy.lyK(k), v = L.stone, e = sg < 0 && L.lot > 0.05 ? L.rR - 0.25 : L.eL, th = cy.th[k], nx = Math.cos(th), nz = -Math.sin(th);
+      const L = cy.lyK(k), v = L.stone, e = sg < 0 && (L.lot > 0.05 || L.vr > 0.05) ? L.rR - 0.25 : sg > 0 && L.vl > 0.05 ? L.rL - 0.25 : L.eL, th = cy.th[k], nx = Math.cos(th), nz = -Math.sin(th);
       for (const [d, h, c] of [[e - 0.05, 0.02, 0.8], [e + 0.6 + 3.2 * v, 0.0 - 0.06 * (1 - v), 1], [e + 1.7 + 4 * v, -0.2 + 0.1 * v, 1], [e + 4.2 + 4 * v, -1.5, 0.8]]) { pos.push(cy.px[k] + nx * d * sg, cy.y[k] + h, cy.pz[k] + nz * d * sg); col.push(0.42 * c, 0.385 * c, 0.32 * c); uv.push(d / 5, s / 5); }
       if (last) for (let i = 0; i < N - 1; i++) { const a = (n - 1) * N + i, b = a + N; if (sg > 0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b); }
       last = true; n++;
@@ -80,7 +81,7 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
   powerLine(cy, rt, s0, s1, grp, add); radarIn(cy, rt, s0, s1, grp); yield 'poles';
   yield* buildSide(cy, rt, Math.round(s0 / 100), add);
   { const R = [], W = []; for (const c of closures(rt, s0, s1)) for (const sg of [1, -1]) for (let d = -c.w, i = 0; d < c.w; d += 1.5, i++) cy._box(i % 2 ? R : W, c.s + d + 0.7, sg * (cy.railS(c.s + d, sg) + 0.35), 0.5, 0.85, 1.42, 0); if (W.length) { add(merge(W), signMats(cy).white); add(merge(R), signMats(cy).red); } }
-  for (const q of rt.stops) if (q.s >= s0 && q.s < s1) { if (q.kind === 'toll') buildPlaza(cy, grp, q.s); else if (q.kind === 'rest') { buildRest(cy, grp, q.s); totem(cy, grp, q.s - 82, q.name); } else if (q.kind === 'fuel') filling(cy, grp, q); else gantry(cy, grp, q.s, SIGNS.hgsFree()); yield q.kind; }
+  for (const q of rt.stops) if (q.s >= s0 && q.s < s1) { if (q.kind === 'view') { yield* buildView(cy, grp, q, rt); continue; } if (q.kind === 'toll') buildPlaza(cy, grp, q.s); else if (q.kind === 'rest') { buildRest(cy, grp, q.s); totem(cy, grp, q.s - 82, q.name); } else if (q.kind === 'fuel') filling(cy, grp, q); else gantry(cy, grp, q.s, SIGNS.hgsFree()); yield q.kind; }
   yield* buildScenic(cy, grp, k0, s0, s1, {}); yield 'village';
 }
 
@@ -133,6 +134,7 @@ function plan(cy, rt) {
     const g = mot(q.s), name = q.name && q.name.length > 2 ? q.name : g ? 'Dinlenme Tesisi' : 'Tesis';
     if (q.kind === 'toll') { for (const [d, t] of [[2000, '2 km'], [1000, '1 km'], [500, '500 m']]) early(q.s - d, (s) => roadSign(cy, _g, s, SIGNS.toll(t), 3.6, 1.8)); early(q.s - 215, (s) => gantry(cy, _g, s, SIGNS.tollGantry())); }
     if (q.kind === 'rest') { for (const [d, t] of [[2000, '2 km'], [1000, '1 km'], [400, '400 m']]) early(q.s - d, (s) => roadSign(cy, _g, s, SIGNS.named(name, t, g), 3.4, 1.86)); early(q.s - 196, (s) => roadSign(cy, _g, s, SIGNS.restIn(g), 2.4, 1.5)); }
+    if (q.kind === 'view') viewSigns(cy, () => _g, early, q);
     if (q.kind === 'fuel') early(q.s - 420, (s) => roadSign(cy, _g, s, SIGNS.fuel('400 m'), 1.5, 1.23));
   }
   { let on = false; for (let s = 60; s < L - 60; s += 40) { const m = mot(s); if (m === on) continue; on = m; if (m) { put(s + 90, (q) => roadSign(cy, _g, q, SIGNS.motorway(), 2.2, 2.2), 14); put(s + 170, (q) => speedSign(cy, _g, q, 120), 14); } else { put(s, (q) => roadSign(cy, _g, q, SIGNS.motorwayEnd(''), 2.6, 2.1), 14); put(s + 60, (q) => speedSign(cy, _g, q, 70), 14); } } }
