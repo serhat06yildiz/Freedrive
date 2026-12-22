@@ -1,5 +1,5 @@
 // "Rota": the player names a start and a destination, everything else is fetched and built on the spot.
-import { fetchShape, fetchLand, fetchMap, fetchCity, outsideCity, fetchStops, findPlace, tidyStore, tilesAlong, RouteError } from './route-data.js';
+import { fetchShape, fetchLand, fetchMap, fetchCity, outsideCity, fetchLanes, fetchStops, findPlace, tidyStore, tilesAlong, RouteError } from './route-data.js';
 import { Route } from './route.js';
 import { PickMap } from './pickmap.js';
 
@@ -24,8 +24,10 @@ export async function makeRoute(from, to, onStep) {
   const n = tilesAlong(shape.coords, 12, 1500).length; void n;
   const [land, map] = await Promise.all([fetchLand(shape.coords, (i, m) => { a = i / m; show(); }, { pad: 1500 }), fetchMap(shape.coords, (i, m) => { b = i / m; show(); }, { areas: false, mainOnly: true }).catch((e) => { console.warn('harita', e); b = 1; return null; })]);
   // the towns on the way in full, street by street; without them it stays the road alone
+  const lanes = fetchLanes(shape.coords).catch(() => null);
   if (map) { map.city = await fetchCity(shape.coords, map, (p) => onStep(`Sokaklar ve binalar indiriliyor… ${Math.round(p * 100)}%`, 0.8 + 0.02 * p)).catch((e) => { console.warn('sokaklar', e); return null; }); if (map.city) map.side = outsideCity(map.side, map.city); }
   onStep('Gişeler, tesisler ve benzinlikler aranıyor…', 0.8); const stops = await fetchStops(shape.coords, (i, m) => onStep(`Gişeler, tesisler ve benzinlikler aranıyor… ${Math.round(i / m * 100)}%`, 0.8 + 0.05 * i / m)).catch((e) => { console.warn('tesis', e); return null; });
+  onStep('Şerit sayıları alınıyor…', 0.855); shape.osm = await lanes;
   onStep('Ufuktaki dağlar indiriliyor…', 0.86); let mid = null, far = null; try { [mid, far] = await Promise.all([fetchLand(shape.coords, null, { z: 9, pad: 28000, q: 4 }), fetchLand(shape.coords, null, { z: 7, pad: 66000, q: 4 })]); } catch (e) { console.warn('ufuk', e); }
   onStep('Yol kuruluyor…', 0.9); await nextPaint(); tidyStore();
   let seed = 7; for (const c of from.name + to.name) seed = (seed * 31 + c.charCodeAt(0)) % 9973;

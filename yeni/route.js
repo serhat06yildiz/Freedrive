@@ -12,7 +12,7 @@ import { layLines, judge, layHeights, sideCells } from './sideroads.js';
 import { City } from './city.js';
 
 export const STEP = 25600;        // the world is re-centred in steps of this size: a whole number of ground squares and plant cells
-const DS = 2, NS = 8;            // metres between road samples; between the nodes the ground looks at
+const LS = 20, DS = 2, NS = 8;            // metres between road samples; between the nodes the ground looks at
 const GRADE = 0.085, TURN = 12.5;  // steepest road, tightest bend
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const h2 = (x, y) => hash(x * 1.31 + y * 57.77);
@@ -44,7 +44,7 @@ export class Route {
   constructor({ from, to, shape, land, map, stops = null, seed = 1 }) {
     this.from = from; this.to = to; this.seed = seed; this.land = land; this.map = map; this.ox = this.oz = 0;
     const c = shape.coords, mid = c[Math.floor(c.length / 2)]; this.pl = plane(mid[0], mid[1]);
-    this.city = map?.city ? new City(this, map.city) : null; this._line(c); this._kinds(shape); this.others = layLines(this, [...(map?.side || []), ...(map?.city?.lines || [])]); this._heights(); this._features(); this._stops(stops); layHeights(this); this._index();
+    this.city = map?.city ? new City(this, map.city) : null; this._line(c); this._lanes(shape); this._ends(); this._kinds(shape); this.others = layLines(this, [...(map?.side || []), ...(map?.city?.lines || [])]); this._heights(); this._features(); this._stops(stops); layHeights(this); this._index();
     if (this.city) { this.city.finish(); this.city.raw.lines = this.city.raw.names = this.city.raw.buildings = null; }
     this.title = from.name + ' → ' + to.name;
   }
@@ -57,8 +57,14 @@ export class Route {
   // ---------------------------------------------------------------- the line: map points -> a road one can steer along
   _line(coords) {
     const U = resample(coords.map((c) => { const p = this.pl.to(c); return [-p[0], p[1]]; }), 4), gx = gauss(U.map((p) => p[0]), 3), gz = gauss(U.map((p) => p[1]), 3), P = resample(track(resample(U.map((_, i) => [gx[i], gz[i]]), 2), TURN), DS);
-    // where it ends among streets, one drives on into them: the road stops at a whole hundred metres and the town's own street takes over
-    this.openA = !!this.city && this.city.w(...P[0]) > 0.3; this.openB = !!this.city && P.length > 400 && this.city.w(...P[P.length - 1]) > 0.3; if (this.openB) P.length = Math.floor((P.length - 1) / 50) * 50 + 1;
+    this._set(P);
+  }
+  // where it ends among streets, one drives on into them: the road stops at a whole hundred metres and the town's own street takes over
+  _ends() {
+    this.openA = !!this.city && this.city.w(this.x[0], this.z[0]) > 0.3; this.openB = !!this.city && this.n > 400 && this.city.w(this.x[this.n - 1], this.z[this.n - 1]) > 0.3;
+    if (this.openB) { const m = Math.floor((this.n - 1) / 50) * 50 + 1; for (const k of ['x', 'z', 'th', 'kap']) this[k] = this[k].slice(0, m); this.n = m; this.len = (m - 1) * DS; }
+  }
+  _set(P) {
     const m = P.length; this.n = m; this.len = (m - 1) * DS;
     this.x = Float64Array.from(P, (p) => p[0]); this.z = Float64Array.from(P, (p) => p[1]); const th = new Float64Array(m);
     for (let i = 0; i < m; i++) { const a = Math.max(0, i - 1), b = Math.min(m - 1, i + 1), t = Math.atan2(this.x[b] - this.x[a], this.z[b] - this.z[a]); th[i] = i ? th[i - 1] + wrapA(t - th[i - 1]) : t; }
@@ -78,19 +84,49 @@ export class Route {
     const try1 = (i) => { const d = (this.x[i] - w[0]) ** 2 + (this.z[i] - w[1]) ** 2; if (d < b) { b = d; k = i; } }; for (let i = i0; i <= i1; i += 8) try1(i); const c = k; for (let i = Math.max(0, c - 8); i <= Math.min(this.n - 1, c + 8); i++) try1(i);
     const t = this.th[k]; return { s: k * DS, d: Math.sqrt(b), side: (w[0] - this.x[k]) * Math.cos(t) - (w[1] - this.z[k]) * Math.sin(t) > 0 ? 1 : -1 };
   }
+  // What kind of road it is, and how wide. Every 20 m the way on the map it runs on is looked up: its class, its direction, a ramp or
+  // not, and the number of lanes: counted by someone for the map (route-data.js, fetchLanes), told by the router at junctions, or what
+  // a road of that class has. A one-way main road is one half of a divided road: it is laid out with both halves, and moved over so
+  // that the lanes one drives on lie where they really are.
+  _lanes(shape) {
+    const N = Math.floor(this.len / LS) + 2, C = 60, G = new Map(), P = [], c0 = this.city?.raw.lines || [], src = [...(this.map?.side || []), ...c0, ...(shape.osm || [])], S = shape.spans0 = [];
+    const cum = shape.total || this.len, K = shape.kinds || []; K.forEach((k, i) => S.push([k.d / cum * this.len, (i < K.length - 1 ? K[i + 1].d : cum) / cum * this.len, k]));
+    for (const w of src) { const L = w.line.map((l) => this.pl.to(l)); for (let i = 1; i < L.length; i++) { let [ax, ay] = L[i - 1]; const [bx, by] = L[i], l = Math.hypot(bx - ax, by - ay); if (l < 0.3) continue; const ux = (bx - ax) / l, uy = (by - ay) / l; for (let t = 0; t < l; t += 45) { const e = { w, ax: ax + ux * t, ay: ay + uy * t, ux, uy, l: Math.min(45, l - t) }, k = Math.floor((e.ax + ux * e.l / 2) / C) * 100003 + Math.floor((e.ay + uy * e.l / 2) / C), g = G.get(k); if (g) g.push(e); else G.set(k, [e]); } } }
+    for (let i = 0; i < N; i++) {      // map points: x east, y north
+      const s = Math.min(this.len, i * LS), p = this.pos(s), t = this.heading(s), x = -p[0], y = p[1], hx = -Math.sin(t), hy = Math.cos(t); let b = 17, o = null, bo = 15, q = null, opp = 1e9; const cx = Math.floor(x / C), cy = Math.floor(y / C);
+      for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) for (const e of G.get((cx + u) * 100003 + cy + v) || []) { const dx = x - e.ax, dy = y - e.ay, f = dx * e.ux + dy * e.uy; if (f < -4 || f > e.l + 4) continue; const lat = dx * e.uy - dy * e.ux, d = Math.abs(lat); let dot = hx * e.ux + hy * e.uy; if (e.w.back) dot = -dot; if (Math.abs(dot) < 0.88) continue; const fits = !e.w.one || dot > 0; if (fits && d < b) { b = d; o = e; } if (fits && e.w.n && d < bo) { bo = d; q = e; q.f = dot > 0; } if (e.w.one && dot < 0 && !e.w.ramp) { const fx = e.ax + e.ux * f - x, fy = e.ay + e.uy * f - y, left = hx * fy - hy * fx; if (left > 4 && left < 75) opp = Math.min(opp, left); } }
+      const w = q && bo < b + 5 ? q.w : o && o.w, r = o && o.w; P.push(w ? { cls: r.cls || w.cls, ramp: !!r.ramp, one: !!(r.one || w.one), n: w.n ? (q.f ? w.n : w.m) : 0, opp } : null);
+    }
+    // what is not on the map for a moment is what it was before; one odd reading between two that agree is not believed
+    for (let i = 0, l = null, a = 0; i < N; i++) { if (P[i]) { l = P[i]; a = i; } else if (l && i - a < 12) P[i] = { ...l, n: 0, ramp: false, guess: true }; } for (let i = N - 1, l = null; i >= 0; i--) if (P[i]) l = P[i]; else P[i] = l ? { ...l, n: 0, guess: true } : { cls: '', one: false, n: 0, opp: 1e9, guess: true };
+    const big = { motorway: 1, trunk: 1, primary: 1 }, ramp = new Uint8Array(N); for (const [a, b, k] of S) if (k.ramp) for (let i = Math.floor(a / LS); i <= Math.min(N - 1, b / LS); i++) { ramp[i] = 1; if (P[i].guess) P[i] = { cls: 'trunk', ramp: true, one: true, n: 0, opp: 1e9 }; }      // the router knows it for a ramp where the map shows nothing
+    let D = P.map((p) => (p.one && !p.ramp && (big[p.cls] || p.opp < 60) ? 1 : 0)), U = P.map((p, i) => (p.one && !D[i] ? 1 : 0)), M = P.map((p) => (p.cls === 'motorway' && !p.ramp ? 1 : 0)); for (const [a, b, k] of S) if (k.mot && !k.ramp) for (let i = Math.max(0, Math.round(a / LS)); i <= Math.min(N - 1, b / LS); i++) M[i] = D[i] = 1;
+    const runs = (A) => { const o = []; for (let i = 0; i < N;) { let j = i; while (j < N && A[j] === A[i]) j++; o.push([i, j, A[i]]); i = j; } return o; }, close = (A, gap, min, no = null) => { for (const [a, b, v] of runs(A)) if (!v && a > 0 && b < N && b - a <= gap / LS && !(no && A.slice(a, b).some((_, k) => no[a + k]))) A.fill(1, a, b); for (const [a, b, v] of runs(A)) if (v && b - a < min / LS && a > 0 && b < N) A.fill(0, a, b); };
+    const rampy = P.map((p, i) => p.ramp || ramp[i]); close(rampy, 60, 60); close(D, 300, 140, rampy); close(M, 300, 600, rampy); U = U.map((v, i) => (v && !D[i] ? 1 : 0)); close(U, 60, 80); for (let i = 0; i < N; i++) if (D[i]) U[i] = 0;
+    // lanes one way
+    const town = (i) => !!this.map && [-260, 0, 260].some((d) => { const p = this.side(Math.min(this.len, i * LS), d); return (this.city && this.city.w(p[0], p[1]) > 0.4) || this.cover(p[0], p[1], this._lo ??= new Float32Array(6))[2] > 0.4; }), told = (shape.lanes || []).map((q) => [q.d / cum * this.len / LS, q.n]), near = (i) => { const v = told.filter((q) => q[0] > i - 8 && q[0] < i + 60).map((q) => q[1]).sort((a, b) => a - b); return v.length ? Math.min(4, v[v.length >> 1]) : 0; };
+    let L = P.map((p, i) => { if (D[i]) return p.n && !p.ramp ? Math.min(4, p.n) : Math.max(M[i] ? 3 : p.cls === 'trunk' && town(i) ? 3 : 2, near(i)); if (U[i]) return Math.min(2, Math.max(1, Math.ceil((p.n || 1) / 2))); return p.n ? Math.min(3, p.n) : 1; });
+    // the same road does not change its width every few metres: the value most of the 400 m around it have
+    L = L.map((v, i) => { const h = {}; for (let k = -10; k <= 10; k++) { const j = i + k; if (j >= 0 && j < N && D[j] === D[i] && U[j] === U[i]) h[L[j]] = (h[L[j]] || 0) + (P[j].n ? 2 : 1); } return +Object.keys(h).sort((a, b) => h[b] - h[a] || b - a)[0]; });
+    // turning off at a junction: no road is three lanes wide round a street corner
+    const cor = new Float64Array(N); for (let i = 0; i < N; i++) { let k = 0; for (let s = i * LS - 26; s <= i * LS + 26; s += 4) k = Math.max(k, Math.abs(this.curvature(s))); cor[i] = ss(1 / 60, 1 / 34, k); } const co = gauss(cor, 0.9).map((v) => Math.min(1, v * 1.25));
+    const sm = (A, g) => gauss(A, g); let lan = sm(L, 2.6).map((v, i) => 1 + (v - 1) * (1 - co[i])), div = sm(D.map((v, i) => (v && !M[i] ? 1 : 0)), 2.2).map((v, i) => ss(0.3, 0.75, v) * (1 - co[i])), mot = sm(M, 2.6).map((v, i) => ss(0.3, 0.8, v) * (1 - co[i])), uni = sm(U, 1.4).map((v) => ss(0.3, 0.7, v)); const off = sm(L.map((v, i) => (D[i] ? (M[i] ? 1.6 : 1.1) + v * 1.75 : 0)), 4).map((v, i) => v * (1 - co[i]));
+    // over to its own side; distances along the road change a little with it
+    if (off.some((v) => v > 0.5)) {
+      const get = (A, s) => { const f = Math.min(N - 1.001, Math.max(0, s / LS)), i = Math.floor(f); return lerp(A[i], A[i + 1], f - i); }, Q = [], at = [0]; for (let i = 0; i < this.n; i++) { const d = get(off, i * DS), t = this.th[i]; Q.push([this.x[i] + Math.cos(t) * d, this.z[i] - Math.sin(t) * d]); if (i) at.push(at[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1])); }
+      this._set(resample(Q, DS)); const m = Math.floor(this.len / LS) + 2; let k = 0; const old = Array.from({ length: m }, (_, i) => { const s = Math.min(at[at.length - 1], i * LS); while (k < at.length - 2 && at[k + 1] < s) k++; return (k + (s - at[k]) / Math.max(1e-6, at[k + 1] - at[k])) * DS; }), re = (A) => Float64Array.from(old, (s) => get(A, s)); lan = re(lan); div = re(div); mot = re(mot); uni = re(uni);
+    }
+    this.lan = lan; this.divd = div; this.motw = mot; this.uniw = uni; this.wide = Float64Array.from(lan, (v) => Math.min(1, Math.max(0, v - 1)));
+  }
   _kinds(shape) {
     this.xy10 = Array.from({ length: Math.floor((this.n - 1) / 5) + 1 }, (_, i) => [-this.x[i * 5], this.z[i * 5]]);      // the line every 10 m, as map points
-    const N = Math.ceil(this.len / 100) + 1, M = new Float64Array(N), W = new Float64Array(N), D = new Float64Array(N), K = shape.kinds || [], fr = this.len / (shape.total || this.len), at = K.map((k) => this.near(k.at, k.d * fr, 900).s);
+    const K = shape.kinds || [], fr = this.len / (shape.total || this.len), at = K.map((k) => this.near(k.at, k.d * fr, 900).s);
     this.spans = K.map((k, i) => ({ s0: i ? at[i] : 0, s1: i < K.length - 1 ? at[i + 1] : this.len, mot: k.mot, toll: k.toll, ramp: k.ramp, tunnel: k.tunnel }));
-    const fill = (A, a, b, v) => { for (let i = Math.max(0, Math.round(a / 100)); i <= Math.min(N - 1, Math.round(b / 100)); i++) A[i] = v; }, on = (f, d) => (this.map ? onRoad(this.map.roads.filter(f).map((r) => r.line), this.xy10, 10, this.pl, d) : []);
-    for (const [a, b] of on((r) => r.cls === 'trunk' || r.cls === 'motorway', 25)) fill(W, a, b, 1); for (const [a, b] of on((r) => r.cls === 'trunk' && r.one, 18)) fill(D, a, b, 1); for (const [a, b] of on((r) => r.cls === 'motorway', 14)) fill(M, a, b, 1);
-    for (const q of this.spans) if (q.mot) fill(M, q.s0, q.s1, 1); for (const q of this.spans) if (q.ramp) { fill(M, q.s0 - 40, q.s1 + 40, 0); fill(W, q.s0 - 40, q.s1 + 40, 0); }
-    for (let i = 0; i < N; i++) { let k = 0; for (let s = i * 100 - 160; s <= i * 100 + 160; s += 20) k = Math.max(k, Math.abs(this.curvature(s))); if (k > 1 / 170) M[i] = W[i] = 0; }
-    // no motorway of a few hundred metres, and none that stops for a moment
-    const runs = (v) => { const o = []; for (let i = 0; i < N;) { let j = i; while (j < N && M[j] === M[i]) j++; if (M[i] === v) o.push([i, j]); i = j; } return o; }; for (const [a, b] of runs(1)) if (b - a < 6) M.fill(0, a, b);
-    const sm = (A, g) => gauss(A, g).map((v) => ss(0.35, 0.8, v)); this.motw = sm(M, 1.6); this.wide = sm(W, 2).map((v, i) => Math.max(v, this.motw[i])); this.divd = sm(D.map((v, i) => v * W[i] * (1 - M[i])), 2);
   }
-  lay(A, s) { const f = Math.min(A.length - 1.001, Math.max(0, s / 100)), i = Math.floor(f); return lerp(A[i], A[i + 1] ?? A[i], f - i); }
+  // half the width of the asphalt at s, before villages and toll plazas have their say
+  asph(s) { const l = this.lay(this.lan, s), m = this.lay(this.motw, s); return Math.max(1.6 * m, 1.1 * this.lay(this.divd, s)) + 0.9 + 3.6 * Math.min(1, l) + 3.4 * Math.min(1, Math.max(0, l - 1)) + 3.5 * Math.max(0, l - 2) + 1.6 * m; }
+  uni(s) { return this.lay(this.uniw, s) > 0.5; }        // one-way: a ramp, a one-way street
+  lay(A, s) { const f = Math.min(A.length - 1.001, Math.max(0, s / LS)), i = Math.floor(f); return lerp(A[i], A[i + 1] ?? A[i], f - i); }
 
   // ---------------------------------------------------------------- where the road passes over itself (interchanges)
   _crossings() {
@@ -128,7 +164,7 @@ export class Route {
     for (const c of X) { const va = in1(decks, c.a, 25) - in1(this.tunnels, c.a, 10), vb = in1(decks, c.b, 25) - in1(this.tunnels, c.b, 10), up = va !== vb ? va > vb : at(c.a) > at(c.b) + 1.5; c.over = up ? c.a : c.b; c.under = up ? c.b : c.a; }
     const wave = (s, dh, W) => { for (let k = Math.max(0, Math.ceil((s - W) / NS)); k <= Math.min(N - 1, (s + W) / NS); k++) { const u = Math.cos((k * NS - s) / W * Math.PI / 2); h[k] += dh * u * u; } };
     for (let it = 0; it < 60; it++) { let bad = false; for (const c of X) { const e = 6.4 - (at(c.over) - at(c.under)); if (e < 0.05) continue; bad = true; const W = Math.max(60, Math.min(190, (c.b - c.a) * 0.46)), low = at(c.under) > 8 ? 0.4 : 0; wave(c.over, e * (1 - low), W); if (low) wave(c.under, -e * low, W); } if (!bad) break; }
-    for (const c of X) { const w = this.lay(this.motw, c.under) > 0.1 ? 16 : this.lay(this.wide, c.under) > 0.1 ? 10 : 6.5, d = Math.min(46, (w + 3) / Math.max(0.35, c.sin)); this.bridges.push([c.over - d, c.over + d]); }
+    for (const c of X) { const w = this.asph(c.under) + 2.4, d = Math.min(46, (w + 3) / Math.max(0.35, c.sin)); this.bridges.push([c.over - d, c.over + d]); }
     // the other roads of an interchange: where one passes below, this one is lifted most of the way
     judge(this, decks); const U = []; for (const r of this.others) for (const m of r.meet) if (m.how === 'under') U.push({ s: m.s, d: Math.min(40, (r.hw + 3.5) / m.sin) });
     for (let it = 0; it < 12; it++) for (const u of U) { const p = this.pos(u.s), g = this.land.at(...this.toMap(p[0], p[1])) ?? at(u.s), e = Math.min(4.2, g + 4.2 - at(u.s)); if (e > 0.1 && !X.some((c) => Math.abs(c.under - u.s) < 220)) wave(u.s, e, 200); }
@@ -199,7 +235,7 @@ export class Route {
   // everything about the cross-section at s; el/er: edge of the asphalt, hl/hr: the barrier, left and right
   sec(s, o = {}) {
     o.v = this.village(s); o.p = this.plaza(s); o.mot = this.lay(this.motw, s); o.nar = (1 - this.lay(this.wide, s)) * (1 - ss(0, 0.5, o.p)); o.dv = this.lay(this.divd, s) * (1 - ss(0, 0.05, o.v)) * (1 - ss(0, 0.3, o.p)); o.lot = this.lot(s);
-    o.mh = Math.max(1.6 * o.mot, 1.1 * o.dv, 1.6 * ss(0, 0.4, o.p)); let e = o.mh + 7.9 - 3.4 * o.nar + 5.1 * o.mot; e += (o.mh + 22.5 - e) * o.p; o.e = e; o.hl = e + 0.95 + 3.6 * o.v; o.hr = o.hl + o.lot; const w = this.view(s), d = w ? viewDepth(w, s) : 0; o.vl = d && w.side > 0 ? d : 0; o.vr = d && w.side < 0 ? d : 0; o.hl += o.vl; o.hr += o.vr; return o;
+    o.mh = Math.max(1.6 * o.mot, 1.1 * o.dv, 1.6 * ss(0, 0.4, o.p)); o.lan = this.lay(this.lan, s); let e = o.mh + 7.9 - 3.4 * o.nar + (3.5 * Math.max(0, o.lan - 2) + 1.6 * o.mot) * (1 - o.p); e += (o.mh + 22.5 - e) * o.p; o.e = e; o.hl = e + 0.95 + 3.6 * o.v; o.hr = o.hl + o.lot; const w = this.view(s), d = w ? viewDepth(w, s) : 0; o.vl = d && w.side > 0 ? d : 0; o.vr = d && w.side < 0 ? d : 0; o.hl += o.vl; o.hr += o.vr; return o;
   }
   side(s, d) { const p = this.pos(s), t = this.heading(s); return [p[0] + Math.cos(t) * d, p[1] - Math.sin(t) * d]; }
   cover(x, z, o = this.o) { if (!this.map) return o.fill(0); const m = this.toMap(x, z); return this.map.cover(m[0], m[1], o); }

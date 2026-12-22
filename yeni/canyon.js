@@ -291,8 +291,8 @@ function straightW(s) {
 }
 export function layout(s, o = {}) {
   if (RT) {
-    RT.sec(s, o); o.stone = o.v; o.l3 = o.mot; o.coast = o.snowy = o.lay = o.urb = o.city = o.uW = o.fkO = o.fkSide = 0; o.sT = o.sE = o.sR = o.kind = null;
-    o.eL = o.eR = o.e; o.rL = o.hl; o.rR = o.hr; o.n = o.mot > 0.95 ? 3 : o.nar > 0.35 ? 1 : 2; return o;
+    RT.sec(s, o); o.stone = o.v; o.l3 = Math.min(1, Math.max(0, o.lan - 2)) * (1 - o.p); o.l4 = Math.min(1, Math.max(0, o.lan - 3)) * (1 - o.p); o.uni = RT.lay(RT.uniw, s) * (1 - o.v); o.coast = o.snowy = o.lay = o.urb = o.city = o.uW = o.fkO = o.fkSide = 0; o.sT = o.sE = o.sR = o.kind = null;
+    o.eL = o.eR = o.e; o.rL = o.hl; o.rR = o.hr; o.n = o.l4 > 0.9 ? 4 : o.l3 > 0.9 ? 3 : o.nar > 0.35 ? 1 : 2; return o;
   }
   const m = motorNear(s);
   let mot = 0, p = 0, mz = 0;
@@ -939,13 +939,14 @@ export class Canyon {
     const road = (ly) => ly.p < 0.3;
     // centre: double yellow on the two-way road, opening out into yellow median edge lines on divided stretches
     for (const sg of [1, -1]) {
-      solid((ly) => sg * Math.max(0.13, ly.mh - 0.25), L.yellow, (ly) => road(ly) && ly.nar < 0.6);
+      solid((ly) => sg * Math.max(0.13, ly.mh - 0.25), L.yellow, (ly) => road(ly) && ly.nar < 0.6 && !(ly.uni > 0.5));
+      if (sg > 0) dashed(() => 0, L.white, (ly) => road(ly) && ly.nar < 0.6 && ly.uni > 0.5);
       // coast road: white double line in the middle, yellow edge lines; the village street has no paint at all
-      solid(() => sg * 0.12, L.white, (ly) => ly.nar >= 0.6 && ly.stone < 0.5);
+      solid(() => sg * 0.12, L.white, (ly) => ly.nar >= 0.6 && ly.stone < 0.5 && !(ly.uni > 0.5));
       // lane lines (white, dashed) and edge lines (white, solid; dashed past a rest area entrance)
       dashed((ly) => sg * (ly.mh + 3.5), L.white, (ly) => road(ly) && ly.nar < 0.12);
-      dashed((ly) => sg * (ly.mh + 7), L.white, (ly) => road(ly) && ly.l3 > 0.6);
-      const edgeLine = (ly) => sg * (ly.mh + 7 - 3.4 * ly.nar + 3.5 * ly.l3 + 0.15);
+      dashed((ly) => sg * (ly.mh + 7), L.white, (ly) => road(ly) && ly.l3 > 0.6); dashed((ly) => sg * (ly.mh + 10.5), L.white, (ly) => road(ly) && ly.l4 > 0.6);
+      const edgeLine = (ly) => sg * (ly.mh + 7 - 3.4 * ly.nar + 3.5 * (ly.l3 + (ly.l4 || 0)) + 0.15);
       const bay = (ly) => (sg > 0 ? ly.vl : ly.vr) > 1.5;      // open towards a bay with a view
       solid(edgeLine, L.yellow, (ly) => ly.nar >= 0.6 && ly.stone < 0.5 && !bay(ly)); dashed(edgeLine, L.yellow, (ly) => ly.nar >= 0.6 && bay(ly));
       const open = (ly) => !(ly.fkO && ly.fkSide === sg);
@@ -1376,14 +1377,14 @@ export class Canyon {
       const ly = layout(c.s), n = ly.n;
       c.li = n === 1 ? 0 : heavy ? n - 1 : Math.random() < 0.45 ? n - 1 : Math.floor(Math.random() * (n - 1));
       c.lane = c.lat = laneOff(dir, c.li, c.s, ly);
-      if (RT && (c.s < -30 || c.s > RT.len + (RT.openB ? -6 : 150)) && tries < 7) { ahead = c.s < 0; continue; } if (RT && RT.city && c.few && tries < 7 && this._quiet(c.s)) { if (tries > 2) ahead = !ahead; continue; }
+      if (RT && (c.s < -30 || c.s > RT.len + (RT.openB ? -6 : 150)) && tries < 7) { ahead = c.s < 0; continue; } if (RT && RT.city && c.few && tries < 7 && this._quiet(c.s)) { if (tries > 2) ahead = !ahead; continue; } if (RT && dir < 0 && tries < 7 && RT.uni(c.s)) continue;
       if (!this.traffic.some((o) => o !== c && Math.abs(o.lane - c.lane) < 1 && Math.abs(o.s - c.s) < 30)) break;
     }
     c.v = this._wish(c, c.s);
     c.lcT = 1 + Math.random() * 2; c.yieldT = 0; c.flash = 0;
   }
   // the speed he would like at s (m/s), from the kind of road: motorway 130, two lanes each way 110, one lane each way 90, streets 50 km/h
-  limitAt(s) { const L = this.lyK(Math.max(0, Math.min(this.px.length - 1, Math.round(s / DS) + this.k0))), town = Math.max(L.stone, L.urb); this._town = town; if (RT && RT.city && L.mot < 0.5 && RT.urb(s) > 0.5) return L.nar > 0.5 ? 50 : 70; return town > 0.5 ? 50 : L.p > 0.05 ? 90 : L.mot > 0.5 ? 130 : L.nar > 0.5 ? 90 : 110; }
+  limitAt(s) { const L = this.lyK(Math.max(0, Math.min(this.px.length - 1, Math.round(s / DS) + this.k0))), town = Math.max(L.stone, L.urb); this._town = town; if (RT && RT.city && L.mot < 0.5 && RT.urb(s) > 0.5) return L.nar > 0.5 ? 50 : L.dv > 0.5 && L.l3 > 0.5 ? 82 : 70; return town > 0.5 ? 50 : L.p > 0.05 ? 90 : L.mot > 0.5 ? 130 : L.nar > 0.5 ? 90 : 110; }
   _wish(c, s) {
     const k = this.limitAt(s), town = this._town, v = (this.slow || 1) * k * (town > 0.5 ? Math.min(c.lim, 1.25) : c.lim) / 3.6;
     return Math.min(v, c.len > 7 ? 26 : 62);
@@ -1450,7 +1451,7 @@ export class Canyon {
         const yf = this.height(c.x + fx, c.z + fz), yb = this.height(c.x - fx, c.z - fz);
         c.obj.root.position.set(c.x, (yf + yb) / 2 + 0.02, c.z); c.obj.root.rotation.set(-Math.atan((yf - yb) / (2 * hl)), c.psi, 0, 'YXZ');
       } else {
-        if (Math.abs(c.s - sMe) > this._reach() || (RT && (c.s < (RT.openA ? -2 : -36) || c.s > RT.len + (RT.openB ? -4 : 156))) || (c.few && RT && RT.city && Math.abs(c.s - sMe) > 170 && this._quiet(c.s))) { c.seen = true; c.pace = this._wish({ lim: 1, len: 4 }, sMe); this._spawn(c, sMe, c.s < sMe); continue; }
+        if (Math.abs(c.s - sMe) > this._reach() || (RT && (c.s < (RT.openA ? -2 : -36) || c.s > RT.len + (RT.openB ? -4 : 156))) || (RT && c.dir < 0 && Math.abs(c.s - sMe) > 80 && RT.uni(c.s)) || (c.few && RT && RT.city && Math.abs(c.s - sMe) > 170 && this._quiet(c.s))) { c.seen = true; c.pace = this._wish({ lim: 1, len: 4 }, sMe); this._spawn(c, sMe, c.s < sMe); continue; }
         // speed for the curve ahead (0.3 g); the driver's own wish on top
         // the road's speed, less where it soon bends, narrows or enters a town: he brakes in time for it
         const latA = c.len > 7 ? 2.2 : c.agg ? 3.6 : 2.9, brk = c.agg ? 3.4 : 2.3, reach = Math.min(420, 30 + c.v * c.v / (2 * brk)); let v0 = this._wish(c, c.s);

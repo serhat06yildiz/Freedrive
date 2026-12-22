@@ -65,13 +65,14 @@ export async function fetchShape(from, to) {
   const r = d.routes && d.routes[0];
   if (!r || !r.geometry || r.geometry.coordinates.length < 2) throw new RouteError('empty', 'iki nokta arasında yol bulunamadı');
   // what kind of road it is, from where on: { d: metres from the start, at, mot, toll, tunnel, ramp }
-  const C = r.geometry.coordinates, kx = Math.cos(C[0][1] * Math.PI / 180), cum = new Float64Array(C.length), kinds = []; let i = 0, last = '';
+  const C = r.geometry.coordinates, kx = Math.cos(C[0][1] * Math.PI / 180), cum = new Float64Array(C.length), kinds = [], lanes = []; let i = 0, last = '';
   for (let k = 1; k < C.length; k++) cum[k] = cum[k - 1] + Math.hypot((C[k][0] - C[k - 1][0]) * Math.cos(C[k][1] * Math.PI / 180), C[k][1] - C[k - 1][1]) * 111195; void kx;
   for (const leg of r.legs || []) for (const st of leg.steps || []) { const ramp = /ramp/.test(st.maneuver?.type || ''); for (const q of st.intersections || []) {
     let b = 1e9, bi = i; for (let k = i; k < Math.min(C.length, i + 4000); k++) { const e = Math.abs(C[k][0] - q.location[0]) + Math.abs(C[k][1] - q.location[1]); if (e < b) { b = e; bi = k; if (e < 3e-6) break; } } i = bi;
+    if (q.lanes && q.lanes.length) lanes.push({ d: cum[i], at: C[i], n: q.lanes.length });
     const c = q.classes || [], v = { mot: c.includes('motorway'), toll: c.includes('toll'), tunnel: c.includes('tunnel'), ramp }, key = JSON.stringify(v); if (key !== last) { last = key; kinds.push({ d: cum[i], at: C[i], ...v }); }
   } }
-  return { coords: C, dist: r.distance, dur: r.duration, kinds, total: cum[C.length - 1] };
+  return { coords: C, dist: r.distance, dur: r.duration, kinds, lanes, total: cum[C.length - 1] };
 }
 // ---------------------------------------------------------------- map tiles (web mercator)
 export const TX = (lon, z) => (lon + 180) / 360 * 2 ** z, TY = (lat, z) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;
@@ -207,12 +208,16 @@ export async function findPlace(q) {
 // ---------------------------------------------------------------- places to stop at
 // [{ kind: 'toll' | 'gantry' | 'rest' | 'fuel', name, at }] near the road. Overpass knows them all in one small answer; when it
 // is busy, the detailed map tiles along the road tell where the toll booths and filling stations are.
-export async function fetchStops(coords, onStep) {
+function roughLine(coords) {
   const pl = plane(...coords[Math.floor(coords.length / 2)]), P = coords.map(pl.to), keep = [P[0]];
   for (let a = 0; a < P.length - 1;) { let b = a + 1; for (let k = a + 2; k < Math.min(P.length, a + 160); k++) { const dx = P[k][0] - P[a][0], dy = P[k][1] - P[a][1], L = Math.hypot(dx, dy) || 1; let e = 0; for (let j = a + 1; j < k; j++) e = Math.max(e, Math.abs((P[j][0] - P[a][0]) * dy - (P[j][1] - P[a][1]) * dx) / L); if (e > 70 || L > 9000) break; b = k; } keep.push(P[b]); a = b; }
-  const line = keep.map(pl.from).map(([o, a]) => a.toFixed(4) + ',' + o.toFixed(4)).join(','), out = [];
+  return keep.map(pl.from).map(([o, a]) => a.toFixed(4) + ',' + o.toFixed(4)).join(',');
+}
+const slotOf = (kind, q) => { let key = 0; for (let i = 0; i < q.length; i++) key = (key * 31 + q.charCodeAt(i)) >>> 0; return 'https://freedrive.invalid/' + kind + '/' + key.toString(36); };
+export async function fetchStops(coords, onStep) {
+  const line = roughLine(coords), out = [];
   const q = `[out:json][timeout:25];(nwr(around:330,${line})[amenity=fuel];nwr(around:380,${line})[highway~"^(services|rest_area)$"];node(around:130,${line})[barrier=toll_booth];node(around:130,${line})[highway=toll_gantry];);out tags center;`;
-  let key = 0; for (let i = 0; i < q.length; i++) key = (key * 31 + q.charCodeAt(i)) >>> 0; const slot = 'https://freedrive.invalid/stops/' + key.toString(36);
+  const slot = slotOf('stops', q);
   try { const c = await caches.open(STORE), h = await c.match(slot); if (h) return await h.json(); } catch { /* no storage */ }
   const save = async (v) => { try { await (await caches.open(STORE)).put(slot, new Response(JSON.stringify(v))); } catch { /* no storage */ } return v; };
   for (const url of OVERPASS) {
@@ -286,3 +291,19 @@ export async function tileAddress() {
   const j = await getJson(FREEMAP); try { localStorage.setItem('fd-freemap', JSON.stringify(j.tiles)); } catch { /* storage blocked */ } return j.tiles[0];
 }
 export const mapTile = async (tpl, z, x, y, layers) => readTile(await kept(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), 'arrayBuffer'), layers);
+
+// ---------------------------------------------------------------- how many lanes
+// The tiles say what class a road is and which way it runs, not how wide it is. OpenStreetMap itself does, for most main roads:
+// [{ n, one, back, line }] for the main roads along the way that have their lanes counted. Nice to have: it gets one short chance, then the class decides.
+export async function fetchLanes(coords) {
+  const q = `[out:json][timeout:20];way(around:90,${roughLine(coords)})[highway~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$"][lanes];out tags geom qt;`, slot = slotOf('lanes', q);
+  try { const c = await caches.open(STORE), h = await c.match(slot); if (h) return await h.json(); } catch { /* no storage */ }
+  for (const url of OVERPASS) {
+    try {
+      const d = await getJson(url, { timeout: 15000, method: 'POST', body: new URLSearchParams({ data: q }) }); if (!Array.isArray(d.elements) || (d.remark && !d.elements.length)) continue;
+      const out = []; for (const e of d.elements) { const t = e.tags || {}, n = parseInt(t.lanes, 10); if (!(n > 0 && n < 13) || !e.geometry || e.geometry.length < 2) continue; const one = t.oneway === 'yes' || t.oneway === '1' || t.oneway === '-1' || t.highway === 'motorway' || t.junction === 'roundabout', f = parseInt(t['lanes:forward'], 10), b = parseInt(t['lanes:backward'], 10); out.push({ cls: String(t.highway).replace('_link', ''), ramp: /_link$/.test(t.highway), n: one ? n : Math.max(1, f || Math.floor((n + 1) / 2)), m: one ? n : Math.max(1, b || Math.floor((n + 1) / 2)), one, back: t.oneway === '-1', line: e.geometry.map((p) => [+p.lon.toFixed(6), +p.lat.toFixed(6)]) }); }
+      try { await (await caches.open(STORE)).put(slot, new Response(JSON.stringify(out))); } catch { /* no storage */ } return out;
+    } catch { /* the next one */ }
+  }
+  return null;
+}

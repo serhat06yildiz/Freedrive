@@ -12,7 +12,7 @@ export class Walk {
   // may one get out here? Only once the car stands clear of the lanes
   can() {
     const s = this.sim, c = this.canyon; if (s.speed > 0.6) return false; if (c.route && c.off) return true; const L = c.locate(s.x, s.z), l = c.layout(L.s); if (c.route && c.route.inTunnel(L.s, 5)) return false;
-    const lane = l.stone > 0.5 ? l.mh + 3.4 : l.mh + 7 - 3.4 * l.nar + 3.5 * (l.l3 || 0); return l.p < 0.2 && Math.abs(L.d) > lane - 0.25;
+    const lane = l.stone > 0.5 ? l.mh + 3.4 : l.mh + 7 - 3.4 * l.nar + 3.5 * ((l.l3 || 0) + (l.l4 || 0)); return l.p < 0.2 && Math.abs(L.d) > lane - 0.25;
   }
   // how high one stands at a point, and whether one can: { y, stop }
   floor(x, z, o = {}) {

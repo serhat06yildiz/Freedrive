@@ -41,7 +41,7 @@ export function layLines(rt, raw) {
     for (let i = 0; i < n; i++) {
       const o = look(own, 48, 1, X[i], Z[i]), f = r.city ? look(far, 240, 3, X[i], Z[i]) : o || look(far, 240, 2, X[i], Z[i]), d = f ? Math.min(o ? Math.hypot(o.x - X[i], o.z - Z[i]) : 1e9, Math.hypot(f.x - X[i], f.z - Z[i])) : 1e9; if (d > (r.city ? REACH : 470) || F[i] & 2) continue; O[i] = o; keep[i] = 1; if (d < (r.cls === 'trunk' || r.cls === 'primary' ? 330 : 90)) touch = true;
       if (r.city && o) { const al = (X[i] - o.x) * o.sn + (Z[i] - o.z) * o.cs; if ((o.s <= 0 && al < -4) || (o.s >= rt.len - ST && al > rt.len - o.s + 4)) { O[i] = null; continue; } }      // past either end of the road: that is town again
-      if (o) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), l = Math.hypot(X[b] - X[a], Z[b] - Z[a]) || 1, sin = Math.abs((X[b] - X[a]) * o.cs - (Z[b] - Z[a]) * o.sn) / l, lat = Math.abs((X[i] - o.x) * o.cs - (Z[i] - o.z) * o.sn), mw = rt.lay(rt.motw, o.s), h = 4.5 + 3.4 * rt.lay(rt.wide, o.s) + 6.7 * mw;
+      if (o) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), l = Math.hypot(X[b] - X[a], Z[b] - Z[a]) || 1, sin = Math.abs((X[b] - X[a]) * o.cs - (Z[b] - Z[a]) * o.sn) / l, lat = Math.abs((X[i] - o.x) * o.cs - (Z[i] - o.z) * o.sn), mw = rt.lay(rt.motw, o.s), h = rt.asph(o.s);
         const lim = !r.ramp && r.cls === 'motorway' && mw > 0.4 ? 52 : !r.ramp && r.cls === 'trunk' && rt.lay(rt.wide, o.s) > 0.4 ? 36 : r.city && r.one && (r.cls === 'primary' || r.cls === 'secondary') && rt.lay(rt.wide, o.s) > 0.4 && (X[i] - o.x) * o.cs - (Z[i] - o.z) * o.sn > 0 && (X[b] - X[a]) * o.sn + (Z[b] - Z[a]) * o.cs < 0 ? 36 : h + hw * 0.7; if (sin < 0.42 && lat < lim) { keep[i] = 0; par[i] = 1; } }
     }
     if (!r.city && !r.ramp && r.cls !== 'motorway' && !touch) continue;
@@ -56,7 +56,7 @@ export function layLines(rt, raw) {
   }
   return roads;
 }
-const roadHalf = (rt, s) => 4.5 + 3.4 * rt.lay(rt.wide, s) + 6.7 * rt.lay(rt.motw, s);
+const roadHalf = (rt, s) => rt.asph(s);
 // The player's road is laid out wider or a little to the side of what the map has: a street that stops short of it is led on to its edge
 function toRoad(rt, q) {
   for (const e of [0, 1]) {
