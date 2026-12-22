@@ -257,7 +257,7 @@ function setupComposer() {
   // Only lamps glow. A white wall in full sun is brighter than a lit window at dusk, so the limit follows the light of the
   // hour (glowAt, a little above sunlit white), and it goes by the strongest channel, so that brake lights still count.
   bloom.materialHighPassFilter.fragmentShader = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; varying vec2 vUv;
-    void main() { vec4 t = texture2D( tDiffuse, vUv ); float m = max( t.r, max( t.g, t.b ) ); gl_FragColor = vec4( t.rgb * smoothstep( luminosityThreshold, luminosityThreshold * 1.35, m ), t.a ); }`;
+    void main() { vec4 t = texture2D( tDiffuse, vUv ); float m = max( t.r, max( t.g, t.b ) ); if (!(m < 9000.)) { t = vec4(0.); m = 0.; } gl_FragColor = vec4( t.rgb * smoothstep( luminosityThreshold, luminosityThreshold * 1.35, m ), t.a ); }`;
   { const set = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => set(Math.ceil(w / 2), Math.ceil(h / 2)); }     // a glow is soft anyway: a quarter of the pixels does it
   // the pass normally blends its glow back over the picture, which makes the anti-aliased buffer resolve twice;
   // here the glow stays in its own small buffer and the output pass adds it
