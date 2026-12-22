@@ -9,6 +9,7 @@ import { plane, resample, onRoad } from './route-data.js';
 import { SEA, scenicMats, scenicGeos, seaMaterial, smooth } from './scenic.js';
 import { detail, SHADOW_ONLY } from './look.js';
 import { layLines, judge, layHeights, sideCells } from './sideroads.js';
+import { City } from './city.js';
 
 export const STEP = 25600;        // the world is re-centred in steps of this size: a whole number of ground squares and plant cells
 const DS = 2, NS = 8;            // metres between road samples; between the nodes the ground looks at
@@ -43,7 +44,8 @@ export class Route {
   constructor({ from, to, shape, land, map, stops = null, seed = 1 }) {
     this.from = from; this.to = to; this.seed = seed; this.land = land; this.map = map; this.ox = this.oz = 0;
     const c = shape.coords, mid = c[Math.floor(c.length / 2)]; this.pl = plane(mid[0], mid[1]);
-    this._line(c); this._kinds(shape); this.others = layLines(this, map?.side || []); this._heights(); this._features(); this._stops(stops); layHeights(this); this._index();
+    this.city = map?.city ? new City(this, map.city) : null; this._line(c); this._kinds(shape); this.others = layLines(this, [...(map?.side || []), ...(map?.city?.lines || [])]); this._heights(); this._features(); this._stops(stops); layHeights(this); this._index();
+    if (this.city) { this.city.finish(); this.city.raw.lines = this.city.raw.names = this.city.raw.buildings = null; }
     this.title = from.name + ' → ' + to.name;
   }
   toMap(x, z) { return this.pl.from([-(x + this.ox), z + this.oz]); }                                // world -> [lon, lat]
@@ -54,7 +56,10 @@ export class Route {
 
   // ---------------------------------------------------------------- the line: map points -> a road one can steer along
   _line(coords) {
-    const U = resample(coords.map((c) => { const p = this.pl.to(c); return [-p[0], p[1]]; }), 4), gx = gauss(U.map((p) => p[0]), 3), gz = gauss(U.map((p) => p[1]), 3), P = resample(track(resample(U.map((_, i) => [gx[i], gz[i]]), 2), TURN), DS); const m = P.length; this.n = m; this.len = (m - 1) * DS;
+    const U = resample(coords.map((c) => { const p = this.pl.to(c); return [-p[0], p[1]]; }), 4), gx = gauss(U.map((p) => p[0]), 3), gz = gauss(U.map((p) => p[1]), 3), P = resample(track(resample(U.map((_, i) => [gx[i], gz[i]]), 2), TURN), DS);
+    // where it ends among streets, one drives on into them: the road stops at a whole hundred metres and the town's own street takes over
+    this.openA = !!this.city && this.city.w(...P[0]) > 0.3; this.openB = !!this.city && P.length > 400 && this.city.w(...P[P.length - 1]) > 0.3; if (this.openB) P.length = Math.floor((P.length - 1) / 50) * 50 + 1;
+    const m = P.length; this.n = m; this.len = (m - 1) * DS;
     this.x = Float64Array.from(P, (p) => p[0]); this.z = Float64Array.from(P, (p) => p[1]); const th = new Float64Array(m);
     for (let i = 0; i < m; i++) { const a = Math.max(0, i - 1), b = Math.min(m - 1, i + 1), t = Math.atan2(this.x[b] - this.x[a], this.z[b] - this.z[a]); th[i] = i ? th[i - 1] + wrapA(t - th[i - 1]) : t; }
     this.th = gauss(th, 1); this.kap = Float32Array.from(this.th, (_, i) => (this.th[Math.min(m - 1, i + 1)] - this.th[Math.max(0, i - 1)]) / (Math.min(m - 1, i + 1) - Math.max(0, i - 1)) / DS);
@@ -149,7 +154,7 @@ export class Route {
     this.villages = []; let style = Math.floor(hash(this.seed * 3.7) * 4);
     const flat = (s) => { const y = this.elev(s) - SEA; let e = 0; for (const d of [-32, -16, 16, 32]) e += Math.abs((this.land.at(...this.toMap(...this.side(s, d))) ?? y) - y); return e / 4; };
     for (const p of this.places) {
-      if (p.kind === 'hamlet' || p.s < 60 || p.s > L - 60) continue; const half = p.kind === 'village' ? 170 : p.kind === 'suburb' ? 200 : 270; let best = null;
+      if (p.kind === 'hamlet' || p.s < 60 || p.s > L - 60 || (this.city && [-300, 0, 300].some((o1) => this.urb(p.s + o1) > 0.3))) continue; const half = p.kind === 'village' ? 170 : p.kind === 'suburb' ? 200 : 270; let best = null;
       for (let o1 = -400; o1 <= 400; o1 += 40) {
         const c0 = p.s + o1, a = c0 - half, b = c0 + half; if (a < 60 || b > L - 60) continue; let k = 0, f = 0, n = 0, t = 0;
         for (let s = a; s <= b; s += 20) { k = Math.max(k, Math.abs(this.curvature(s))); f += flat(s); t += this.cover(...this.side(s, 40), o)[2] + this.cover(...this.side(s, -40), o)[2]; n++; }
@@ -203,12 +208,15 @@ export class Route {
   villageNear(s, pad) { for (const v of this.villages) if (s > v.s0 - pad && s < v.s1 + pad) return v; return null; }
   inTunnel(s, pad = 0) { for (const t of this.tunnels) if (s > t[0] - pad && s < t[1] + pad) return t; return null; }
   onBridge(s) { for (const t of this.bridges) if (s > t[0] - 4 && s < t[1] + 4) return t; return null; }
+  // how much of a town street it is at s (0..1), from the detailed map; soft: with a pavement instead of a barrier, one may drive off it anywhere
+  urb(s) { if (!this.city) return 0; const U = this._u ??= new Map(), k = Math.round(s / 20); let v = U.get(k); if (v === undefined) U.set(k, v = this.city.w(...this.pos(k * 20))); return v; }
+  soft(s) { return this.city && this.urb(s) > 0.45 && this.lay(this.motw, s) < 0.1 && !this.inTunnel(s, 12) && !this.onBridge(s) && this.plaza(s) < 0.05 && this.village(s) < 0.05; }
   half(s, sg = 0) { const o = this.sec(s, this._sec ??= {}); return sg > 0 ? o.hl : o.hr; }           // centre line to the barrier (left, right; 0: the wider one)
 
   // ---------------------------------------------------------------- the ground
   _index() {      // road nodes by 48 m cell, so that any point finds the road next to it at once
-    const N = Math.ceil((this.len + 400) / NS); this.hit = { a: 1e9, s: 0, hole: false, sea: 0 }; this.cells = new Map(); this.node = []; this.cells2 = sideCells(this); this._own = null;
-    for (let i = -Math.ceil(400 / NS); i < N; i++) {
+    const N = this.openB ? Math.floor(this.len / NS) + 1 : Math.ceil((this.len + 400) / NS); this.hit = { a: 1e9, s: 0, hole: false, sea: 0 }; this.cells = new Map(); this.node = []; this.cells2 = sideCells(this); this._own = null;
+    for (let i = this.openA ? 0 : -Math.ceil(400 / NS); i < N; i++) {
       const s = i * NS, p = this.pos(s), t = this.heading(s), v = this.village(s), q = { s, x: p[0], z: p[1], sn: Math.sin(t), cs: Math.cos(t), y: this.elev(s), wl: this.half(s, 1), wr: this.half(s, -1), flat: 24 * v, br: !!this.onBridge(s) };
       const put = (x, z) => { const k = Math.floor(x / 48) * 100003 + Math.floor(z / 48), c = this.cells.get(k); if (!c) this.cells.set(k, [q]); else if (c[c.length - 1] !== q) c.push(q); };
       this.node.push(q); put(p[0], p[1]); if (q.wr > 20) for (const d of [-30, -58]) put(p[0] + q.cs * d, p[1] - q.sn * d);      // a rest area reaches far to the right: found from there too
@@ -236,6 +244,11 @@ export class Route {
     this.hit.sea = sea; this.hit.hole = false;
     const L = this._l ??= [], a0 = this.road(x, z, L), rough = Math.min(1, a0 / 40) * (1 - ss(0.1, 0.4, sea)) * (1 - 0.7 * o[2] - 0.6 * o[3]);
     h += SEA; if (rough > 0.02) { const X = x + this.ox, Z = z + this.oz; h += (vn(X / 37, Z / 37) * 1.5 + vn(X / 11, Z / 11) * 0.55) * rough; }
+    const town = this.city && L.length ? this.city.w(x, z) : 0; if (town > 0.02 && !L.some((e) => (e[1].br && e[0] < e[3] + 30) || (e[1].id === undefined && this.inTunnel(e[1].s, 12)))) {
+      // town: level with the streets, easing over from one to the next, instead of a bank and a cutting along each
+      let W = 0, Y = 0, t0 = 1e9, un = 1e9; for (const [a, q, al, w] of L) { const y = q.id !== undefined ? q.y + q.sl * Math.max(-6, Math.min(6, al)) : q.s < 0 || q.s > this.len ? q.y : this.y[Math.max(0, Math.min(this.n - 1, Math.round((q.s + al) / DS)))], t = Math.max(0, a - w - 1.5), k = 1 / (1 + t) ** 3; if (q.id === undefined && ((q.s < 0 && this.openA) || (q.s > this.len && this.openB))) continue; W += k; Y += k * y; t0 = Math.min(t0, t); if (a < w + 1.6 + res * 0.5) un = Math.min(un, y - 0.3 - Math.max(0, res - 2) * 0.1); }
+      if (W) { const f = lerp(Y / W - 0.06, h, ss(8, 40, t0)), k = town * (1 - ss(16, 44, t0)); if (k > 0.98) return Math.min(f, un); if (k > 0.02) this._soft = [f, un, k]; else this._soft = null; } else this._soft = null;
+    } else this._soft = null;
     if (L.length) {
       // the road may pass several times (hairpins): the nearest spot of every pass shapes the ground
       L.sort((p, q) => p[0] - q[0]); const seen = this._sn ??= []; seen.length = 0;
@@ -262,6 +275,7 @@ export class Route {
         if (a < w + Math.max(4, res) && this.inTunnel(s, Math.max(9, res * 1.6))) this.hit.hole = true;      // nothing hangs in the mouth of a tunnel
       }
     }
+    if (this._soft) h = Math.min(lerp(h, this._soft[0], this._soft[2]), this._soft[1]);
     return h;
   }
 }
@@ -381,6 +395,7 @@ export class RouteLand {
     mix(0.22, 0.25, 0.11, wood * 0.8); mix(0.5, 0.47, 0.38, town * 0.45);
     if (farm > 0.05 || (up > 0.985 && real < 900 && wood < 0.2 && town < 0.3 && a > 20)) { field(x, z); const q = field.id, F = [[0.5, 0.45, 0.2], [0.22, 0.36, 0.1], [0.4, 0.28, 0.17], [0.62, 0.54, 0.26], [0.32, 0.42, 0.14], [0.28, 0.33, 0.13]][Math.floor(q * 6)]; mix(...F, Math.max(farm, ss(0.985, 0.996, up) * 0.85)); }
     const rock = ss(0.9, 0.72, up) + 0.35 * ss(0.62, 0.9, n2) * (1 - farm) * (1 - town); { const b = 0.8 + 0.3 * (vn(y / 2.1 + n * 3, (x + z) / 90) * 0.5 + 0.5) + 0.1 * n2; mix((0.6 * med + 0.42 * wet + 0.58 * dry) * b, (0.57 * med + 0.41 * wet + 0.5 * dry) * b, (0.51 * med + 0.37 * wet + 0.4 * dry) * b, Math.min(1, rock)); }
+    if (r.city) { const w = r.city.w(x - r.ox, z - r.oz); if (w > 0.03) { const g = n2 * 0.6 + n * 0.4; mix(g > 0.5 ? 0.3 : 0.5, g > 0.5 ? 0.36 : 0.475, g > 0.5 ? 0.16 : 0.42, w * 0.8); } }
     mix(0.62, 0.62, 0.62, ss(1500, 2100, real) * 0.7);
     if (a < 16) mix(0.46, 0.42, 0.35, (1 - ss(6, 13, a)) * 0.55);                  // earth moved for the road
     if (sea > 0.01 && real < 5) { const w = (1 - ss(1.6, 5, real + n2 * 2)); if (real < 0.4) mix(0.34, 0.31, 0.24, w); else mix(0.76, 0.69, 0.55, w); }
@@ -388,10 +403,11 @@ export class RouteLand {
 
   // ---------------------------------------------------------------- trees, scrub, rocks and houses in 200 m squares
   *_plants(ix, iz) {
-    const S = 200, r = this.r, ax = ix + r.ox / S, az = iz + r.oz / S, L = { pine: [], broad: [], cyp: [], pop: [], bush: [[], [], [], []], rock: [[], [], [], [], []] }, wall = [], roof = [], dens = this.cy.opt.dens ?? 1, N = Math.round(620 * dens), o = r.o; let town = 0;
+    const S = 200, r = this.r, ax = ix + r.ox / S, az = iz + r.oz / S, L = { pine: [], broad: [], cyp: [], pop: [], bush: [[], [], [], []], rock: [[], [], [], [], []] }, wall = [], roof = [], dens = this.cy.opt.dens ?? 1, N = Math.round(620 * dens), o = r.o, ct = r.city && r.city.inside((ax + 0.5) * S, (az + 0.5) * S) ? r.city : null, city = r.city ? yield* r.city.build(this.cy, Math.round(ax), Math.round(az), L) : null; let town = 0;
     for (let i = 0; i < N; i++) {
       if (i % 24 === 23) yield; const q = ax * 91.7 + az * 13.3 + i * 1.618 + r.seed, x = (ix + hash(q)) * S, z = (iz + hash(q + 0.37)) * S, y = r.ground(x, z), a = r.hit.a, sea = r.hit.sea, wood = o[1], tw = o[2], farm = o[3], h = hash(q + 0.71), real = y - SEA;
       if (real < 1.2 || sea > 0.3 || o[5] > 0.35) continue; const near = r.hit.w; if (a < near + 3.2) continue; if (a < near + 26 && r.village(r.hit.s) > 0.02) continue; if (r.inTunnel(r.hit.s, 12) && a < near + 8) continue;
+      if (r.city) { const cw = r.city.w(x, z); if (cw > 0.1 && (hash(q + 0.83) < cw * 0.88 || r.city.blocked(x + r.ox, z + r.oz, 2.6))) continue; if (cw > 0.4) { if (h < 0.5) L.broad.push([x, y - 0.2, z, (0.8 + 0.5 * hash(q + 0.9)) * 0.72, h * 40, 0.82 + 0.36 * hash(q + 0.13)]); else if (h < 0.72) L.bush[Math.floor(hash(q + 0.21) * 4)].push([x, y - 0.1, z, 0.7, h * 40, 0.2, 0.28, 0.1]); continue; } }
       const e = 5, up = 1 / Math.hypot((r.ground(x + e, z) - y) / e, 1, (r.ground(x, z + e) - y) / e); town += tw / N;
       if (up < 0.62) continue; const g = 0.8 + 0.5 * hash(q + 0.9), t = 0.82 + 0.36 * hash(q + 0.13);
       if (h < wood * 0.82) { (hash(q + 0.55) < 0.14 + 0.5 * r.wet ? L.broad : L.pine).push([x, y - 0.25, z, g * (1.05 + 0.25 * r.wet), h * 40, t]); continue; }
@@ -403,14 +419,14 @@ export class RouteLand {
       else if (h > 0.93 && up < 0.97) { const k = 0.6 + 2.0 * hash(q + 0.5) ** 3; L.rock[Math.floor(hash(q + 0.3) * 5)].push([x, y + k * 0.15, z, k, h * 40, 0.42 * t, 0.4 * t, 0.36 * t]); }
     }
     // houses where the map has built-up land (the rows right on the street come from towns.js)
-    if (town > 0.01 || this._townNear(ix, iz, S)) for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
+    if (!ct && (town > 0.01 || this._townNear(ix, iz, S))) for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
       const q = ax * 31.7 + az * 71.3 + i * 3.1 + j * 17.9 + r.seed; if (hash(q) < 0.22) continue; if (j === 4) yield;
       const x = (ix + (i + 0.5 + (hash(q + 0.2) - 0.5) * 0.4) / 9) * S, z = (iz + (j + 0.5 + (hash(q + 0.6) - 0.5) * 0.4) / 9) * S, y = r.ground(x, z), a = r.hit.a, s = r.hit.s, tw = o[2]; if (tw < 0.5 || r.hit.sea > 0.1 || y < SEA + 1.4) continue;
       const v = r.village(s), big = this._cityAt(x, z), w = 8.5 + 4 * hash(q + 0.3), d = 8 + 3 * hash(q + 0.4), near = r.hit.w; if (a < near + 3.5 + w * 0.75 || (v > 0.02 && a < near + 38) || r.inTunnel(s, 20)) continue;
       const e = Math.max(Math.abs(r.ground(x + 6, z) - y), Math.abs(r.ground(x, z + 6) - y)); if (e > 3.6) continue; const fl = big && hash(q + 0.7) < big * 0.75 ? 3 + Math.floor(hash(q + 0.8) * 4) : 1 + Math.floor(hash(q + 0.8) * 2.4), rot = a < 140 ? r.heading(s) : hash(ax * 3.3 + az) * 1.5;
       this._house(wall, roof, x, y, z, w, d, fl, rot, q);
     }
-    yield; return { L, wall, roof };
+    yield; return { L, wall, roof, city };
   }
   _townNear(ix, iz, S) { const o = this.r.o; for (const [i, j] of [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) if (this.r.cover((ix + i) * S, (iz + j) * S, o)[2] > 0.4) return true; return false; }
   _cityAt(x, z) { let v = 0; for (const p of this.r.places) if (p.kind === 'city' || p.kind === 'town') { const w = p.w ??= this.r.toWorld(p.at), R = p.kind === 'city' ? 5000 : 1300; v = Math.max(v, 1 - ss(R * 0.4, R, Math.hypot(w[0] - x, w[1] - z))); } return v; }
@@ -429,13 +445,14 @@ export class RouteLand {
     list.forEach((e, i) => { im.setMatrixAt(i, M.compose(p.set(e[0], e[1], e[2]), q.setFromAxisAngle(Y, e[4]), s.set(e[3], e[3] * (tall ? 0.85 + 0.3 * hash(e[4]) : 1), e[3]))); if (e.length > 6) c.setRGB(e[5], e[6], e[7]); else c.setRGB(e[5] * 1.05, e[5], e[5] * 0.95); im.setColorAt(i, c); });
     im.castShadow = false; im.receiveShadow = shadow; im.matrixAutoUpdate = false; im.computeBoundingSphere(); void box; return im;
   }
-  _finishCell(c, { L, wall, roof }) {
+  _finishCell(c, { L, wall, roof, city }) {
     const X = this.X, G = protos(), S = scenicGeos(), put = (m, lod) => { if (!m) return; m.userData.lod = lod; c.meshes.push(m); this.g.add(m); };
     for (const k of ['pine', 'broad', 'cyp', 'pop']) { const m = this._instances(L[k], G[k][1], X.leaf, null, true, true); put(m, m && [G[k][0], G[k][1], 130, m.count]);
       if (m && this.cy.opt.shadows) { const q = new THREE.InstancedMesh(G[k][1], SHADOW_ONLY, 0); q.instanceMatrix = m.instanceMatrix; q.count = m.count; q.boundingSphere = m.boundingSphere; q.castShadow = true; q.matrixAutoUpdate = false; q.userData.sh = true; put(q); } }
     L.bush.forEach((l, v) => { const m = this._instances(l, S.bushFar[v], X.bush, null, true); put(m, m && [S.bush[v], S.bushTiny[v], 85, m.count, 420]); });
     L.rock.forEach((l, v) => { const m = this._instances(l, S.rockFar[v], X.granite, null, true); put(m, m && [S.rockFar[v], S.rockTiny[v], 120, m.count, 420]); });
     for (const [l, m] of [[wall, this.cy.mats.house], [roof, X.tile]]) if (l.length) { const g = mergeGeometries(l), q = new THREE.Mesh(g, m); g.computeBoundingSphere(); q.receiveShadow = true; q.castShadow = false; q.matrixAutoUpdate = false; q.userData.house = true; put(q); }
+    for (const [g, m, o] of city || []) { const q = new THREE.Mesh(g, m); q.receiveShadow = m !== this.cy.mats.pool; q.castShadow = false; q.matrixAutoUpdate = false; q.renderOrder = o.order || 0; q.userData.house = !!o.shadow; q.userData.near = o.near; put(q); }
   }
 
   // ---------------------------------------------------------------- per frame
@@ -468,7 +485,7 @@ export class RouteLand {
     if (lk !== this.lodKey) {
       this.lodKey = lk; const sh = this.cy.shade || { x, z, r: 14 };
       for (const c of this.cells.values()) { const d = Math.hypot(Math.max(0, Math.abs((c.i + 0.5) * 200 - x) - 100), Math.max(0, Math.abs((c.j + 0.5) * 200 - z) - 100)), ds = Math.hypot(Math.max(0, Math.abs((c.i + 0.5) * 200 - sh.x) - 100), Math.max(0, Math.abs((c.j + 0.5) * 200 - sh.z) - 100));
-        for (const m of c.meshes) { const l = m.userData.lod; if (l) { const g = d < l[2] * 0.35 ? l[0] : l[1]; if (m.geometry !== g) m.geometry = g; m.count = d > 380 ? Math.ceil(l[3] * 0.6) : l[3]; m.visible = !(l[4] && d > l[4]); } if (m.userData.sh || m.userData.house) { const on = ds < sh.r + 10; if (m.userData.sh) m.visible = on; m.castShadow = on && this.cy.opt.shadows; } } }
+        for (const m of c.meshes) { const l = m.userData.lod; if (l) { const g = d < l[2] * 0.35 ? l[0] : l[1]; if (m.geometry !== g) m.geometry = g; m.count = d > 380 ? Math.ceil(l[3] * 0.6) : l[3]; m.visible = !(l[4] && d > l[4]); } if (m.userData.near) m.visible = d < m.userData.near; if (m.userData.sh || m.userData.house) { const on = ds < sh.r + 10; if (m.userData.sh) m.visible = on; m.castShadow = on && this.cy.opt.shadows; } } }
     }
     void me; void smooth;
   }

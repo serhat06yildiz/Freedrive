@@ -74,8 +74,8 @@ export async function fetchShape(from, to) {
   return { coords: C, dist: r.distance, dur: r.duration, kinds, total: cum[C.length - 1] };
 }
 // ---------------------------------------------------------------- map tiles (web mercator)
-const TX = (lon, z) => (lon + 180) / 360 * 2 ** z, TY = (lat, z) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;
-const unY = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI, unX = (x, z) => x / 2 ** z * 360 - 180;
+export const TX = (lon, z) => (lon + 180) / 360 * 2 ** z, TY = (lat, z) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;
+export const unY = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI, unX = (x, z) => x / 2 ** z * 360 - 180;
 // the tiles within `pad` metres of a line
 export function tilesAlong(coords, z, pad) {
   const pl = plane(...coords[0]), set = new Map();
@@ -229,3 +229,60 @@ export async function fetchStops(coords, onStep) {
   }, onStep);
   return save(out);
 }
+// ---------------------------------------------------------------- towns in full: every street, its name, every building
+// The detailed tiles, only where the map shows a town within reach of the road. Returns { tiles, lines, names, buildings, pois } or null.
+const STREETS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service']), CITYMAX = 40;
+export async function fetchCity(coords, map, onStep) {
+  const z = 14, tpl = JSON.parse(localStorage.getItem('fd-freemap') || 'null')?.[0]; if (!tpl || !map?.cover) return null;
+  const o = new Float32Array(6), end = coords[coords.length - 1], ends = [coords[0], end].map((c) => [TX(c[0], z), TY(c[1], z)]), W = [], near = new Map(tilesAlong(coords, z, 650).map((t) => [t.join('/'), t]));
+  for (const t of tilesAlong([end, end], z, 1100)) near.set(t.join('/'), t);
+  for (const [x, y] of near.values()) {
+    let n = 0; for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if (map.cover(unX(x + (i + 0.5) / 8, z), unY(y + (j + 0.5) / 8, z), o)[2] > 0.4) n++;
+    const d = Math.min(...ends.map((e) => Math.hypot(x + 0.5 - e[0], y + 0.5 - e[1]))); if (n > 2 || d < 0.75 || Math.hypot(x + 0.5 - ends[1][0], y + 0.5 - ends[1][1]) < 1.2) W.push([x, y, d < 1.3 ? 1e3 - d : n]);
+  }
+  if (!W.length) return null; W.sort((a, b) => b[2] - a[2]);
+  const out = { z, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], bytes: 0, cut: Math.max(0, W.length - CITYMAX) };
+  await pool(W.slice(0, CITYMAX), 5, async ([x, y]) => {
+    let buf; try { buf = await kept(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), 'arrayBuffer'); } catch (e) { console.warn('sokak karosu', e); return; }
+    out.bytes += buf.byteLength; await wait(0); const n0 = out.lines.length;
+    for (const L of readTile(buf, ['transportation', 'transportation_name', 'building', 'poi'])) {
+      const E = L.extent, ll = ([a, b]) => [unX(x + a / E, z), unY(y + b / E, z)];
+      for (const f of L.features) {
+        const p = f.props;
+        if (L.name === 'transportation') { if (f.type === 2 && STREETS.has(p.class) && !(p.class === 'service' && p.service) && p.access !== false) for (const r of f.rings) for (const part of clipLine(r, E)) out.lines.push({ cls: p.class, ramp: !!p.ramp, one: p.oneway === 1, back: p.oneway === -1, br: p.brunnel === 'bridge', tun: p.brunnel === 'tunnel', city: true, line: part.map(ll) }); }
+        else if (L.name === 'transportation_name') { const n = p['name:tr'] || p.name; if (n && f.type === 2) for (const r of f.rings) out.names.push({ name: n, line: r.map(ll) }); }
+        else if (L.name === 'poi') { const g = f.rings[0]?.[0]; if (g && p.class === 'place_of_worship' && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) out.pois.push({ kind: 'cami', at: ll(g) }); }
+        else if (f.type === 3 && !p.hide_3d) {
+          const A = (r) => { let s = 0; for (let i = 0; i < r.length - 1; i++) s += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return s / 2; }; let sg = 0;
+          for (const r of f.rings) { const a = A(r); if (!sg) sg = Math.sign(a); if (Math.sign(a) !== sg || r.length < 4) continue; let cx = 0, cy = 0; for (let i = 0; i < r.length - 1; i++) { cx += r[i][0]; cy += r[i][1]; } cx /= r.length - 1; cy /= r.length - 1; if (cx < 0 || cx >= E || cy < 0 || cy >= E) continue; out.buildings.push({ h: p.render_height ?? 5, y0: p.render_min_height || 0, ring: r.slice(0, -1).map(ll) }); }      // each building belongs to the tile its middle lies in
+        }
+      }
+    }
+    if (out.lines.length > n0) out.tiles.add(x + '/' + y);      // a tile without a single road is no better than none
+  }, onStep);
+  return out.tiles.size ? out : null;
+}
+// the parts of a line inside its own tile (neighbours repeat what sticks out)
+function clipLine(r, E) {
+  const out = []; let part = []; const flush = () => { if (part.length > 1) out.push(part); part = []; };
+  for (let i = 1; i < r.length; i++) {
+    const a = r[i - 1], b = r[i]; let t0 = 0, t1 = 1; for (let k = 0; k < 2; k++) { const d = b[k] - a[k]; if (d === 0) { if (a[k] < 0 || a[k] > E) t1 = -1; continue; } const u = -a[k] / d, v = (E - a[k]) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+    if (t0 >= t1) { flush(); continue; } const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; if (!part.length || t0 > 0) { flush(); part.push(at(t0)); } part.push(at(t1)); if (t1 < 1) flush();
+  } flush(); return out;
+}
+// what the coarse tiles know of the side roads, less the parts the detailed tiles cover
+export function outsideCity(side, city) {
+  const z = city.z, out = [], inC = (p) => city.tiles.has(Math.floor(TX(p[0], z)) + '/' + Math.floor(TY(p[1], z)));
+  for (const s of side) {
+    let part = []; const flush = () => { if (part.length > 1) out.push({ ...s, line: part }); part = []; };
+    for (let i = 1; i < s.line.length; i++) { const a = s.line[i - 1], b = s.line[i], n = Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 0.0004)); for (let k = i > 1 ? 1 : 0; k <= n; k++) { const p = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]; if (inC(p)) flush(); else part.push(p); } }
+    flush();
+  } return out;
+}
+
+// address of the map tiles, asked for once
+export async function tileAddress() {
+  try { const t = JSON.parse(localStorage.getItem('fd-freemap') || 'null')?.[0]; if (t) { getJson(FREEMAP).then((j) => j.tiles && localStorage.setItem('fd-freemap', JSON.stringify(j.tiles))).catch(() => {}); return t; } } catch { /* storage blocked */ }
+  const j = await getJson(FREEMAP); try { localStorage.setItem('fd-freemap', JSON.stringify(j.tiles)); } catch { /* storage blocked */ } return j.tiles[0];
+}
+export const mapTile = async (tpl, z, x, y, layers) => readTile(await kept(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), 'arrayBuffer'), layers);

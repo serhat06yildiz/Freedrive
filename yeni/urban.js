@@ -9,7 +9,7 @@ import { UB, USW, UA, UBK, UA0, UDEP, UROW } from './canyon.js';
 import { detail } from './look.js';
 
 const hsh = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-const SHOPS = ['BAKKAL', 'FIRIN', 'BERBER', 'ECZANE', 'KASAP', 'MANAV', 'LOKANTA', 'KAHVEHANE', 'TERZİ', 'KUAFÖR', 'NALBUR', 'BÜFE',
+export const SHOPS = ['BAKKAL', 'FIRIN', 'BERBER', 'ECZANE', 'KASAP', 'MANAV', 'LOKANTA', 'KAHVEHANE', 'TERZİ', 'KUAFÖR', 'NALBUR', 'BÜFE',
   'PASTANE', 'ÇAY OCAĞI', 'EMLAK', 'KIRTASİYE', 'TEKEL BAYİ', 'OTO YEDEK PARÇA', 'ZÜCCACİYE', 'ŞARKÜTERİ', 'DÖNER', 'PİDE SALONU', 'TELEFONCU', 'KUYUMCU',
   'ÇİÇEKÇİ', 'BALIKÇI', 'KAFE', 'OTEL', 'BANKA', 'SİGORTA', 'DİŞ KLİNİĞİ', 'VETERİNER', 'OPTİK', 'AYAKKABI', 'GİYİM', 'FOTOĞRAFÇI',
   'MOBİLYA', 'BEYAZ EŞYA', 'KUNDURACI', 'LASTİKÇİ', 'KEBAPÇI', 'TATLICI', 'KURUYEMİŞ', 'OYUNCAK', 'MANAV', 'FIRIN', 'ECZANE', 'BAKKAL'];
@@ -21,7 +21,7 @@ function canvas(w, h, draw) { const c = document.createElement('canvas'); c.widt
 function tex(c, rep = true) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 
 const M = {};
-function mats(cy) {
+export function mats(cy) {
   if (M.ready) return M;
   M.ready = true;
   // apartment facades: 4 x 4 tiles of 3 x 3 m, three window styles; the emissive map lights some windows at night

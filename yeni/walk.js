@@ -11,13 +11,14 @@ export class Walk {
   constructor(o) { Object.assign(this, o); this.on = false; this.x = this.z = this.y = 0; this.yaw = this.face = 0; this.pitch = -0.08; this.jx = this.jy = 0; this.v = 0; this.ph = 0; this.id = -1; this.look = new Set(); this.lean = 0; }
   // may one get out here? Only once the car stands clear of the lanes
   can() {
-    const s = this.sim, c = this.canyon; if (s.speed > 0.6) return false; const L = c.locate(s.x, s.z), l = c.layout(L.s); if (c.route && c.route.inTunnel(L.s, 5)) return false;
+    const s = this.sim, c = this.canyon; if (s.speed > 0.6) return false; if (c.route && c.off) return true; const L = c.locate(s.x, s.z), l = c.layout(L.s); if (c.route && c.route.inTunnel(L.s, 5)) return false;
     const lane = l.stone > 0.5 ? l.mh + 3.4 : l.mh + 7 - 3.4 * l.nar + 3.5 * (l.l3 || 0); return l.p < 0.2 && Math.abs(L.d) > lane - 0.25;
   }
   // how high one stands at a point, and whether one can: { y, stop }
   floor(x, z, o = {}) {
     const c = this.canyon, r = c.route, L = c.locate(x, z), l = c.layout(L.s), sg = L.d >= 0 ? 1 : -1, w = sg > 0 ? l.rL : l.rR, a = Math.abs(L.d), ry = c.yAt(L.s); o.L = L; o.w = w; o.a = a; o.sg = sg; o.stop = false; o.soft = false;
     const q = r && r.view(L.s), bay = q && q.side === sg ? q : null; o.bay = bay && Math.abs(L.s - bay.s) < 33 ? bay : null;
+    const T = r && r.city; if (T) { if (T.hit(x, z, 0.32)) o.stop = true; const on = c._on(L) && Math.abs(ry - this.y) < 3.2 && a < (sg > 0 ? l.eL : l.eR); if (!on) { const st = T.street(x, z, this.y || null); if (st) { o.y = st.y; o.soft = false; return o; } if (!c._on(L) || (a < w && !c.route.soft(L.s))) void 0; if (a >= w || !c._on(L)) { o.y = r.ground(x, z) + 0.02; o.soft = true; return o; } } }
     if (a < w - 0.1 || !r) { o.y = ry + (bay && a > w - 2.9 && w - (sg > 0 ? l.eL : l.eR) > 3 ? 0.1 : 0.03); if (!r && a > w - 0.55) o.stop = true; return o; }
     const g = r.ground(x, z), sea = r.hit.sea, lake = r.o[5]; o.y = ry - 0.05 + (g - ry + 0.05) * ss(w - 0.1, w + 2.4, a); o.soft = a > w + 1; if (o.y < SEA + 0.3 || sea > 0.75 || lake > 0.45) o.stop = true; return o;
   }

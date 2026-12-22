@@ -1,6 +1,7 @@
 // "Rota": the player names a start and a destination, everything else is fetched and built on the spot.
-import { fetchShape, fetchLand, fetchMap, fetchStops, findPlace, tidyStore, tilesAlong, RouteError } from './route-data.js';
+import { fetchShape, fetchLand, fetchMap, fetchCity, outsideCity, fetchStops, findPlace, tidyStore, tilesAlong, RouteError } from './route-data.js';
 import { Route } from './route.js';
+import { PickMap } from './pickmap.js';
 
 const $ = (id) => document.getElementById(id), MAXKM = 650;
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
@@ -22,6 +23,8 @@ export async function makeRoute(from, to, onStep) {
   let a = 0, b = 0; const show = () => onStep(`Dağlar, deniz ve kasabalar indiriliyor… ${Math.round((a + b) * 50)}%`, 0.08 + (a + b) * 0.36);
   const n = tilesAlong(shape.coords, 12, 1500).length; void n;
   const [land, map] = await Promise.all([fetchLand(shape.coords, (i, m) => { a = i / m; show(); }, { pad: 1500 }), fetchMap(shape.coords, (i, m) => { b = i / m; show(); }, { areas: false, mainOnly: true }).catch((e) => { console.warn('harita', e); b = 1; return null; })]);
+  // the towns on the way in full, street by street; without them it stays the road alone
+  if (map) { map.city = await fetchCity(shape.coords, map, (p) => onStep(`Sokaklar ve binalar indiriliyor… ${Math.round(p * 100)}%`, 0.8 + 0.02 * p)).catch((e) => { console.warn('sokaklar', e); return null; }); if (map.city) map.side = outsideCity(map.side, map.city); }
   onStep('Gişeler, tesisler ve benzinlikler aranıyor…', 0.8); const stops = await fetchStops(shape.coords, (i, m) => onStep(`Gişeler, tesisler ve benzinlikler aranıyor… ${Math.round(i / m * 100)}%`, 0.8 + 0.05 * i / m)).catch((e) => { console.warn('tesis', e); return null; });
   onStep('Ufuktaki dağlar indiriliyor…', 0.86); let mid = null, far = null; try { [mid, far] = await Promise.all([fetchLand(shape.coords, null, { z: 9, pad: 28000, q: 4 }), fetchLand(shape.coords, null, { z: 7, pad: 66000, q: 4 })]); } catch (e) { console.warn('ufuk', e); }
   onStep('Yol kuruluyor…', 0.9); await nextPaint(); tidyStore();
@@ -43,6 +46,11 @@ export class Trip {
         list.hidden = false; list.innerHTML = R.length ? R.slice(0, 5).map((p, i) => `<button data-i="${i}"><b>${esc(p.name)}</b><span>${esc(p.where)}</span></button>`).join('') : `<p>${err ? esc(reason(err)) : 'Böyle bir yer bulunamadı'}</p>`;
         for (const b of list.querySelectorAll('button')) { b.addEventListener('pointerdown', (e) => e.preventDefault()); b.addEventListener('click', () => choose(R[+b.dataset.i])); }
       };
+      $('r' + k + 'm').addEventListener('click', async () => {      // pick it on the map: from what is typed, else near the other end, else the whole country
+        if (this.working) return; el.blur(); close(); const o = this.pick[k === 'from' ? 'to' : 'from'], q = el.value.trim(); let at = this.pick[k]?.at, zoom = 14.6; if (!at && q.length > 1) { try { at = (await findPlace(q))[0]?.at; } catch { /* the map opens all the same */ } }
+        if (!at && o) { at = o.at; zoom = 12.5; } if (!at) { at = [33.6, 39.2]; zoom = Math.max(4.8, Math.log2(innerWidth / 512 * 360 / 19)); }
+        (this.map ??= new PickMap()).show({ title: k === 'from' ? 'Nereden başlayalım?' : 'Nereye gidelim?', ok: k === 'from' ? 'Buradan başla' : 'Buraya git', at, zoom, other: o?.at, done: choose });
+      });
       el.addEventListener('input', () => { this.pick[k] = null; this.show(); clearTimeout(t); t = setTimeout(ask, 350); });
       el.addEventListener('focus', () => { el.select(); }); el.addEventListener('blur', () => { my++; clearTimeout(t); setTimeout(close, 120); });
       el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { const b = list.querySelector('button'); if (b) b.click(); else ask(); } });
