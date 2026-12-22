@@ -14,6 +14,7 @@ import { parseModel, modSave, modDelete, modLoadAll } from './mods.js';
 import { Track, TRACK_W, WALL } from './track.js';
 import { Canyon } from './canyon.js';
 import { Trip } from './trip.js';
+import { wholeMap, STOPNAME } from './routemap.js';
 import { Birds } from './life.js';
 import { Snowfall, seaUniforms, backUniforms, setVillageGlow, rememberGlow } from './scenic.js';
 import { scenicW, scenicNear, headingAt } from './canyon.js';
@@ -761,7 +762,7 @@ function drawMap() {
     g.fillStyle = '#ff3b30'; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(-5, 6); g.closePath(); g.fill(); g.restore();
     return;
   }
-  canyon.drawMap(g, W, H, { x: sim.x, z: sim.z }, isTouch ? 260 : 340);
+  canyon.drawMap(g, W, H, { x: sim.x, z: sim.z }, canyon.route ? 1100 : isTouch ? 260 : 340);
   g.save(); g.translate(W / 2, H / 2); g.rotate((canyon.route ? 0 : Math.PI) - sim.psi);
   g.fillStyle = '#ff3b30'; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(-5, 6); g.closePath(); g.fill(); g.restore();
 }
@@ -1099,9 +1100,12 @@ const place = () => (loc === 'canyon' && canyon.route ? 'route' : loc);
 const placeName = () => (place() === 'route' ? canyon.route.title : LOCNAME[loc] || '');
 // how far it still is, where the next town is; and the moment of arrival
 let tripT = 0, arrived = false;
+// the next filling station, rest area and toll, the nearest first
+function stopLine(r, s, km) { const L = [], seen = {}; for (const q of r.stops) if (q.s > s - 20 && q.kind !== 'gantry' && !seen[q.kind]) { seen[q.kind] = 1; L.push(STOPNAME[q.kind] + ' ' + km(Math.max(0, q.s - s))); if (L.length === 2) break; } return L.length ? '\n' + L.join('  ·  ') : ''; }
+function showRouteMap() { const r = canyon.route; for (const id of ['rmapP', 'rmapD']) { const c = $(id), on = !!r && loc === 'canyon'; c.parentElement.hidden = !on; if (on) wholeMap(c, r, running ? Math.max(0, canyon.sAt(canyon.ni)) : canyon.startS); } }
 function tripHud() {
   const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), left = Math.max(0, r.len - s), km = (m) => (m < 9950 ? (m / 1000).toFixed(1).replace('.', ',') : Math.round(m / 1000)) + ' km', nx = r.places.find((p) => p.s > s + 250 && p.kind !== 'hamlet' && p.name !== r.to.name && p.s < r.len - 1500);
-  setText('lap', r.to.name + ' ' + km(left) + (nx ? '  ·  ' + nx.name + ' ' + km(nx.s - s) : ''));
+  setText('lap', r.to.name + ' ' + km(left) + (nx ? '  ·  ' + nx.name + ' ' + km(nx.s - s) : '') + stopLine(r, s, km));
   if (!arrived && left < 60) { arrived = true; say(r.to.name + '. Vardın!', 'gold'); trip.save(0); tripT = 1e12; }
   if (running && performance.now() > tripT + 5000 && !arrived) { tripT = performance.now(); trip.save(s); }
 }
@@ -1122,7 +1126,7 @@ function renderGarage() {
   $('livs').innerHTML = segHTML(LIVERIES, livery);
   const guest = !!(net.game && !net.game.isHost);
   for (const b of document.querySelectorAll('.place')) { const on = b.dataset.l === (routeOpen ? 'route' : place()); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.disabled = guest || !!(net.game && b.dataset.l !== 'track'); }
-  $('route').hidden = !routeOpen && place() !== 'route';
+  $('route').hidden = !routeOpen && place() !== 'route'; showRouteMap();
   $('todRow').innerHTML = segHTML(Object.entries(TODNAME), todMode);
   $('physRow').innerHTML = segHTML([['drift', 'Drift'], ['real', 'Gerçekçi']], physMode);
   $('optwhy').textContent = physMode === 'real' ? 'Araba gerçekte nasılsa öyle davranır. Çekiş kontrolünü Ayarlar bölümünden değiştirebilirsin.' : 'Kaydırması kolay, açıyı gazla taşırsın.';
@@ -1150,6 +1154,7 @@ function showTab(t) {
   for (const p of document.querySelectorAll('#panes section')) p.hidden = p.dataset.pane !== t;
   $('panes').scrollTop = 0;
   if (t === 'online') renderOnline();
+  showRouteMap();
 }
 // ------------------------------------------------------------ own models (mods.js): stay in this browser only
 const modRecs = {};
@@ -1240,7 +1245,7 @@ const trip = new Trip({
 
 // ---- menu <-> play <-> pause
 const relax = () => { held.clear(); slide = null; for (const b of document.querySelectorAll('.btn.on')) b.classList.remove('on'); audio?.send({ p: { thr: 0 } }); };
-function openPanel(play, tab) { document.body.classList.toggle('inplay', play); $('start').textContent = play ? 'DEVAM ET' : 'BAŞLA'; $('intro').hidden = false; $('hud').hidden = true; menuBox.w = 0; showTab(tab); }
+function openPanel(play, tab) { document.body.classList.toggle('inplay', play); $('start').textContent = play ? 'DEVAM ET' : 'BAŞLA'; $('intro').hidden = false; $('hud').hidden = true; menuBox.w = 0; showTab(tab); showRouteMap(); }
 function pause() {
   if (!running || paused) return;
   relax(); paused = !net.game;                  // with friends in the game the world keeps going, only the panel opens

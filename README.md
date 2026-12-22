@@ -28,10 +28,11 @@ Oyuncu iki yer yazar, aradaki gerçek yol tarayıcıda kendiliğinden kurulur. D
 | `route-data.js`, `mvt.js` | Yer arama, yolun çizgisi, yükseklik ve harita karolarını indirir, cihazda saklar |
 | `route.js` | Çizgiden sürülebilir yol, eğim, köprü, tünel, kasaba; çevredeki arazi, deniz, ağaç ve evler |
 | `routeside.js` | Bariyer, banket, köprü, tünel, tabela |
+| `routemap.js` | Küçük harita ve tüm rota haritası, gişe / tesis / benzinlik simgeleri |
 | `trip.js` | Menüdeki rota seçimi ve kaldığın yerden devam |
 | `rota.html` | Veri servislerini deneme sayfası |
 
-Veri: © OpenStreetMap katkıcıları, OpenMapTiles, OpenFreeMap. Yol: OSRM. Yükseklik: Mapzen Terrain Tiles (AWS). Yer arama: Open-Meteo / GeoNames, yedek Photon.
+Veri: © OpenStreetMap katkıcıları, OpenMapTiles, OpenFreeMap. Yol: OSRM. Yükseklik: Mapzen Terrain Tiles (AWS). Gişe, tesis, benzinlik: Overpass, yedek OpenFreeMap z14. Yer arama: Open-Meteo / GeoNames, yedek Photon.
 Logodaki yazı Exo 2 (SIL OFL) harflerinden çizildi.
 
 ## Yayına göndermeden önce

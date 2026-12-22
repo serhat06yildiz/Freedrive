@@ -61,10 +61,17 @@ export function resample(P, step) {
 }
 
 export async function fetchShape(from, to) {
-  const d = await kept(`${OSRM}${from.map((v) => v.toFixed(5)).join(',')};${to.map((v) => v.toFixed(5)).join(',')}?overview=full&geometries=geojson&steps=false`, 'json');
+  const d = await kept(`${OSRM}${from.map((v) => v.toFixed(5)).join(',')};${to.map((v) => v.toFixed(5)).join(',')}?overview=full&geometries=geojson&steps=true`, 'json');
   const r = d.routes && d.routes[0];
   if (!r || !r.geometry || r.geometry.coordinates.length < 2) throw new RouteError('empty', 'iki nokta arasında yol bulunamadı');
-  return { coords: r.geometry.coordinates, dist: r.distance, dur: r.duration };
+  // what kind of road it is, from where on: { d: metres from the start, at, mot, toll, tunnel, ramp }
+  const C = r.geometry.coordinates, kx = Math.cos(C[0][1] * Math.PI / 180), cum = new Float64Array(C.length), kinds = []; let i = 0, last = '';
+  for (let k = 1; k < C.length; k++) cum[k] = cum[k - 1] + Math.hypot((C[k][0] - C[k - 1][0]) * Math.cos(C[k][1] * Math.PI / 180), C[k][1] - C[k - 1][1]) * 111195; void kx;
+  for (const leg of r.legs || []) for (const st of leg.steps || []) { const ramp = /ramp/.test(st.maneuver?.type || ''); for (const q of st.intersections || []) {
+    let b = 1e9, bi = i; for (let k = i; k < Math.min(C.length, i + 4000); k++) { const e = Math.abs(C[k][0] - q.location[0]) + Math.abs(C[k][1] - q.location[1]); if (e < b) { b = e; bi = k; if (e < 3e-6) break; } } i = bi;
+    const c = q.classes || [], v = { mot: c.includes('motorway'), toll: c.includes('toll'), tunnel: c.includes('tunnel'), ramp }, key = JSON.stringify(v); if (key !== last) { last = key; kinds.push({ d: cum[i], at: C[i], ...v }); }
+  } }
+  return { coords: C, dist: r.distance, dur: r.duration, kinds, total: cum[C.length - 1] };
 }
 // ---------------------------------------------------------------- map tiles (web mercator)
 const TX = (lon, z) => (lon + 180) / 360 * 2 ** z, TY = (lat, z) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;
@@ -107,7 +114,7 @@ export async function fetchMap(coords, onStep, { z = 12, pad = 1500, areas = tru
       const ll = ([a, b]) => [unX(x + a / L.extent, z), unY(y + b / L.extent, z)];
       for (const f of L.features) {
         const p = f.props;
-        if (L.name === 'transportation') { if (ROADS.has(p.class) && !p.ramp && (!mainOnly || p.class === 'motorway' || p.class === 'trunk')) for (const r of f.rings) out.roads.push({ cls: p.class, line: r.map(ll) }); if (ROADS.has(p.class) && (p.brunnel === 'tunnel' || p.brunnel === 'bridge')) for (const r of f.rings) out[p.brunnel + 's'].push({ line: r.map(ll) }); }
+        if (L.name === 'transportation') { if (ROADS.has(p.class) && !p.ramp && (!mainOnly || p.class === 'motorway' || p.class === 'trunk')) for (const r of f.rings) out.roads.push({ cls: p.class, one: p.oneway === 1, line: r.map(ll) }); if (ROADS.has(p.class) && (p.brunnel === 'tunnel' || p.brunnel === 'bridge')) for (const r of f.rings) out[p.brunnel + 's'].push({ line: r.map(ll) }); }
         else if (L.name === 'place') { const n = p['name:tr'] || p.name; if (n && ['city', 'town', 'village', 'suburb', 'hamlet'].includes(p.class)) { const at = ll(f.rings[0][0]), k = n + at.map((v) => v.toFixed(2)); if (!seen.has(k)) { seen.add(k); out.places.push({ name: n, kind: p.class, at }); } } }
         else {
           const kind = L.name === 'water' ? (p.class === 'ocean' ? 'sea' : p.class === 'swimming_pool' ? null : 'water') : L.name === 'landuse' ? (['residential', 'commercial', 'industrial', 'retail', 'suburb', 'quarter', 'neighbourhood'].includes(p.class) ? 'town' : null) : { wood: 'wood', forest: 'wood', farmland: 'farm', grass: 'grass', rock: 'rock', sand: 'sand', wetland: 'water', ice: 'ice' }[p.class] || null;
@@ -189,4 +196,29 @@ export async function findPlace(q) {
   } catch (e) { if (e.kind !== 'network' && e.kind !== 'http' && e.kind !== 'timeout' && e.kind !== 'limit') throw e; }
   const d = await getJson(`https://photon.komoot.io/api/?limit=8&lat=39&lon=33&q=${encodeURIComponent(q)}`, { timeout: 9000 });
   return (d.features || []).map((f) => ({ name: f.properties.name, where: [f.properties.county, f.properties.state, f.properties.countrycode !== 'TR' && f.properties.country].filter(Boolean).join(', '), at: f.geometry.coordinates })).filter((r) => r.name);
+}
+// ---------------------------------------------------------------- places to stop at
+// [{ kind: 'toll' | 'gantry' | 'rest' | 'fuel', name, at }] near the road. Overpass knows them all in one small answer; when it
+// is busy, the detailed map tiles along the road tell where the toll booths and filling stations are.
+export async function fetchStops(coords, onStep) {
+  const pl = plane(...coords[Math.floor(coords.length / 2)]), P = coords.map(pl.to), keep = [P[0]];
+  for (let a = 0; a < P.length - 1;) { let b = a + 1; for (let k = a + 2; k < Math.min(P.length, a + 160); k++) { const dx = P[k][0] - P[a][0], dy = P[k][1] - P[a][1], L = Math.hypot(dx, dy) || 1; let e = 0; for (let j = a + 1; j < k; j++) e = Math.max(e, Math.abs((P[j][0] - P[a][0]) * dy - (P[j][1] - P[a][1]) * dx) / L); if (e > 70 || L > 9000) break; b = k; } keep.push(P[b]); a = b; }
+  const line = keep.map(pl.from).map(([o, a]) => a.toFixed(4) + ',' + o.toFixed(4)).join(','), out = [];
+  const q = `[out:json][timeout:25];(nwr(around:330,${line})[amenity=fuel];nwr(around:380,${line})[highway~"^(services|rest_area)$"];node(around:130,${line})[barrier=toll_booth];node(around:130,${line})[highway=toll_gantry];);out tags center;`;
+  let key = 0; for (let i = 0; i < q.length; i++) key = (key * 31 + q.charCodeAt(i)) >>> 0; const slot = 'https://freedrive.invalid/stops/' + key.toString(36);
+  try { const c = await caches.open(STORE), h = await c.match(slot); if (h) return await h.json(); } catch { /* no storage */ }
+  const save = async (v) => { try { await (await caches.open(STORE)).put(slot, new Response(JSON.stringify(v))); } catch { /* no storage */ } return v; };
+  for (const url of OVERPASS) {
+    try {
+      const d = await getJson(url, { timeout: 16000, method: 'POST', body: new URLSearchParams({ data: q }) }); if (!Array.isArray(d.elements) || (d.remark && !d.elements.length)) continue;
+      for (const e of d.elements) { const t = e.tags || {}, at = [e.lon ?? e.center?.lon, e.lat ?? e.center?.lat]; if (at[0] === undefined) continue; out.push({ kind: t.barrier === 'toll_booth' ? 'toll' : t.highway === 'toll_gantry' ? 'gantry' : t.amenity === 'fuel' ? 'fuel' : 'rest', name: t.name || '', at }); }
+      return save(out);
+    } catch { /* the next one */ }
+  }
+  const tpl = JSON.parse(localStorage.getItem('fd-freemap') || 'null')?.[0]; if (!tpl) throw new RouteError('network', 'tesis bilgisi alınamadı');
+  await pool(tilesAlong(coords, 14, 160), 6, async ([x, y]) => {
+    const buf = await get(tpl.replace('{z}', 14).replace('{x}', x).replace('{y}', y), 'arrayBuffer');
+    for (const L of readTile(buf, ['poi'])) for (const f of L.features) { const p = f.props, k = p.subclass === 'toll_booth' || p.class === 'toll_booth' ? 'toll' : p.class === 'fuel' || p.subclass === 'fuel' ? 'fuel' : null, g = f.rings[0]?.[0]; if (k && g) out.push({ kind: k, name: p['name:tr'] || p.name || '', at: [unX(x + g[0] / L.extent, 14), unY(y + g[1] / L.extent, 14)] }); }
+  }, onStep);
+  return save(out);
 }

@@ -1,5 +1,5 @@
 // "Rota": the player names a start and a destination, everything else is fetched and built on the spot.
-import { fetchShape, fetchLand, fetchMap, findPlace, tidyStore, tilesAlong, RouteError } from './route-data.js';
+import { fetchShape, fetchLand, fetchMap, fetchStops, findPlace, tidyStore, tilesAlong, RouteError } from './route-data.js';
 import { Route } from './route.js';
 
 const $ = (id) => document.getElementById(id), MAXKM = 650;
@@ -20,9 +20,10 @@ export async function makeRoute(from, to, onStep) {
   let a = 0, b = 0; const show = () => onStep(`Dağlar, deniz ve kasabalar indiriliyor… ${Math.round((a + b) * 50)}%`, 0.08 + (a + b) * 0.36);
   const n = tilesAlong(shape.coords, 12, 1500).length; void n;
   const [land, map] = await Promise.all([fetchLand(shape.coords, (i, m) => { a = i / m; show(); }, { pad: 1500 }), fetchMap(shape.coords, (i, m) => { b = i / m; show(); }, { areas: false, mainOnly: true }).catch((e) => { console.warn('harita', e); b = 1; return null; })]);
-  onStep('Yol kuruluyor…', 0.84); await nextPaint(); tidyStore();
+  onStep('Gişeler, tesisler ve benzinlikler aranıyor…', 0.8); const stops = await fetchStops(shape.coords, (i, m) => onStep(`Gişeler, tesisler ve benzinlikler aranıyor… ${Math.round(i / m * 100)}%`, 0.8 + 0.05 * i / m)).catch((e) => { console.warn('tesis', e); return null; });
+  onStep('Yol kuruluyor…', 0.86); await nextPaint(); tidyStore();
   let seed = 7; for (const c of from.name + to.name) seed = (seed * 31 + c.charCodeAt(0)) % 9973;
-  const r = new Route({ from, to, shape, land, map, seed: seed / 100 }); r.noMap = !map; return r;
+  const r = new Route({ from, to, shape, land, map, stops, seed: seed / 100 }); r.noMap = !map; return r;
 }
 export const reason = (e) => WHY[e.kind] || (e instanceof RouteError && (e.kind === 'far' || e.kind === 'near') ? e.message : e instanceof RouteError ? 'Bu iki yer arasında yol bulunamadı. Başka bir yer dene.' : 'Rota kurulamadı, tekrar dene.');
 
@@ -54,7 +55,8 @@ export class Trip {
     const ok = $('rfrom').value.trim() && $('rto').value.trim(); $('rgo').disabled = !ok || this.working;
     const v = read('fd-route', null), c = $('rcont'), r = this.route; c.hidden = !(v && v.s > 400 && !(r && r.from.name === v.from.name && r.to.name === v.to.name)); if (!c.hidden) c.textContent = `Devam et: ${v.from.name} → ${v.to.name}, ${Math.round(v.s / 1000)}. km`;
   }
-  info(r) { let bends = 0, on = false; for (let s = 0; s < r.len; s += 10) { const k = Math.abs(r.curvature(s)) > 1 / 90; if (k && !on) bends++; on = k; } return `${r.title}: ${Math.round(r.len / 1000)} km, ${bends} viraj, en yüksek yer ${Math.round(r.top)} m.${r.noMap ? ' Kasaba ve orman bilgisi alınamadı, yol onlarsız kuruldu.' : ''}`; }
+  count(r) { const n = (k) => r.stops.filter((q) => q.kind === k).length, L = [[n('toll'), 'gişe'], [n('rest'), 'dinlenme tesisi'], [n('fuel'), 'benzinlik']].filter((q) => q[0]).map((q) => q.join(' ')); return L.length ? L.join(', ') + (r.stopsKnown ? '.' : ' (gerçek yerleri alınamadı, araya serpiştirildi).') : ''; }
+  info(r) { let bends = 0, on = false; for (let s = 0; s < r.len; s += 10) { const k = Math.abs(r.curvature(s)) > 1 / 90; if (k && !on) bends++; on = k; } return `${r.title}: ${Math.round(r.len / 1000)} km, ${bends} viraj, en yüksek yer ${Math.round(r.top)} m. ${this.count(r)}${r.noMap ? ' Kasaba ve orman bilgisi alınamadı, yol onlarsız kuruldu.' : ''}`; }
   async build(s = 0) {
     if (this.working || this.guest()) return; this.working = true; this.show(); this.msg(''); document.activeElement?.blur?.();
     try {

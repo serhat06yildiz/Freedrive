@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const GREEN = '#0d6b3c', BLUE = '#1c4f9e';
 const texCache = new Map();
-function canvasTex(key, w, h, draw) {
+export function canvasTex(key, w, h, draw) {
   if (texCache.has(key)) return texCache.get(key);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
@@ -30,13 +30,13 @@ function motorwayIcon(g, x, y, s, crossed) {
   if (crossed) { g.strokeStyle = '#d0202a'; g.lineWidth = 12; g.beginPath(); g.moveTo(-52, 52); g.lineTo(52, -48); g.stroke(); }
   g.restore();
 }
-function fuelIcon(g, x, y, s) {
+export function fuelIcon(g, x, y, s) {
   g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = '#fff';
   g.fillRect(-22, -36, 34, 72); g.fillStyle = BLUE; g.fillRect(-15, -28, 20, 18); g.fillStyle = '#fff';
   g.fillRect(12, -20, 14, 6); g.fillRect(22, -20, 6, 40); g.fillRect(14, 16, 14, 6);
   g.restore();
 }
-function cutleryIcon(g, x, y, s) {
+export function cutleryIcon(g, x, y, s) {
   g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = '#fff';
   for (const dx of [-26, -18, -10]) g.fillRect(dx, -38, 4, 26);
   g.fillRect(-26, -14, 20, 6); g.fillRect(-19, -10, 6, 48);
@@ -47,7 +47,7 @@ function cutleryIcon(g, x, y, s) {
 export function signTex(key, w, h, bg, draw) { return canvasTex('sign:' + key, w, h, (g) => { panel(g, w, h, bg); draw(g, w, h); }); }
 export const text = (g, t, x, y, px, align = 'center', col = '#fff', wgt = 700) => { g.fillStyle = col; g.font = FONT(px, wgt); g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y); };
 
-const SIGNS = {
+export const SIGNS = {
   toll: (dist) => signTex('toll' + dist, 768, 384, GREEN, (g, w, h) => {
     text(g, 'GİŞELER', w / 2 - 40, 120, 104);
     g.fillStyle = '#fff'; rounded(g, w - 210, 70, 150, 100, 14); g.fill(); text(g, 'HGS', w - 135, 121, 58, 'center', GREEN, 800);
@@ -84,6 +84,9 @@ const SIGNS = {
     g.save(); g.translate(w - 110, 120); g.rotate(Math.PI * 0.75); g.fillStyle = '#fff'; g.fillRect(-10, -50, 20, 70); g.beginPath(); g.moveTo(-36, -40); g.lineTo(36, -40); g.lineTo(0, -82); g.fill(); g.restore();
     text(g, 'AKARYAKIT · MARKET', w / 2, 240, 40);
   }),
+  fuel: (dist) => signTex('fuel' + dist, 512, 420, BLUE, (g, w, h) => { fuelIcon(g, w / 2, 160, 2.2); text(g, dist, w / 2, 350, 76); }),
+  hgsFree: () => signTex('hgsfree', 1536, 320, GREEN, (g, w, h) => { g.fillStyle = '#fff'; rounded(g, 90, 80, 300, 160, 22); g.fill(); text(g, 'HGS', 240, 164, 104, 'center', GREEN, 800); text(g, 'SERBEST GEÇİŞ', w / 2 + 190, 164, 104); }),
+  named: (n, dist, green) => signTex('named' + n + dist + green, 768, 420, green ? GREEN : BLUE, (g, w, h) => { fuelIcon(g, 150, 130, 1.35); cutleryIcon(g, 330, 133, 1.3); text(g, 'WC', 520, 133, 84); let p = 66; g.font = FONT(p); while (p > 30 && g.measureText(n).width > w - 70) { p -= 3; g.font = FONT(p); } text(g, n, w / 2, 262, p); text(g, dist, w / 2, 360, 66); }),
   speed: (v) => canvasTex('speed' + v, 256, 256, (g, w, h) => {
     g.fillStyle = '#fff'; g.beginPath(); g.arc(128, 128, 124, 0, 7); g.fill();
     g.fillStyle = '#d0202a'; g.beginPath(); g.arc(128, 128, 124, 0, 7); g.arc(128, 128, 96, 0, 7, true); g.fill();
@@ -308,7 +311,7 @@ function tickPlaza(cy, P, dt, me, meL) {
 }
 
 // ---------------------------------------------------------------- rest area
-function tree(B, m, x, y, z, s = 1) {
+export function tree(B, m, x, y, z, s = 1) {
   const t = new THREE.CylinderGeometry(0.18 * s, 0.25 * s, 2.6 * s, 6); t.translate(x, y + 1.3 * s, z); B.add(m.trunk, t);
   const c = new THREE.IcosahedronGeometry(1.9 * s, 1); c.scale(1, 1.15, 1); c.translate(x, y + 3.6 * s, z); B.add(m.leaf, c);
 }

@@ -11,6 +11,7 @@ import { detail, asphaltTex, rockTex2, groundTex2 } from './look.js';
 import { Stub, STUB_LEN, Interchange, warm as warmJunction } from './junction.js';
 import { warm as warmScenic, SEA, scenicWork, buildScenic, Backdrop, Sea, grit, smooth } from './scenic.js';
 import { RouteLand, landMat, STEP } from './route.js';
+import { smallMap } from './routemap.js';
 import { routeSteps, routeWarm } from './routeside.js';
 import { sheepHerd, Crowd, fieldRects, inFields, farmland, warm as warmLife } from './life.js';
 
@@ -288,9 +289,8 @@ function straightW(s) {
 }
 export function layout(s, o = {}) {
   if (RT) {
-    const nar = RT.narrow(s), v = RT.village(s), e = 7.9 - 3.4 * nar;
-    o.nar = nar; o.stone = v; o.coast = o.snowy = o.lay = o.mot = o.p = o.dv = o.mh = o.l3 = o.lot = o.urb = o.city = o.uW = o.fkO = o.fkSide = 0; o.sT = o.sE = o.sR = o.kind = null;
-    o.eL = o.eR = e; o.rL = o.rR = RT.half(s); o.n = nar > 0.35 ? 1 : 2; return o;
+    RT.sec(s, o); o.stone = o.v; o.l3 = o.mot; o.coast = o.snowy = o.lay = o.urb = o.city = o.uW = o.fkO = o.fkSide = 0; o.sT = o.sE = o.sR = o.kind = null;
+    o.eL = o.eR = o.e; o.rL = o.hl; o.rR = o.hr; o.n = o.mot > 0.95 ? 3 : o.nar > 0.35 ? 1 : 2; return o;
   }
   const m = motorNear(s);
   let mot = 0, p = 0, mz = 0;
@@ -1504,7 +1504,8 @@ export class Canyon {
       c.wheel = (c.wheel || 0) + c.v * dt / 0.4;
       { const nr = (c.x - x0) ** 2 + (c.z - z0) ** 2 < 170 * 170; for (const w of c.obj.wheels || []) { w.pivot.visible = nr; if (nr) w.spin.rotation.x = c.wheel; } }     // a wheel is not visible from further off
       const sx = Math.sin(c.psi), sz = Math.cos(c.psi);
-      for (const q of c.col) { q.x = c.x + sx * q.off; q.z = c.z + sz * q.off; obs.push(q); }
+      const level = !RT || Math.abs(c.obj.root.position.y - this.yAt(sMe)) < 3.8 || Math.abs((c.dyn ? c.dS : c.s) - sMe) < 60;      // not the ones on the bridge overhead
+      for (const q of c.col) { q.x = c.x + sx * q.off; q.z = c.z + sz * q.off; if (level) obs.push(q); }
     }
     // the player closes up behind someone dawdling in a passing lane: flash the lights, he moves over
     this._mfCD = (this._mfCD || 0) - dt;
@@ -1538,15 +1539,16 @@ export class Canyon {
     const sc = Math.min(W, H) / span, up = RT ? -1 : 1, X = (x) => W / 2 + (x - me.x) * sc * up, Z = (z) => H / 2 + (z - me.z) * sc * up;
     g.save(); g.beginPath(); g.arc(W / 2, H / 2, Math.min(W, H) / 2, 0, 7); g.clip();
     g.fillStyle = RT ? 'rgba(38,48,34,0.85)' : 'rgba(70,40,24,0.85)'; g.fillRect(0, 0, W, H);
-    const k = this.ni, n = this.px.length;
+    const k = this.ni, n = this.px.length, span2 = RT ? Math.min(900, Math.round(span * 0.6)) : 200;
     g.strokeStyle = 'rgba(30,60,70,0.9)'; g.lineWidth = 30 * sc; g.beginPath();
-    for (let i = Math.max(0, k - 200); i < Math.min(n, k + 200); i += 2) { const x = this.px[i] - Math.cos(this.th[i]) * 45, z = this.pz[i] + Math.sin(this.th[i]) * 45; i === Math.max(0, k - 200) ? g.moveTo(X(x), Z(z)) : g.lineTo(X(x), Z(z)); }
+    for (let i = Math.max(0, k - span2); i < Math.min(n, k + span2); i += 2) { const x = this.px[i] - Math.cos(this.th[i]) * 45, z = this.pz[i] + Math.sin(this.th[i]) * 45; i === Math.max(0, k - span2) ? g.moveTo(X(x), Z(z)) : g.lineTo(X(x), Z(z)); }
     if (!RT) g.stroke();
     g.strokeStyle = 'rgba(235,235,235,0.9)'; g.lineWidth = Math.max(3, 14 * sc); g.lineJoin = 'round'; g.beginPath();
-    for (let i = Math.max(0, k - 200); i < Math.min(n, k + 200); i += 2) i === Math.max(0, k - 200) ? g.moveTo(X(this.px[i]), Z(this.pz[i])) : g.lineTo(X(this.px[i]), Z(this.pz[i]));
+    for (let i = Math.max(0, k - span2); i < Math.min(n, k + span2); i += 2) i === Math.max(0, k - span2) ? g.moveTo(X(this.px[i]), Z(this.pz[i])) : g.lineTo(X(this.px[i]), Z(this.pz[i]));
     g.stroke();
     if (this.stub) { const st = this.stub; g.beginPath(); for (let i = 0; i < st.n; i += 2) i ? g.lineTo(X(st.px[i]), Z(st.pz[i])) : g.moveTo(X(st.px[i]), Z(st.pz[i])); g.stroke(); }
-    for (const c of this.traffic) { g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(X(c.x), Z(c.z), 2.2, 0, 7); g.fill(); }
+    for (const c of this.traffic) { g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(X(c.x), Z(c.z), RT ? 1.5 : 2.2, 0, 7); g.fill(); }
+    if (RT) smallMap(g, RT, W, H, X, Z, this.sAt(k), Math.max(8, Math.min(W, H) * 0.075));
     g.restore();
   }
 }

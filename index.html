@@ -61,7 +61,7 @@ button:disabled{opacity:.45;cursor:default}
 .rin input{width:100%;height:50px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:#fff;font:600 17px "Exo 2",system-ui,sans-serif;user-select:text;-webkit-user-select:text;touch-action:auto}.rin input::placeholder{color:var(--dim)}.rin input:focus{outline:2px solid #fff;outline-offset:-1px}
 #rswap{position:absolute;right:0;top:0;bottom:0;width:48px;background:var(--soft);border-radius:12px;display:grid;place-content:center}#rswap svg{width:24px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .rlist{position:absolute;z-index:5;left:0;right:0;top:54px;background:#221c2c;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.5)}.rlist button{display:block;width:100%;text-align:left;padding:9px 14px;min-height:48px;border-bottom:1px solid var(--line)}.rlist button:last-child{border:0}.rlist b{display:block;font-size:16px}.rlist span{font-size:13px;color:var(--dim)}.rlist p{margin:0;padding:12px 14px;color:var(--dim)}
-#rgo{min-height:50px;border-radius:12px;background:#fff;color:#16111a;font:italic 900 18px "Exo 2",sans-serif}#rgo:disabled{opacity:.4}#rmsg:empty{display:none}#rmsg.bad{color:#ffb4a8}.attr{margin:0;font-size:11.5px;line-height:1.4;color:rgba(255,255,255,.5)}
+#rgo{min-height:50px;border-radius:12px;background:#fff;color:#16111a;font:italic 900 18px "Exo 2",sans-serif}#rgo:disabled{opacity:.4}#rmsg:empty{display:none}#rmsg.bad{color:#ffb4a8}.rmap{margin-top:12px}.route .rmap{margin:0}.rmap[hidden]{display:none}.rmap canvas{display:block;width:100%;height:min(260px,58vh);border-radius:12px;background:#1f2a22}.rkey{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:13px;color:var(--dim)}.rkey i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}.attr{margin:0;font-size:11.5px;line-height:1.4;color:rgba(255,255,255,.5)}
 .place i{grid-row:1/3;grid-column:2;width:22px;height:22px;border-radius:50%;border:2px solid currentColor;opacity:.4}.place.sel i{opacity:1;border:7px solid var(--red)}
 .cars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .carb{flex-direction:column;display:flex;align-items:center;justify-content:center;gap:1px;padding:8px 4px;min-height:58px}
@@ -107,7 +107,7 @@ body.inplay #intro{background:rgba(12,9,16,.45)}
 #tach{position:absolute;right:var(--sr);bottom:var(--sb);width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,rgba(10,8,14,.72) 55%,rgba(10,8,14,.35) 72%,transparent 73%)}
 #map{position:absolute;left:var(--sl);bottom:var(--sb);width:180px;height:180px;padding:0;border-radius:50%}
 body.trackmode #map{width:150px;height:150px;border-radius:12px}
-#lap{display:none;position:absolute;left:var(--sl);top:calc(var(--st) + 66px);padding:6px 12px;font:italic 800 15px "Exo 2",sans-serif;white-space:nowrap}body.trackmode #lap,body.routemode #lap{display:block}
+#lap{display:none;position:absolute;left:var(--sl);top:calc(var(--st) + 66px);padding:6px 12px;font:italic 800 15px "Exo 2",sans-serif;white-space:pre;line-height:1.35}body.trackmode #lap,body.routemode #lap{display:block}
 #board{position:absolute;left:var(--sl);top:calc(var(--st) + 76px);min-width:150px;max-width:210px;padding:6px 10px;font-size:13px;display:grid;gap:2px}
 .brow{display:flex;justify-content:space-between;gap:10px}.brow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brow b{font-variant-numeric:tabular-nums}.brow.me{color:#ffd166}.brow.away{opacity:.5}
 
@@ -175,7 +175,7 @@ body.touch #fps{bottom:auto;top:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./canyon.js":"./canyon.js?v=4c0100b0","./cars.js":"./cars.js?v=d2ce7f76","./cockpit.js":"./cockpit.js?v=5290f9e2","./fx.js":"./fx.js?v=851eeb16","./game.js":"./game.js?v=64212b06","./glb.js":"./glb.js?v=64d17a0e","./highway.js":"./highway.js?v=4f38d783","./junction.js":"./junction.js?v=6d675d0a","./life.js":"./life.js?v=0ec3253c","./look.js":"./look.js?v=b3014230","./mods.js":"./mods.js?v=154a6d0a","./mvt.js":"./mvt.js?v=d9778500","./net.js":"./net.js?v=8db097b0","./physics.js":"./physics.js?v=0025982d","./route-data.js":"./route-data.js?v=d6f8877c","./route.js":"./route.js?v=155f9629","./routeside.js":"./routeside.js?v=3bdce961","./scenic.js":"./scenic.js?v=7860a94e","./synth.js":"./synth.js?v=aa05c4fc","./towns.js":"./towns.js?v=7cc3f59b","./track.js":"./track.js?v=d46b516c","./trafficcars.js":"./trafficcars.js?v=d2e97075","./trip.js":"./trip.js?v=6e1e3392","./trystero.js":"./trystero.js?v=4878226c","./urban.js":"./urban.js?v=6e961292","./vehicles.js":"./vehicles.js?v=4a6ab619","./world.js":"./world.js?v=9b9add28"}}
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./canyon.js":"./canyon.js?v=47e5e92d","./cars.js":"./cars.js?v=d2ce7f76","./cockpit.js":"./cockpit.js?v=5290f9e2","./fx.js":"./fx.js?v=851eeb16","./game.js":"./game.js?v=834d72c7","./glb.js":"./glb.js?v=64d17a0e","./highway.js":"./highway.js?v=d2b62e70","./junction.js":"./junction.js?v=6d675d0a","./life.js":"./life.js?v=0ec3253c","./look.js":"./look.js?v=b3014230","./mods.js":"./mods.js?v=154a6d0a","./mvt.js":"./mvt.js?v=d9778500","./net.js":"./net.js?v=8db097b0","./physics.js":"./physics.js?v=0025982d","./route-data.js":"./route-data.js?v=08dfc25a","./route.js":"./route.js?v=0d8623cf","./routemap.js":"./routemap.js?v=d680d4c3","./routeside.js":"./routeside.js?v=0bf21ea0","./scenic.js":"./scenic.js?v=7860a94e","./synth.js":"./synth.js?v=aa05c4fc","./towns.js":"./towns.js?v=7cc3f59b","./track.js":"./track.js?v=d46b516c","./trafficcars.js":"./trafficcars.js?v=d2e97075","./trip.js":"./trip.js?v=28852078","./trystero.js":"./trystero.js?v=4878226c","./urban.js":"./urban.js?v=6e961292","./vehicles.js":"./vehicles.js?v=4a6ab619","./world.js":"./world.js?v=9b9add28"}}
 </script>
 </head>
 <body>
@@ -212,6 +212,7 @@ body.touch #fps{bottom:auto;top:2px}
           <button class="ghost" id="restart">Baştan başla<small>Başlangıç noktasına dön</small></button>
           <button class="ghost" id="garage">Ana menü<small>Araba ya da yer değiştir</small></button>
         </div>
+        <div class="rmap" hidden><canvas id="rmapP" role="img" aria-label="Rota haritası"></canvas><div class="rkey"><span><i style="background:#0d7a45"></i>Gişe</span><span><i style="background:#1c5fc4"></i>Dinlenme tesisi</span><span><i style="background:#d9731a"></i>Benzinlik</span></div></div>
       </section>
       <section data-pane="drive">
         <div class="sec"><h2>Nerede?</h2><div class="places">
@@ -225,6 +226,7 @@ body.touch #fps{bottom:auto;top:2px}
             <button id="rswap" aria-label="Yer değiştir"><svg viewBox="0 0 24 24"><path d="M8 4v15m0 0-4-4m4 4 4-4M16 20V5m0 0-4 4m4-4 4 4"/></svg></button></div>
             <button id="rgo">Yolu kur</button>
             <p id="rmsg" class="why" aria-live="polite"></p>
+            <div class="rmap" hidden><canvas id="rmapD" role="img" aria-label="Rota haritası"></canvas><div class="rkey"><span><i style="background:#0d7a45"></i>Gişe</span><span><i style="background:#1c5fc4"></i>Dinlenme tesisi</span><span><i style="background:#d9731a"></i>Benzinlik</span></div></div>
             <div class="seg" id="rideas"></div>
             <p class="attr">Harita verisi © OpenStreetMap katkıcıları, OpenMapTiles ve OpenFreeMap. Yol: OSRM. Yükseklik: Mapzen Terrain Tiles. Yer arama: Open-Meteo, GeoNames.</p>
           </div>
@@ -294,6 +296,6 @@ body.touch #fps{bottom:auto;top:2px}
   </div>
 </div>
 
-<script type="module" src="./game.js?v=64212b06"></script>
+<script type="module" src="./game.js?v=834d72c7"></script>
 </body>
 </html>

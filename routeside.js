@@ -3,16 +3,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildScenic, SEA } from './scenic.js';
-import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, Bucket } from './highway.js';
+import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, Bucket, SIGNS, buildPlaza, buildRest, canvasTex, fuelIcon, tree } from './highway.js';
 
-const CH = 50, DS = 2, BLUE = '#1c4f9e', WHITE = '#f4f4f0';
+const CH = 50, DS = 2, BLUE = '#1c4f9e', GREEN = '#0d6b3c', WHITE = '#f4f4f0';
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const merge = (l) => (l.length ? mergeGeometries(l) : null);
 const up = (t) => t.toLocaleUpperCase('tr');
 const fitText = (g, t, x, y, px, w, align = 'center', col = '#fff') => { let p = px; g.font = `700 ${p}px sans-serif`; while (p > 26 && g.measureText(t).width > w) { p -= 4; g.font = `700 ${p}px sans-serif`; } text(g, t, x, y, p, align, col); };
 const SIGN = {
   place: (n) => signTex('rplace' + n, 768, 300, WHITE, (g, w, h) => { fitText(g, up(n), w / 2, h / 2 + 4, 120, w - 90, 'center', '#111'); }),
-  dist: (L) => signTex('rdist' + L.map((l) => l.join('')).join(), 768, 130 * L.length + 40, BLUE, (g, w) => { L.forEach(([n, k], i) => { fitText(g, up(n), 50, 85 + i * 130, 76, w - 260, 'left'); text(g, String(k), w - 50, 85 + i * 130, 76, 'right'); }); }),
+  dist: (L, green) => signTex('rdist' + L.map((l) => l.join('')).join() + green, 768, 130 * L.length + 40, green ? GREEN : BLUE, (g, w) => { L.forEach(([n, k], i) => { fitText(g, up(n), 50, 85 + i * 130, 76, w - 260, 'left'); text(g, String(k), w - 50, 85 + i * 130, 76, 'right'); }); }),
   end: (n) => signTex('rend' + n, 1536, 320, BLUE, (g, w, h) => { fitText(g, up(n), w / 2, h / 2 + 4, 170, w - 120); }),
 };
 let chev = null, amber = null, liner = null;
@@ -26,7 +26,7 @@ export function routeWarm(cy) { chevMat(); amber ??= new THREE.MeshBasicMaterial
 function railAt(cy, rt, s, sg) {
   const M = (rt._rail ??= new Map()), i = Math.round(s / 6), key = i * 2 + (sg > 0 ? 1 : 0); let v = M.get(key); if (v !== undefined) return v;
   const q = i * 6; if (rt.village(q) > 0.05 || rt.inTunnel(q, 4) || rt.onBridge(q)) v = false;
-  else { const p = cy.at(q, 0), y = p[1], w = rt.half(q), a = cy.at(q, sg * (w + 4.5)), ya = rt.ground(a[0], a[2]); v = ya < y + 0.9; }
+  else { const p = cy.at(q, 0), y = p[1], w = rt.half(q, sg), a = cy.at(q, sg * (w + 4.5)), ya = rt.ground(a[0], a[2]); v = ya < y + 0.9; }
   M.set(key, v); return v;
 }
 const railed = (cy, rt, s, sg) => { let n = 0; for (let k = -2; k <= 2; k++) n += railAt(cy, rt, s + k * 6, sg) ? 1 : 0; return n >= 3 && !rt.inTunnel(s, 4) && !rt.onBridge(s) && rt.village(s) < 0.05; };
@@ -40,7 +40,7 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
     const pos = [], col = [], uv = [], idx = [], N = 4; let n = 0, last = false;
     for (const sg of [1, -1]) { last = false; for (let r = 0; r <= CH; r++) {
       const k = k0 + r, s = cy.sAt(k); if (rt.onBridge(s) || rt.inTunnel(s, -2)) { last = false; continue; }
-      const L = cy.lyK(k), v = L.stone, e = L.eL, th = cy.th[k], nx = Math.cos(th), nz = -Math.sin(th);
+      const L = cy.lyK(k), v = L.stone, e = sg < 0 && L.lot > 0.05 ? L.rR - 0.25 : L.eL, th = cy.th[k], nx = Math.cos(th), nz = -Math.sin(th);
       for (const [d, h, c] of [[e - 0.05, 0.02, 0.8], [e + 0.6 + 3.2 * v, 0.0 - 0.06 * (1 - v), 1], [e + 1.7 + 4 * v, -0.2 + 0.1 * v, 1], [e + 4.2 + 4 * v, -1.5, 0.8]]) { pos.push(cy.px[k] + nx * d * sg, cy.y[k] + h, cy.pz[k] + nz * d * sg); col.push(0.42 * c, 0.385 * c, 0.32 * c); uv.push(d / 5, s / 5); }
       if (last) for (let i = 0; i < N - 1; i++) { const a = (n - 1) * N + i, b = a + N; if (sg > 0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b); }
       last = true; n++;
@@ -58,12 +58,15 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
     for (let r = 0; r < CH; r += 25) { const s = cy.sAt(k0 + r); if (railed(cy, rt, s, sg) || rt.inTunnel(s, 3) || rt.onBridge(s) || rt.village(s) > 0.02) continue; const d = sg * (cy.railK(k0 + r, sg) - 0.1); cy._box(L.post, s, d, 0.1, 1.2, 0.1, -0.2); cy._box(L.refl, s, d, 0.12, 0.13, 0.08, 0.78); }
     yield 'rail';
   }
+  // ---- divided road and motorway: the concrete median
+  for (const [r0, r1] of runs((s) => { const l = cy.lyK(Math.round(s / DS) + cy.k0); return l.mh > 0.55 && l.p < 0.25; })) cy._ribbon(k0, r0, r1, 0, [[0.03, -0.42], [0.28, -0.3], [0.82, -0.11], [0.82, 0.11], [0.28, 0.3], [0.03, 0.42]], L.concrete);
+  add(cy._lot(k0), M.road, false, 2);
   // ---- bridges: a deck with parapets, on piers down to whatever is below
   for (const [r0, r1] of runs((s) => rt.onBridge(s))) {
     for (const sg of [1, -1]) cy._ribbon(k0, r0, r1, (k) => sg * cy.railK(k, sg), [[-1.5, sg * 0.75], [-1.5, sg * 0.3], [0.9, sg * 0.3], [0.9, 0], [0.2, -sg * 0.1], [0.0, -sg * 0.55]], L.concrete);
     cy._ribbonVar(k0, r0, r1, (k) => [[-1.5, cy.railK(k, 1) + 0.75], [-1.5, -cy.railK(k, -1) - 0.75]], L.concrete);
     for (let r = r0; r < r1; r++) {
-      const s = cy.sAt(k0 + r), b = rt.onBridge(s); if (!b || (Math.round((s - b[0]) / DS) % 14)) continue; const p = cy.at(s, 0), gy = Math.max(SEA - 8, rt.ground(p[0], p[2])), h = p[1] - 1.5 - gy; if (h < 0.7) continue;
+      const s = cy.sAt(k0 + r), b = rt.onBridge(s); if (!b || (Math.round((s - b[0]) / DS) % 14)) continue; const p = cy.at(s, 0), gy = Math.max(SEA - 8, rt.ground(p[0], p[2])), h = p[1] - 1.5 - gy; if (h < 0.7 || rt.crossings.some((c) => Math.abs(c.over - s) < 60)) continue;
       const w = cy.railK(k0 + r, 1); cy._box(L.concrete, s, 0, w * 1.3, h + 2, 1.5, -1.5 - h - 2); cy._box(L.concrete, s, 0, w * 2 + 0.6, 0.8, 2, -2.2);
     }
   }
@@ -72,36 +75,65 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
   add(merge(L.steel), M.rail); add(merge(L.post), M.post, false); add(merge(L.refl), M.refl, false); add(merge(L.concrete), M.concrete); add(merge(L.white), M.paintW, false, 1); add(merge(L.yellow), M.paintY, false, 1); yield 'merge';
   yield* tunnel(cy, rt, grp, k0, s0, s1, runs, add);
   signs(cy, rt, grp, k0, s0, s1, add); yield 'signs';
+  for (const q of rt.stops) if (q.s >= s0 && q.s < s1) { if (q.kind === 'toll') buildPlaza(cy, grp, q.s); else if (q.kind === 'rest') { buildRest(cy, grp, q.s); totem(cy, grp, q.s - 82, q.name); } else if (q.kind === 'fuel') filling(cy, grp, q); else gantry(cy, grp, q.s, SIGNS.hgsFree()); yield q.kind; }
   yield* buildScenic(cy, grp, k0, s0, s1, {}); yield 'village';
 }
 
 // ---------------------------------------------------------------- tunnels
 function* tunnel(cy, rt, grp, k0, s0, s1, runs, add) {
   routeWarm(cy);
-  const arch = (w, H = 7.2) => { const P = [[-w, -0.4], [-w, 2.2]]; for (let i = 1; i < 12; i++) { const a = Math.PI * (1 - i / 12); P.push([Math.cos(a) * w, 2.2 + Math.sin(a) * (H - 2.2)]); } P.push([w, 2.2], [w, -0.4]); return P; };
+  const arch = (w, H = w > 7 ? 9.4 : 7.2) => { const P = [[-w, -0.4], [-w, 2.2]]; for (let i = 1; i < 12; i++) { const a = Math.PI * (1 - i / 12); P.push([Math.cos(a) * w, 2.2 + Math.sin(a) * (H - 2.2)]); } P.push([w, 2.2], [w, -0.4]); return P; };
   for (const [r0, r1] of runs((s) => rt.inTunnel(s))) {
     const pos = [], idx = [], N = arch(1).length, kerb = [], lamp = [];
     for (let r = r0; r <= r1; r++) { const k = k0 + r, th = cy.th[k], c = Math.cos(th), sn = Math.sin(th); for (const [d, h] of arch(cy.railK(k, 1) + 0.25)) pos.push(cy.px[k] + c * d, cy.y[k] + h, cy.pz[k] - sn * d); if (r > r0) for (let i = 0; i < N - 1; i++) { const a = (r - r0 - 1) * N + i, b = a + N; idx.push(a, b, a + 1, a + 1, b, b + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(g, liner);
-    for (const sg of [1, -1]) { cy._ribbon(k0, r0, r1, (k) => sg * (cy.railK(k, 1) + 0.25), [[-0.05, -sg * 1.3], [0.24, -sg * 1.25], [0.24, 0]], kerb); for (let r = r0; r < r1; r++) if ((k0 + r) % 6 === 0) cy._box(lamp, cy.sAt(k0 + r), sg * (cy.railK(k0 + r, 1) * 0.62), 0.35, 0.09, 1.7, 5.85); }
+    for (const sg of [1, -1]) { cy._ribbon(k0, r0, r1, (k) => sg * (cy.railK(k, 1) + 0.25), [[-0.05, -sg * 1.3], [0.24, -sg * 1.25], [0.24, 0]], kerb); for (let r = r0; r < r1; r++) if ((k0 + r) % 6 === 0) cy._box(lamp, cy.sAt(k0 + r), sg * (cy.railK(k0 + r, 1) * 0.62), 0.35, 0.09, 1.7, cy.railK(k0 + r, 1) > 7 ? 7.6 : 5.85); }
     add(merge(kerb), cy.mats.concrete, false); add(merge(lamp), amber, false); yield 'tunnel';
   }
   // portals: a stone-coloured face with the arch cut out, and wing walls holding back the cut
   for (const t of rt.tunnels) for (const [s, dir] of [[t[0], 1], [t[1], -1]]) {
-    if (s < s0 || s >= s1) continue; const w = cy.railS(s, 1) + 0.25, W = w + 7, H = 12, sh = new THREE.Shape(); sh.moveTo(-W, -3); sh.lineTo(-W, 8); sh.lineTo(-w - 1.5, H); sh.lineTo(w + 1.5, H); sh.lineTo(W, 8); sh.lineTo(W, -3); sh.lineTo(-W, -3);
+    if (s < s0 || s >= s1) continue; const w = cy.railS(s, 1) + 0.25, W = w + 7, H = w > 7 ? 14.4 : 12, sh = new THREE.Shape(); sh.moveTo(-W, -3); sh.lineTo(-W, 8); sh.lineTo(-w - 1.5, H); sh.lineTo(w + 1.5, H); sh.lineTo(W, 8); sh.lineTo(W, -3); sh.lineTo(-W, -3);
     const h = new THREE.Path(); arch(w).forEach(([x, y], i) => (i ? h.lineTo(x, y) : h.moveTo(x, y))); h.lineTo(-w, -0.4); sh.holes.push(h);
     const g = new THREE.ExtrudeGeometry(sh, { depth: 1.6, bevelEnabled: false }); g.translate(0, 0, -1.2 - (dir < 0 ? -0.8 : 0)); const p = cy.at(s, 0); g.rotateY(p[3]); g.translate(p[0], p[1], p[2]); g.deleteAttribute('uv'); add(g, cy.mats.concrete);
     const wing = []; for (const sg of [1, -1]) for (let i = 0; i < 5; i++) { const o = s - dir * (1.5 + i * 2.6); cy._box(wing, o, sg * (w + 0.75), 0.7, 7.2 - i * 1.45, 2.7, -0.6); } add(merge(wing), cy.mats.concrete); yield 'portal';
   }
 }
 
+// ---------------------------------------------------------------- filling stations
+// the tall sign at the way in, readable from far off
+function totem(cy, grp, s, name) {
+  const m = signMats(cy), o = new THREE.Group(), p = cy.at(s, -(cy.layout(s).eR + 2.6)), B = new Bucket(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3] + Math.PI; B.box(m.steel, 0.3, 9, 0.3, -0.85, 4.5, 0); B.box(m.steel, 0.3, 9, 0.3, 0.85, 4.5, 0); B.box(m.canopy, 2.5, 5.2, 0.34, 0, 6.6, 0); B.flush(o);
+  const t = canvasTex('totem' + name, 256, 532, (g, w, h) => { g.fillStyle = GREEN; g.fillRect(0, 0, w, h); fuelIcon(g, w / 2, 90, 1.9); g.fillStyle = '#fff'; g.fillRect(16, 185, w - 32, 4); const L = (name || 'AKARYAKIT').split(/\s+/).reduce((a, x) => { if (a.length && (a[a.length - 1] + ' ' + x).length < 12) a[a.length - 1] += ' ' + x; else a.push(x); return a; }, []).slice(0, 3); L.forEach((x, i) => fitText(g, up(x), w / 2, 232 + i * 46, 42, w - 30)); fitText(g, 'BENZİN', 22, 404, 34, 200, 'left'); fitText(g, 'MOTORİN', 22, 448, 34, 200, 'left'); fitText(g, 'LPG', 22, 492, 34, 200, 'left'); });
+  for (const r of [0, Math.PI]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 5), signMat(t)); f.position.set(0, 6.6, r ? -0.18 : 0.18); f.rotation.y = r; o.add(f); } o.userData.c = [p[0], p[2]]; grp.add(o); (grp.userData.statics ||= []).push({ x: p[0], z: p[2], r: 1, name: 'Tabela' });
+}
+function filling(cy, grp, q) {
+  const m = signMats(cy), S = grp.userData.statics || (grp.userData.statics = []), s = q.s, l = cy.layout(s), din = -(l.eR + 0.6), dF = din - 9, dM = -(l.rR - 4.2);
+  const put = (s1, d, f) => { const o = new THREE.Group(), p = cy.at(s1, d), b = new Bucket(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3]; f(b); b.flush(o); o.userData.c = [p[0], p[2]]; grp.add(o); return o; }, stop = (s1, d, r, name) => { const p = cy.at(s1, d); S.push({ x: p[0], z: p[2], r, name }); };
+  put(s, dF, (b) => { b.box(m.canopy, 11, 0.8, 19, 0, 5.2, 0); b.box(m.green, 11.1, 0.32, 19.1, 0, 4.92, 0); b.box(m.under, 10, 0.04, 17, 0, 4.74, 0); for (const z of [-6.5, 6.5]) b.box(m.steel, 0.42, 4.9, 0.42, 0, 2.45, z); b.box(m.white, 1.3, 0.2, 15, 0, 0.1, 0); for (const z of [-4, 0, 4]) { b.box(m.pump, 0.7, 1.7, 1.0, 0, 1.05, z); b.box(m.green, 0.72, 0.3, 1.02, 0, 1.75, z); } });
+  for (const z of [-7, -5.5, -4, -2, 0, 2, 4, 5.5, 7]) stop(s + z, dF, 0.7, 'Pompa');
+  const sh = put(s + 2, dM, (b) => { b.box(m.wall, 6, 3.8, 15, 0, 1.9, 0); b.box(m.canopy, 7.2, 0.4, 16, 0.4, 4, 0); b.box(m.glassLit, 0.1, 2.5, 12, 3.02, 1.4, 0); for (let z = -6; z <= 6; z += 2.4) b.box(m.steel, 0.12, 2.6, 0.1, 3.07, 1.4, z); });
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.7), signMat(canvasTex('fuelshop', 768, 60, (g, w, h) => { g.fillStyle = GREEN; g.fillRect(0, 0, w, h); text(g, 'MARKET  ·  ÇAY  ·  WC', w / 2, 32, 36); }))); f.position.set(4.02, 4.0, 0); f.rotation.y = Math.PI / 2; sh.add(f);
+  for (let z = -7; z <= 7; z += 1.6) stop(s + 2 + z, dM + 2.6, 0.9, 'Market');
+  for (const z of [-26, 27]) { put(s + z, dM + 1, (b) => tree(b, m, 0, 0, 0, 0.85)); stop(s + z, dM + 1, 0.4, 'Ağaç'); put(s + z * 0.8, din - 3.5, (b) => { b.box(m.steel, 0.14, 7, 0.14, 0, 3.5, 0); b.box(m.steel, 1.6, 0.1, 0.1, -0.7, 7, 0); b.box(cy.mats.lampHead, 0.6, 0.12, 0.3, -1.3, 6.92, 0); }); }
+  totem(cy, grp, s - 38, q.name);
+}
+
 // ---------------------------------------------------------------- signs
 function plan(cy, rt) {
   if (rt._signs) return rt._signs; const out = [], P = rt.places, L = rt.len, free = (s) => !rt.inTunnel(s, 25) && !rt.onBridge(s) && rt.village(s) < 0.02, spot = (s, d) => { for (let i = 0; i < 12; i++) { const q = s + i * d; if (free(q)) return q; } return null; };
   const put = (s, f, d = -12) => { const q = spot(s, d); if (q !== null && q > 30 && q < L - 30 && !out.some((o) => Math.abs(o[0] - q) < 22)) out.push([q, () => f(q)]); };
-  for (const p of P) { const v = rt.villages.find((e) => e.name === p.name && Math.abs((e.s0 + e.s1) / 2 - p.s) < 900), a = v ? v.s0 - 14 : p.s - 160; p.kind === 'hamlet' && P.some((q) => q !== p && Math.abs(q.s - p.s) < 1800) || put(a, (s) => roadSign(cy, _g, s, SIGN.place(p.name), 2.9, 1.13)); if (v) { put(v.s0 - 60, (s) => speedSign(cy, _g, s, 50)); put(v.s1 + 30, (s) => speedSign(cy, _g, s, 90), 12); } }
+  // where to stop, announced the way the road does it; motorway signs are green
+  const mot = (s) => rt.lay(rt.motw, s) > 0.5, early = (s, f) => { if (s > 30) put(s, f, -14); };
+  for (const q of rt.stops) {
+    const g = mot(q.s), name = q.name && q.name.length > 2 ? q.name : g ? 'Dinlenme Tesisi' : 'Tesis';
+    if (q.kind === 'toll') { for (const [d, t] of [[2000, '2 km'], [1000, '1 km'], [500, '500 m']]) early(q.s - d, (s) => roadSign(cy, _g, s, SIGNS.toll(t), 3.6, 1.8)); early(q.s - 215, (s) => gantry(cy, _g, s, SIGNS.tollGantry())); }
+    if (q.kind === 'rest') { for (const [d, t] of [[2000, '2 km'], [1000, '1 km'], [400, '400 m']]) early(q.s - d, (s) => roadSign(cy, _g, s, SIGNS.named(name, t, g), 3.4, 1.86)); early(q.s - 196, (s) => roadSign(cy, _g, s, SIGNS.restIn(g), 2.4, 1.5)); }
+    if (q.kind === 'fuel') early(q.s - 420, (s) => roadSign(cy, _g, s, SIGNS.fuel('400 m'), 1.5, 1.23));
+  }
+  { let on = false; for (let s = 60; s < L - 60; s += 40) { const m = mot(s); if (m === on) continue; on = m; if (m) { put(s + 90, (q) => roadSign(cy, _g, q, SIGNS.motorway(), 2.2, 2.2), 14); put(s + 170, (q) => speedSign(cy, _g, q, 120), 14); } else { put(s, (q) => roadSign(cy, _g, q, SIGNS.motorwayEnd(''), 2.6, 2.1), 14); put(s + 60, (q) => speedSign(cy, _g, q, 70), 14); } } }
+  for (const p of P) { if (mot(p.s) && p.kind !== 'city' && p.kind !== 'town') continue; const v = rt.villages.find((e) => e.name === p.name && Math.abs((e.s0 + e.s1) / 2 - p.s) < 900), a = v ? v.s0 - 14 : p.s - 160; p.kind === 'hamlet' && P.some((q) => q !== p && Math.abs(q.s - p.s) < 1800) || put(a, (s) => roadSign(cy, _g, s, SIGN.place(p.name), 2.9, 1.13)); if (v) { put(v.s0 - 60, (s) => speedSign(cy, _g, s, 50)); put(v.s1 + 30, (s) => speedSign(cy, _g, s, 90), 12); } }
   const big = P.filter((p) => p.kind === 'city' || p.kind === 'town' || p.kind === 'village');
-  for (let s = 420; s < L - 1500; s += 7000) put(s, (q) => { const near = big.find((p) => p.s > q + 1200 && p.name !== rt.to.name), R = []; if (near && near.s < L - 2000) R.push([near.name, Math.max(1, Math.round((near.s - q) / 1000))]); R.push([rt.to.name, Math.max(1, Math.round((L - q) / 1000))]); roadSign(cy, _g, q, SIGN.dist(R), 3.6, 3.6 * (130 * R.length + 40) / 768); });
+  for (let s = 420; s < L - 1500; s += 7000) put(s, (q) => { const near = big.find((p) => p.s > q + 1200 && p.name !== rt.to.name), R = []; if (near && near.s < L - 2000) R.push([near.name, Math.max(1, Math.round((near.s - q) / 1000))]); R.push([rt.to.name, Math.max(1, Math.round((L - q) / 1000))]); roadSign(cy, _g, q, SIGN.dist(R, mot(q)), 3.6, 3.6 * (130 * R.length + 40) / 768); });
   // tight bends: red and white markers along the outside
   out.chev = []; for (let s = 40; s < L - 40; s += 2) { const k = rt.curvature(s); if (Math.abs(k) < 1 / 62) continue; const l = out.chev[out.chev.length - 1]; if (l && s - l[0] < 13) continue; if (rt.village(s) > 0.02 || rt.inTunnel(s, 6) || rt.onBridge(s)) continue; out.chev.push([s, k > 0 ? -1 : 1]); }
   return (rt._signs = out);
