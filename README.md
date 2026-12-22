@@ -38,3 +38,12 @@ Logodaki yazı Exo 2 (SIL OFL) harflerinden çizildi.
 
 ## Yayına göndermeden önce
 `node src/stamp.mjs` çalıştır: dosya adreslerine sürüm ekler, telefon eski ve yeni dosyaları karıştırmaz.
+
+## /yeni/ sürümü
+
+`yeni/` klasörü oyunun ayrı duran deneme sürümüdür: https://serhat06yildiz.github.io/Freedrive/yeni/
+Kök klasördeki oyuna dokunmaz; yalnızca `models/` klasörünü ve simgeleri ortak kullanır.
+
+- `atmos.js` hava, akan zaman, lambalar; `farland.js` ufuktaki gerçek dağlar, uzak kasaba ışıkları, ot; `scenery.js` elektrik hatları, rüzgâr gülleri, radarlar
+- `journey.js` para, yakıt, ceza, rozetler, seyahat defteri, sesli yol tarifi, otopilot; `radio.js` telefonda üretilen müzik
+- Damga: `cd yeni && node ../src/stamp.mjs`
