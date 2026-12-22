@@ -286,17 +286,25 @@ function protos() { if (!GEO.pine) for (const k of ['pine', 'broad', 'cyp', 'pop
 // the patchwork of the plains: which field a point lies in, and how far (m) it is from that field's edge
 function field(x, z) { const u = (x * 0.9 + z * 0.43) / 64, v = (z * 0.9 - x * 0.43) / 46, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; field.id = h2(i, j); return Math.min(a, 1 - a) * 64 < Math.min(b, 1 - b) * 46 ? Math.min(a, 1 - a) * 64 : Math.min(b, 1 - b) * 46; }
 // The ground: soil and grass on what lies flat, rock wherever it is steep. One material for all of it.
+// a square of grass seen from above: thousands of short blades, seamless, mostly light and shade so the ground keeps its own colour
+let grassTex = null;
+function grassMap() {
+  if (grassTex) return grassTex; const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); let k = 7; const R = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
+  g.fillStyle = 'rgb(150,148,120)'; g.fillRect(0, 0, N, N); for (let i = 0; i < 260; i++) { const x = R() * N, y = R() * N, r = 14 + R() * 46, d = R() < 0.5; for (const a of [-N, 0, N]) for (const b of [-N, 0, N]) { if (x + a < -r || x + a > N + r || y + b < -r || y + b > N + r) continue; const q = g.createRadialGradient(x + a, y + b, 0, x + a, y + b, r); q.addColorStop(0, d ? 'rgba(84,92,58,.28)' : 'rgba(214,204,166,.2)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(x + a - r, y + b - r, 2 * r, 2 * r); } }
+  g.lineCap = 'round'; for (let i = 0; i < 11000; i++) { const x = R() * N, y = R() * N, a = R() * 6.283, l = 5 + R() * 12, v = i / 11000, s = 70 + 150 * v * (0.55 + 0.45 * R()), dry = R() < 0.16; g.strokeStyle = dry ? `rgba(${s * 1.16 | 0},${s | 0},${s * 0.66 | 0},.7)` : `rgba(${s * 0.86 | 0},${s | 0},${s * 0.66 | 0},.75)`; g.lineWidth = 0.8 + R() * 1.1; for (const p of [-N, 0, N]) for (const q of [-N, 0, N]) { const X = x + p, Y = y + q; if (X < -20 || X > N + 20 || Y < -20 || Y > N + 20) continue; g.beginPath(); g.moveTo(X, Y); g.quadraticCurveTo(X + Math.cos(a) * l * 0.5 + 2, Y + Math.sin(a) * l * 0.5, X + Math.cos(a) * l, Y + Math.sin(a) * l + 2); g.stroke(); } }
+  const t = grassTex = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
 let landM = null;
 export function landMat(cy) {
   if (landM) return landM; landM = new THREE.MeshStandardMaterial({ map: cy.mats.gravel.map, roughness: 1, vertexColors: true });
   detail(landM, { wet: 0.3, macro: 0.22, macroScale: 1 / 31, fine: 0.12, fineScale: 1 / 2.3, rough: 0.05, tint: [0.86, 0.95, 0.74], tintAmt: 0.45 });
-  const prev = landM.onBeforeCompile, U = { rockT: { value: cy.mats.rock.map } }, key = landM.customProgramCacheKey();
+  const prev = landM.onBeforeCompile, U = { rockT: { value: cy.mats.rock.map }, grassT: { value: grassMap() } }, key = landM.customProgramCacheKey();
   landM.onBeforeCompile = (sh, r) => {
     prev.call(landM, sh, r); Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vNw = normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nvarying vec3 vNw; uniform sampler2D rockT;').replace('#include <map_fragment>', `
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nvarying vec3 vNw; uniform sampler2D rockT, grassT;').replace('#include <map_fragment>', `
   { vec3 g = texture2D(map, vMapUv).rgb; float gr = smoothstep(-0.02, 0.06, vColor.g - vColor.r), st = smoothstep(0.92, 0.74, vNw.y);
-    g = mix(g, vec3(0.34 + 0.2 * vN(vWPd.xz * 4.7) + 0.1 * vN(vWPd.xz * 1.3)), gr);
+    if (gr > 0.01) { float gvd = distance(cameraPosition, vWPd), gfd = smoothstep(140., 20., gvd); g = mix(g, max(vec3(.06), vec3(.53, .54, .42) + (texture2D(grassT, vWPd.xz / 3.4).rgb - vec3(.27, .28, .16)) * 2.4 * gfd + (texture2D(grassT, vWPd.zx / 21.).rgb - vec3(.27, .28, .16)) * 2. * smoothstep(420., 60., gvd)), gr); }
     if (st > 0.01) { vec2 w = abs(vNw.xz); w = w * w; w /= w.x + w.y + 1e-4; vec3 k = texture2D(rockT, vWPd.zy / 10.0).rgb * w.x + texture2D(rockT, vWPd.xy / 10.0).rgb * w.y; k *= 0.62 + 0.76 * texture2D(rockT, vec2(vWPd.x + vWPd.z, vWPd.y * 1.6) / 37.0).g; g = mix(g, k * 1.1, st); }
     diffuseColor.rgb *= g; }`);
   };

@@ -155,7 +155,7 @@ function applyMood(kc, kv, force) {
 }
 // the light of the hour, for what works out its own shading: the far mountains and the grass
 function farLight() {
-  farU.sun.value.copy(mood.dir); farU.sunC.value.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI * (1 - 0.25 * WX.wxA.value.z)); farU.amb.value.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.15); farU.haze.value.copy(scene.fog.color); farU.snow.value = atm.white;
+  farU.sun.value.copy(mood.dir); farU.sunC.value.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI * (1 - 0.25 * WX.wxA.value.z)); farU.amb.value.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.15); farU.haze.value.copy(scene.fog.color).lerp(HAZE, 0.6 * Math.max(0, 1 - atm.n - atm.d) * (1 - atm.now.gloom)); farU.snow.value = atm.white;
   const f = scene.fog, x = Math.min(viewRange(), f.far); farU.hz.value.set(x, Math.min(1, Math.max(0, (x - f.near) / (f.far - f.near))), 21000 * (1 - 0.9 * Math.min(1, atm.now.fog + atm.now.rain * 0.6)) + 250, 1 - atm.n * 0.7);
 }
 // the reflections follow a sky that changes: drawn anew now and then, never while nothing changes
@@ -235,6 +235,7 @@ function makeExtras(r) { dropExtras(); if (r.horizon) extras.far = new FarLand(s
 function setGrass() { extras.grass?.dispose(); extras.grass = null; if (canyon.route && quality !== 'low') extras.grass = new Grass(scene, canyon.route, canyon.land, quality === 'high' ? 1 : 0.6); }
 const rain = new Rain(scene, isTouch ? 1800 : 2600), lamps = new Lamps(scene, 420), gLight = { sun: new THREE.Color(), amb: new THREE.Color() };
 const birds = new Birds(scene), snowfall = new Snowfall(scene, 1000);
+const HAZE = new THREE.Color(0xa3bfd9);
 const baseLight = { hemi: hemi.intensity, sun: sun.intensity, fill: fill.intensity, fillCol: fill.color.clone() };
 const sodium = new THREE.Color(1.0, 0.6, 0.3);
 let carEnvMats = [], tunF = 0;
