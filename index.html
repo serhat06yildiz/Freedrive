@@ -3,8 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Sultanahmet Drift</title>
-<meta name="claude:search" content="Tarayıcıda oynanan 3B drift ve sürüş oyunu. Serbest sürüş modunda sahil, köy, kasaba, otoban ve kanyondan geçen, her seferinde farklı bir yol; ayrıca Liman pisti. Altı özgün araç, garaj, trafik, kokpit kamerası ve arkadaşlarla çevrimiçi oyun. Mobil dokunmatik kontrollü, Three.js ile yapılmış araç oyunu.">
+<title>Freedrive</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon.png">
+<link rel="manifest" href="./app.webmanifest">
+<meta name="theme-color" content="#120d14">
+<meta name="claude:search" content="Freedrive: tarayıcıda oynanan 3B drift ve sürüş oyunu. Rota modunda iki yer seçersin, aradaki gerçek yol kendiliğinden kurulur. Serbest sürüş modunda sahil, köy, kasaba, otoban ve kanyondan geçen, her seferinde farklı bir yol; ayrıca Liman pisti. Altı özgün araç, garaj, trafik, kokpit kamerası ve arkadaşlarla çevrimiçi oyun. Mobil dokunmatik kontrollü, Three.js ile yapılmış araç oyunu.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,600;0,800;1,800;1,900&display=swap" rel="stylesheet">
@@ -27,7 +31,7 @@ button:disabled{opacity:.45;cursor:default}
 /* loading */
 #splash{position:fixed;inset:0;z-index:30;display:grid;place-content:center;gap:16px;text-align:center;background:#120d14;transition:opacity .35s}
 #splash.over{background:rgba(12,9,16,.82)}#splash.gone{opacity:0;pointer-events:none}
-#splash .logo{font:italic 900 clamp(30px,6vw,54px)/1 "Exo 2",sans-serif}#splash .logo span,#intro h1 span{color:var(--red)}
+#splash .logo{display:grid;justify-items:center;gap:14px}#splash .mark{width:clamp(72px,18vh,112px);aspect-ratio:1}#splash .word{width:min(380px,76vw)}
 #splash .bar{width:min(300px,70vw);height:5px;border-radius:3px;background:var(--soft);overflow:hidden;margin:0 auto}
 #splash .bar i{display:block;height:100%;width:8%;background:var(--red);border-radius:3px;transition:width .4s}
 #splash p{margin:0;color:var(--dim)}
@@ -36,7 +40,7 @@ button:disabled{opacity:.45;cursor:default}
 #intro{position:fixed;inset:0;z-index:10;display:grid;grid-template-columns:minmax(0,560px) 1fr;background:linear-gradient(90deg,rgba(12,9,16,.55),rgba(12,9,16,0) 70%)}
 .menu{display:grid;grid-template-rows:auto auto minmax(0,1fr);background:var(--solid);border-right:1px solid var(--line);padding:var(--st) 0 0 env(safe-area-inset-left);height:100dvh}
 .menu header{padding:14px 20px 10px}
-#intro h1{margin:0;font:italic 900 28px/1 "Exo 2",sans-serif}
+#intro h1{margin:0;display:flex;align-items:center;gap:12px;line-height:0}#intro h1 .mark{width:42px;height:42px;flex:none}#intro h1 .word{width:min(230px,60%)}
 #tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 #tabs button{padding:10px 12px;min-height:46px;color:var(--dim);white-space:nowrap;border-bottom:3px solid transparent;font-size:15px}
 #tabs button[aria-selected=true]{color:#fff;border-color:var(--red)}
@@ -53,6 +57,11 @@ button:disabled{opacity:.45;cursor:default}
 .places{display:grid;gap:8px}
 .place{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;text-align:left;background:var(--soft);border-radius:12px;padding:12px 16px;min-height:62px}
 .place b{font:italic 900 19px/1.15 "Exo 2",sans-serif}.place span{grid-column:1;font-size:13.5px;opacity:.75}
+.route{display:grid;gap:10px;padding:2px 0 6px}.route[hidden]{display:none}.rbox{position:relative;display:grid;gap:8px;padding-right:58px}.rin{position:relative}
+.rin input{width:100%;height:50px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:#fff;font:600 17px "Exo 2",system-ui,sans-serif;user-select:text;-webkit-user-select:text;touch-action:auto}.rin input::placeholder{color:var(--dim)}.rin input:focus{outline:2px solid #fff;outline-offset:-1px}
+#rswap{position:absolute;right:0;top:0;bottom:0;width:48px;background:var(--soft);border-radius:12px;display:grid;place-content:center}#rswap svg{width:24px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rlist{position:absolute;z-index:5;left:0;right:0;top:54px;background:#221c2c;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.5)}.rlist button{display:block;width:100%;text-align:left;padding:9px 14px;min-height:48px;border-bottom:1px solid var(--line)}.rlist button:last-child{border:0}.rlist b{display:block;font-size:16px}.rlist span{font-size:13px;color:var(--dim)}.rlist p{margin:0;padding:12px 14px;color:var(--dim)}
+#rgo{min-height:50px;border-radius:12px;background:#fff;color:#16111a;font:italic 900 18px "Exo 2",sans-serif}#rgo:disabled{opacity:.4}#rmsg:empty{display:none}#rmsg.bad{color:#ffb4a8}.attr{margin:0;font-size:11.5px;line-height:1.4;color:rgba(255,255,255,.5)}
 .place i{grid-row:1/3;grid-column:2;width:22px;height:22px;border-radius:50%;border:2px solid currentColor;opacity:.4}.place.sel i{opacity:1;border:7px solid var(--red)}
 .cars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .carb{flex-direction:column;display:flex;align-items:center;justify-content:center;gap:1px;padding:8px 4px;min-height:58px}
@@ -98,7 +107,7 @@ body.inplay #intro{background:rgba(12,9,16,.45)}
 #tach{position:absolute;right:var(--sr);bottom:var(--sb);width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,rgba(10,8,14,.72) 55%,rgba(10,8,14,.35) 72%,transparent 73%)}
 #map{position:absolute;left:var(--sl);bottom:var(--sb);width:180px;height:180px;padding:0;border-radius:50%}
 body.trackmode #map{width:150px;height:150px;border-radius:12px}
-#lap{display:none;position:absolute;left:var(--sl);top:calc(var(--st) + 66px);padding:6px 12px;font:italic 800 15px "Exo 2",sans-serif;white-space:nowrap}body.trackmode #lap{display:block}
+#lap{display:none;position:absolute;left:var(--sl);top:calc(var(--st) + 66px);padding:6px 12px;font:italic 800 15px "Exo 2",sans-serif;white-space:nowrap}body.trackmode #lap,body.routemode #lap{display:block}
 #board{position:absolute;left:var(--sl);top:calc(var(--st) + 76px);min-width:150px;max-width:210px;padding:6px 10px;font-size:13px;display:grid;gap:2px}
 .brow{display:flex;justify-content:space-between;gap:10px}.brow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brow b{font-variant-numeric:tabular-nums}.brow.me{color:#ffd166}.brow.away{opacity:.5}
 
@@ -138,7 +147,7 @@ body.touch #fps{bottom:auto;top:2px}
 @media (max-height:520px) and (orientation:landscape){
   #intro{grid-template-columns:minmax(0,min(62vw,560px)) 1fr}
   .menu{grid-template-columns:118px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
-  .menu header{padding:12px 6px 6px 14px;grid-column:1}#intro h1{font-size:13.5px;line-height:1.1;letter-spacing:-.01em}
+  .menu header{padding:12px 6px 6px 14px;grid-column:1}#intro h1{display:grid;gap:8px}#intro h1 .mark{width:38px;height:38px}#intro h1 .word{width:100%}
   #tabs{grid-column:1;flex-direction:column;border:0;padding:4px 6px 10px 6px;gap:2px;overflow-y:auto}
   #tabs button{text-align:left;border:0;border-left:3px solid transparent;border-radius:0 8px 8px 0;padding:8px 8px 8px 9px;min-height:44px;font-size:14.5px}#tabs button[aria-selected=true]{background:var(--soft)}
   #panes{grid-column:2;grid-row:1/3;border-left:1px solid var(--line);padding:12px 14px 18px}
@@ -154,7 +163,7 @@ body.touch #fps{bottom:auto;top:2px}
 @media (orientation:portrait) and (max-width:760px){
   #intro{grid-template-columns:1fr;grid-template-rows:minmax(0,36fr) minmax(0,64fr);background:none}
   .menu{grid-row:2;height:auto;border:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding-top:0}
-  .menu header{display:none}#tabs{padding:4px 10px 0}#tabs button{padding:10px 9px;font-size:14.5px}#panes{padding:14px 16px 100px}
+  .menu header{position:fixed;left:0;top:0;padding:calc(var(--st) + 4px) 14px;filter:drop-shadow(0 1px 6px rgba(0,0,0,.6))}#intro h1 .word{width:200px}#tabs{padding:4px 10px 0}#tabs button{padding:10px 9px;font-size:14.5px}#panes{padding:14px 16px 100px}
   .go{left:16px;right:16px;bottom:var(--sb);justify-content:space-between}.go .sum{text-align:left}#start{flex:none}
   .menu::after{content:"";position:fixed;left:0;right:0;bottom:0;height:96px;background:linear-gradient(transparent,#120e18 35%);pointer-events:none}
   .line{flex-wrap:wrap}.line .seg{justify-content:flex-start}
@@ -172,11 +181,21 @@ body.touch #fps{bottom:auto;top:2px}
 <body>
 <canvas id="c"></canvas>
 
-<div id="splash" role="status"><div class="logo">SULTANAHMET <span>DRIFT</span></div><div class="bar"><i></i></div><p id="loadmsg">Yükleniyor…</p></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="fdA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6a3c"/><stop offset=".55" stop-color="#ea2a30"/><stop offset="1" stop-color="#b9122b"/></linearGradient>
+<linearGradient id="fdB" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#ffd9b0"/><stop offset="1" stop-color="#ff6a3c"/></linearGradient>
+<linearGradient id="fdS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1440"/><stop offset=".45" stop-color="#b8233f"/><stop offset=".72" stop-color="#ff8a45"/></linearGradient>
+<symbol id="fd-word" viewBox="-8 -4 777 146"><path fill="#fff" d="M37.8 -0.6Q50.7 -0.6 64.1 -0.3Q77.4 0 87.4 1.6L83.9 23.5H50.6Q46.7 23.5 44.9 24.7Q43.2 25.9 42.8 29.3L41.2 40.4H76.1L73.5 61.3H38.3L32.9 100H1.3L12.3 21.6Q13.8 11.3 20.7 5.4Q27.7 -0.6 37.8 -0.6ZM136.8 -1.4Q150.7 -1.4 159.9 1.4Q169.2 4.3 173.3 11.2Q177.3 18.1 175.7 30.1Q175 35.8 172.8 40.7Q170.5 45.5 165.9 48.7Q161.3 51.9 153.1 52.8L153 53.8Q155.5 54.1 158.3 55.6Q161.1 57.1 163.4 60.4Q165.6 63.8 166.2 69.9L169.9 100H137.5L134.9 69.7Q134.7 65.5 133.6 64.5Q132.4 63.5 129.1 63.5Q123 63.3 118.2 63.3L113 100H82.3L96.3 0Q102.8 -0.7 108.6 -1Q114.3 -1.3 121 -1.4Q127.6 -1.4 136.8 -1.4ZM121.3 41.3H132.1Q136.5 41.3 138.9 40.4Q141.3 39.6 142.5 37Q143.7 34.5 144.4 29.9Q145 26.4 144.4 24.3Q143.9 22.3 142 21.5Q140.1 20.7 136.5 20.7Q129.8 20.7 124.2 20.7ZM213.7 -0.6Q222.5 -0.6 231.6 -0.4Q240.6 -0.3 249 0.1Q257.4 0.4 264.1 1.4L260.6 23.5H225.8Q222.2 23.5 220.6 24.7Q218.9 25.9 218.4 29.3L217.1 38.4H253.2L250.6 59.3H214.2L212.7 70.9Q212.2 73.6 213.5 75.1Q214.8 76.5 218 76.5H252.8L252.2 98.8Q245.3 99.9 236.9 100.1Q228.4 100.4 219.8 100.5Q211.1 100.6 203.2 100.6Q190.9 100.6 185.1 92.9Q179.3 85.2 180.8 73.3L188 21.6Q189.5 11.4 196.1 5.4Q202.7 -0.6 213.7 -0.6ZM297.2 -0.6Q306.1 -0.6 315.1 -0.4Q324.2 -0.3 332.6 0.1Q341 0.4 347.7 1.4L344.2 23.5H309.4Q305.8 23.5 304.1 24.7Q302.5 25.9 302 29.3L300.7 38.4H336.8L334.2 59.3H297.8L296.2 70.9Q295.8 73.6 297.1 75.1Q298.4 76.5 301.6 76.5H336.4L335.8 98.8Q328.8 99.9 320.4 100.1Q312 100.4 303.3 100.5Q294.6 100.6 286.8 100.6Q274.5 100.6 268.7 92.9Q262.9 85.2 264.3 73.3L271.6 21.6Q273 11.4 279.6 5.4Q286.2 -0.6 297.2 -0.6Z"/><path fill="url(#fdA)" d="M400.7 -1.4Q416.9 -1.4 427 3.1Q437.2 7.7 441 19.1Q444.9 30.6 442 51.2Q439.8 66.1 436.3 75.9Q432.8 85.8 427 91.3Q421.2 96.8 412.4 99.1Q403.6 101.4 390.8 101.4Q377.6 101.4 366.7 101Q355.9 100.6 345.9 100L359.9 0Q365.6 -0.4 372.1 -0.8Q378.6 -1.2 385.9 -1.3Q393.1 -1.4 400.7 -1.4ZM380.4 78.6Q385.3 78.7 390.4 78.7Q394.1 78.7 397 77.5Q399.9 76.4 402.2 73.2Q404.4 70 406.1 64.1Q407.8 58.3 408.9 48.8Q410.1 40.4 410.3 35.1Q410.5 29.7 409.6 26.7Q408.6 23.6 406.2 22.5Q403.8 21.3 399.6 21.3H389.3Q388.9 21.3 388.3 21.3ZM500.3 -1.4Q514.2 -1.4 523.5 1.4Q532.8 4.3 536.8 11.2Q540.9 18.1 539.3 30.1Q538.6 35.8 536.3 40.7Q534.1 45.5 529.4 48.7Q524.8 51.9 516.7 52.8L516.5 53.8Q519 54.1 521.8 55.6Q524.7 57.1 526.9 60.4Q529.2 63.8 529.7 69.9L533.5 100H501L498.4 69.7Q498.3 65.5 497.1 64.5Q496 63.5 492.6 63.5Q486.5 63.3 481.8 63.3L476.5 100H445.8L459.9 0Q466.4 -0.7 472.1 -1Q477.8 -1.3 484.5 -1.4Q491.2 -1.4 500.3 -1.4ZM484.8 41.3H495.7Q500 41.3 502.4 40.4Q504.8 39.6 506 37Q507.3 34.5 508 29.9Q508.6 26.4 508 24.3Q507.4 22.3 505.5 21.5Q503.6 20.7 500 20.7Q493.4 20.7 487.7 20.7ZM586.8 0 572.7 100H541.4L555.5 0ZM689.6 0 652.4 92.2Q649.3 100 641.4 100H614Q609.9 100 607.2 97.4Q604.4 94.8 604 91L592.7 0H624.3L627.7 63.9Q628 67.1 628 70.4Q627.9 73.8 627.7 77H631.5Q632.1 73.6 633 70.6Q633.8 67.5 634.8 64.5L656.6 0ZM717.3 -0.6Q726.1 -0.6 735.2 -0.4Q744.2 -0.3 752.6 0.1Q761 0.4 767.7 1.4L764.2 23.5H729.4Q725.8 23.5 724.1 24.7Q722.5 25.9 722 29.3L720.7 38.4H756.8L754.2 59.3H717.8L716.2 70.9Q715.8 73.6 717.1 75.1Q718.4 76.5 721.6 76.5H756.4L755.8 98.8Q748.9 99.9 740.4 100.1Q732 100.4 723.3 100.5Q714.7 100.6 706.8 100.6Q694.5 100.6 688.7 92.9Q682.9 85.2 684.4 73.3L691.6 21.6Q693.1 11.4 699.7 5.4Q706.2 -0.6 717.3 -0.6Z"/><path fill="url(#fdB)" d="M-6.0 118.7 23.7 117.7 53.3 116.7 83.0 115.9 112.7 115.2 142.3 114.6 172.0 114.2 201.7 114.0 231.3 113.9 261.0 113.9 290.7 114.0 320.3 114.1 350.0 114.2 379.6 114.4 409.3 114.4 439.0 114.5 468.6 114.5 498.3 114.4 528.0 114.3 557.6 114.1 587.3 113.9 617.0 113.7 646.6 113.5 676.3 113.3 706.0 113.2 735.6 113.2 765.3 113.2 L765.3 114.8 735.6 114.9 706.0 115.2 676.3 115.5 646.6 116.0 617.0 116.6 587.3 117.2 557.6 117.8 528.0 118.4 498.3 119.1 468.6 119.7 439.0 120.2 409.3 120.8 379.6 121.3 350.0 121.8 320.3 122.3 290.7 122.8 261.0 123.4 231.3 124.1 201.7 125.0 172.0 126.0 142.3 127.1 112.7 128.4 83.0 129.9 53.3 131.6 23.7 133.4 -6.0 135.3Z"/><path fill="#1a1220" d="M17.1 124.3 48.3 122.9 79.4 121.6 L79.4 124.4 48.3 125.8 17.1 127.4ZM130.5 119.9 157.4 119.2 184.3 118.7 L184.3 121.0 157.4 121.7 130.5 122.5ZM228.5 118.0 251.7 117.8 275.0 117.6 L275.0 119.5 251.7 119.8 228.5 120.1ZM313.3 117.4 333.4 117.3 353.4 117.2 L353.4 118.8 333.4 118.9 313.3 119.1ZM386.7 117.0 404.0 116.9 421.3 116.8 L421.3 118.2 404.0 118.3 386.7 118.5ZM450.1 116.6 465.0 116.5 479.9 116.4 L479.9 117.5 465.0 117.7 450.1 117.9ZM505.0 116.1 517.9 116.0 530.7 115.8 L530.7 116.8 517.9 117.0 505.0 117.2ZM552.5 115.6 563.6 115.4 574.6 115.3 L574.6 116.1 563.6 116.3 552.5 116.5ZM593.6 115.0 603.1 114.9 612.6 114.8 L612.6 115.6 603.1 115.7 593.6 115.9ZM629.1 114.6 637.3 114.5 645.5 114.4 L645.5 115.1 637.3 115.2 629.1 115.3Z"/></symbol>
+<clipPath id="fdC"><rect width="128" height="128" rx="30"/></clipPath>
+<symbol id="fd-mark" viewBox="0 0 128 128"><g clip-path="url(#fdC)"><rect width="128" height="128" fill="url(#fdS)"/><circle cx="80" cy="60" r="19" fill="#ffe2ad"/>
+<path fill="#7d1b3c" d="M0 78 22 54l15 14 20-28 17 24 10-8 20 20 12-10 12 11v52H0z"/><path fill="#2a1026" d="M0 92c18-9 34-12 52-11s30-8 46-7c12 0 22 5 30 10v14c0 17-13 30-30 30H30C13 128 0 115 0 98z"/>
+<path fill="#f7f2ec" d="M24 128c4-13 17-19 34-23 13-3 17-6 12-9-6-3-15-5-13-9 1-3 7-5 13-6l2 .4c-4 1.500-6 3-5 4.500 2 3 14 4 21 8 11 7 4 13-7 18-9 4-13 9-13 16z"/><path fill="none" stroke="#e3242b" stroke-width="2.600" stroke-dasharray="7 5" stroke-linecap="round" d="M47 126c3-8 13-13 24-17"/></g></symbol>
+</defs></svg>
+<div id="splash" role="status"><div class="logo"><svg class="mark" viewBox="0 0 128 128"><use href="#fd-mark"/></svg><svg class="word" viewBox="0 0 777 146" role="img" aria-label="Freedrive"><use href="#fd-word"/></svg></div><div class="bar"><i></i></div><p id="loadmsg">Yükleniyor…</p></div>
 
 <div id="intro" hidden>
   <div class="menu">
-    <header><h1>SULTANAHMET <span>DRIFT</span></h1></header>
+    <header><h1><svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><use href="#fd-mark"/></svg><svg class="word" viewBox="0 0 777 146" role="img" aria-label="Freedrive"><use href="#fd-word"/></svg></h1></header>
     <nav id="tabs" role="tablist">
       <button role="tab" data-tab="pause" class="playonly">Menü</button>
       <button role="tab" data-tab="drive" class="menuonly">Sür</button>
@@ -198,6 +217,17 @@ body.touch #fps{bottom:auto;top:2px}
         <div class="sec"><h2>Nerede?</h2><div class="places">
           <button class="place" data-l="canyon"><b>Serbest sürüş</b><span>Sahil, köy, kasaba, otoban ve kanyon. Her seferinde farklı</span><i></i></button>
           <button class="place" data-l="track"><b>Liman pisti</b><span>2 km kapalı pist, tur süresi</span><i></i></button>
+          <button class="place" data-l="route"><b>Rota</b><span>İki yer seç, aradaki gerçek yol kendiliğinden kurulsun</span><i></i></button>
+          <div id="route" class="route" hidden>
+            <button id="rcont" class="ghost" hidden></button>
+            <div class="rbox"><div class="rin"><input id="rfrom" placeholder="Nereden?" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Nereden"><div id="rfroml" class="rlist" hidden></div></div>
+            <div class="rin"><input id="rto" placeholder="Nereye?" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Nereye"><div id="rtol" class="rlist" hidden></div></div>
+            <button id="rswap" aria-label="Yer değiştir"><svg viewBox="0 0 24 24"><path d="M8 4v15m0 0-4-4m4 4 4-4M16 20V5m0 0-4 4m4-4 4 4"/></svg></button></div>
+            <button id="rgo">Yolu kur</button>
+            <p id="rmsg" class="why" aria-live="polite"></p>
+            <div class="seg" id="rideas"></div>
+            <p class="attr">Harita verisi © OpenStreetMap katkıcıları, OpenMapTiles ve OpenFreeMap. Yol: OSRM. Yükseklik: Mapzen Terrain Tiles. Yer arama: Open-Meteo, GeoNames.</p>
+          </div>
         </div></div>
         <div class="sec"><h2>Ne zaman?</h2><div class="seg" id="todRow"></div></div>
         <div class="sec"><h2>Sürüş</h2><div class="seg" id="physRow"></div><p class="why" id="optwhy"></p></div>

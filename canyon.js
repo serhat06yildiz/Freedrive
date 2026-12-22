@@ -10,6 +10,8 @@ import { buildTown, warm as warmUrban } from './urban.js';
 import { detail, asphaltTex, rockTex2, groundTex2 } from './look.js';
 import { Stub, STUB_LEN, Interchange, warm as warmJunction } from './junction.js';
 import { warm as warmScenic, SEA, scenicWork, buildScenic, Backdrop, Sea, grit, smooth } from './scenic.js';
+import { RouteLand, landMat, STEP } from './route.js';
+import { routeSteps, routeWarm } from './routeside.js';
 import { sheepHerd, Crowd, fieldRects, inFields, farmland, warm as warmLife } from './life.js';
 
 const DS = 2;                    // metres between centre-line samples
@@ -27,9 +29,11 @@ function vnoise(t) {
 }
 // heading is a bounded function of distance (|heading| < 83 deg), so the road always makes progress and can never
 // loop back over itself; corners come from how fast it changes (tightest ~45 m radius)
+// A road made from map data (route.js) takes the place of the endless one: every rule below asks it first.
+let RT = null;
 let SOFF = 0;                      // random per session: a different stretch of road every time
 // motorways, toll plazas and rest areas want sweeping, flat road: the tight high-frequency bends fade out there
-function heading(s, ob, oc) { const q = s + SOFF, st = straightW(s); return 0.98 * vnoise(q / 165 + 3.7) * (1 - 0.75 * st[1]) + 0.46 * vnoise(q / 58 + 11.3) * (1 - st[0]) + forkOff(s, ob, oc); }
+function heading(s, ob, oc) { if (RT) return RT.heading(s); const q = s + SOFF, st = straightW(s); return 0.98 * vnoise(q / 165 + 3.7) * (1 - 0.75 * st[1]) + 0.46 * vnoise(q / 58 + 11.3) * (1 - st[0]) + forkOff(s, ob, oc); }
 export { heading as headingAt };
 export const elevAt = (s) => elev(s);
 // ---------------------------------------------------------------- forks (yol ayrımı)
@@ -47,6 +51,7 @@ function baseOpen(s) {            // no motorway, rest area or divided road near
   return true;
 }
 export function forkS(b) {        // where fork b splits (null: no fork in this block); with its gore nose distance
+  if (RT) return null;
   if (b < 1) return null;
   if (FCACHE.has(b)) return FCACHE.get(b);
   let v = null;
@@ -83,8 +88,9 @@ export function forkNames(b) {
 export function ixS(b) { const m = motorway(b); if (!m || hash(b * 5.53 + ZSEED * 0.4 + 1) > 0.8) return null; const [sT, sE] = m; if (sE - sT < 2200) return null; return sT + 1000 + hash(b * 9.1 + ZSEED) * (sE - sT - 2000); }
 export function ixNear(s) { const b = Math.floor(s / OB); for (const bb of [b - 1, b, b + 1]) { const x = ixS(bb); if (x !== null && Math.abs(s - x) < 1500) return x; } return null; }
 export function forkNear(s) { const b = Math.floor(s / FORKL), f = forkS(b); return f ? { b, ...f } : null; }
-const curvature = (s) => (heading(s + 1) - heading(s - 1)) / 2;
+const curvature = (s) => RT ? RT.curvature(s) : (heading(s + 1) - heading(s - 1)) / 2;
 const elev = (s) => {
+  if (RT) return RT.elev(s);
   const q = s + SOFF, st = straightW(s), y = 16 * vnoise(q / 420 + 5.1) * (1 - 0.6 * st[1]) + 4.5 * vnoise(q / 140 + 9.4) * (1 - st[0]);
   // the coast road runs a steady 10-16 m above the sea (which is at one fixed height)
   const g = scenicNear(s, 520); if (!g) return y;
@@ -114,6 +120,7 @@ function scenicGroup(b, i) {                // {s0, s1, segs: [{kind, s0, s1, sn
   return { s0: a, s1: q, segs, id };
 }
 export function scenicNear(s, pad = 0) {    // the group whose range (widened by pad) holds s, or null
+  if (RT) { const v = RT.villageNear(s, pad); return v ? (v.group ??= { s0: v.s0, s1: v.s1, segs: [v], id: v.id }) : null; }
   const b = Math.floor(s / OB);
   for (const bb of [b - 1, b, b + 1]) for (let i = 0; i < 2; i++) {
     const key = bb * 2 + i; let g = SCACHE.get(key);
@@ -125,6 +132,7 @@ export function scenicNear(s, pad = 0) {    // the group whose range (widened by
 // weight of each kind at s, with ramps of length r at the ends: [coast, village, snow in the village]
 export function scenicW(s, r = 200, out = [0, 0, 0]) {
   out[0] = out[1] = out[2] = 0;
+  if (RT) { out[1] = RT.village(s); out[0] = RT.seaAt(s) * (1 - out[1]); return out; }
   const g = scenicNear(s, 0); if (!g) return out;
   g.segs.forEach((q, i) => {
     const up = i === 0 ? ss(q.s0, q.s0 + r, s) : ss(q.s0 - SEAM, q.s0 + SEAM, s);
@@ -159,6 +167,7 @@ function biomeAt(j) {        // never the same biome twice in a row
 }
 export function biomeW(s, out = new Float32Array(BIOMES.length)) {
   out.fill(0);
+  if (RT) { out[3] = 1; return out; }
   const j = Math.floor(s / BLEN), t = s - j * BLEN, a = biomeAt(j);
   if (t > BLEN - BFADE) { const f = (t - (BLEN - BFADE)) / BFADE, w = f * f * (3 - 2 * f); out[a] += 1 - w; out[biomeAt(j + 1)] += w; }
   else out[a] = 1;
@@ -195,6 +204,7 @@ function zoneRaw(j) { let h = hash(j * 2.13 + ZSEED + 40), a = 0; for (; a < ZPR
 function zoneAt(j) { const a = zoneRaw(j), p = zoneRaw(j - 1); return a === p ? (a + 1 + Math.floor(hash(j * 3.7 + ZSEED) * (NZ - 1))) % NZ : a; }
 export function zoneW(s, out = new Float32Array(ZONES.length)) {
   out.fill(0);
+  if (RT) { const v = RT.village(s), c = RT.seaAt(s) * (1 - v); out[7] = v; out[6] = c; out[1] = 1 - v - c; return out; }
   const j = Math.floor(s / ZLEN), t = s - j * ZLEN, a = zoneAt(j);
   if (t > ZLEN - ZFADE) { const f = (t - (ZLEN - ZFADE)) / ZFADE, w = f * f * (3 - 2 * f); out[a] += 1 - w; out[zoneAt(j + 1)] += w; }
   else out[a] = 1;
@@ -230,7 +240,7 @@ const Z = Object.fromEntries(ZONES.map((z, i) => [z, i]));
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const OB = 17000, DIVL = 1500, RESTL = 6500;
 const MCACHE = new Map();
-export function motorway(b) { let m = MCACHE.get(b); if (m === undefined) { if (MCACHE.size > 60) MCACHE.clear(); MCACHE.set(b, m = motorway0(b)); } return m; }
+export function motorway(b) { if (RT) return null; let m = MCACHE.get(b); if (m === undefined) { if (MCACHE.size > 60) MCACHE.clear(); MCACHE.set(b, m = motorway0(b)); } return m; }
 function motorway0(b) {            // [toll at sT, motorway ends at sE] for block b, or null
   if (hash(b * 3.17 + ZSEED * 0.37 + 5) < 0.15) return null;
   const sT = b * OB + 8200 + hash(b * 5.3 + ZSEED) * 1000;        // the whole stretch (signs to end) fits in its block
@@ -242,6 +252,7 @@ function motorNear(s) {
   return null;
 }
 export function restArea(b) {            // centre of the rest area in block b, or null
+  if (RT) return null;
   if (hash(b * 7.7 + ZSEED * 0.11 + 2) < 0.15) return null;
   if (RCACHE.has(b)) return RCACHE.get(b);
   let out = null;                        // the first spot in the block that is clear of tolls, junctions, forks and scenery
@@ -276,6 +287,11 @@ function straightW(s) {
   return [a, b];
 }
 export function layout(s, o = {}) {
+  if (RT) {
+    const nar = RT.narrow(s), v = RT.village(s), e = 7.9 - 3.4 * nar;
+    o.nar = nar; o.stone = v; o.coast = o.snowy = o.lay = o.mot = o.p = o.dv = o.mh = o.l3 = o.lot = o.urb = o.city = o.uW = o.fkO = o.fkSide = 0; o.sT = o.sE = o.sR = o.kind = null;
+    o.eL = o.eR = e; o.rL = o.rR = RT.half(s); o.n = nar > 0.35 ? 1 : 2; return o;
+  }
   const m = motorNear(s);
   let mot = 0, p = 0, mz = 0;
   if (m) {
@@ -468,6 +484,7 @@ export class Canyon {
   // road surface height along the centre line at distance s
   yAt(s) { const f = s / DS + this.k0, k = Math.max(0, Math.min(this.y.length - 2, Math.floor(f))), t = Math.min(1, Math.max(0, f - k)); return this.y[k] + (this.y[k + 1] - this.y[k]) * t; }
   _extend(sMin, sMax) {
+    if (RT) return;                     // the whole road is there from the start
     // forward
     while (this.sAt(this.px.length - 1) < sMax) {
       const k = this.px.length - 1, s = this.sAt(k), th2 = heading(s + DS), tm = heading(s + DS / 2);
@@ -743,7 +760,7 @@ export class Canyon {
   // no new kind of scenery stops the game while its shader is being built. The holder itself is never drawn.
   warm() {
     if (this.warmed) return this.matHolder; this.warmed = true;
-    warmUrban(this); warmLife(this); warmHighway(this); warmJunction(this); const w = warmScenic(this);
+    warmUrban(this); warmLife(this); warmHighway(this); warmJunction(this); const w = warmScenic(this); this.registerMats([...routeWarm(this), landMat(this)]);
     const eg = new THREE.BufferGeometry(), col = new THREE.Color(1, 1, 1);
     for (const m of w.inst) { const o = new THREE.InstancedMesh(eg, m, 1); o.setColorAt(0, col); o.frustumCulled = false; this.matHolder.add(o); }
     this.matHolder.visible = false;
@@ -1010,6 +1027,7 @@ export class Canyon {
   }
   *_steps(ci, grp) {
     const k0 = ci * CH + this.k0;
+    if (RT) { yield* routeSteps(this, RT, grp, k0, this.sAt(k0), this.sAt(k0 + CH)); return; }
     const add = (g, m, shadow = true) => { if (!g) return; const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.castShadow = shadow && this.opt.shadows; mesh.matrixAutoUpdate = false; mesh.renderOrder = ORDER.get(m) || 0; grp.add(mesh); };
     // big surfaces last, so whatever stands in front of them has already claimed its pixels
     const ORDER = this._order ??= new Map([[this.mats.gravel, 3], [this.mats.rock, 3], [this.mats.far, 4], [this.mats.road, 2]]);
@@ -1087,11 +1105,11 @@ export class Canyon {
     this._forks(s, x, z);
     s = this.sAt(this.ni);
     // build out to just past the fog wall ahead (view = where the fog is solid), keep a shorter tail behind
-    const V = this.view || 600, c0 = Math.floor((s - Math.min(420, V * 0.75)) / (CH * DS)), c1 = Math.floor((s + V + 280) / (CH * DS));
+    const V = this.view || 600, c0 = Math.floor((s - (RT ? V * 0.9 : Math.min(420, V * 0.75))) / (CH * DS)), c1 = Math.floor((s + V + 280) / (CH * DS));
     // chunk ids are relative to s = 0 so that prepending samples does not move them; far chunks a few per frame
     // missing chunks nearest first (ahead before behind); once running, one per frame plus the one under the car
     const need = [];
-    for (let ci = c0; ci <= c1; ci++) if (!this.chunks.has(ci)) { const kk = ci * CH + this.k0; if (kk >= 0 && kk + CH < this.px.length) need.push(ci); }
+    for (let ci = c0; ci <= c1; ci++) if (!this.chunks.has(ci) && !(RT && (ci < -4 || ci * CH * DS > RT.len + 250))) { const kk = ci * CH + this.k0; if (kk >= 0 && kk + CH < this.px.length) need.push(ci); }
     const cMe = Math.floor(s / (CH * DS));
     need.sort((a, b) => Math.abs(a - cMe) + (a < cMe ? 0.6 : 0) - Math.abs(b - cMe) - (b < cMe ? 0.6 : 0));
     for (const ci of need) {
@@ -1100,6 +1118,7 @@ export class Canyon {
       const jb = this._startChunk(ci); this.chunks.set(ci, jb.grp); this.jobs.push(jb);
     }
     this._work(this.sliceMs ?? 3, s);
+    if (this.land) this.land.update(x, z, (this.far || V) + 30, this.sliceMs ?? 3);
     // the branch the driver turned into keeps drawing the road until the rebuilt road under and ahead of him is there
     if (this._ghost && [cMe, cMe + 1, cMe + 2].every((c) => this.chunks.has(c) && this.chunks.get(c).userData.job.done)) { this._ghost.dispose(); this._ghost = null; }
     this.started = true;
@@ -1134,9 +1153,10 @@ export class Canyon {
     { const g = scenicNear(s, 900), q = g && g.segs.find((e) => e.kind === 'coast' && s > e.s0 - 900 && s < e.s1 + 900);
       if (this.backdrop && (!q || this.backdrop.seg !== q)) { this.backdrop.dispose(); this.backdrop = null; }
       if (q && !this.backdrop && this.sAt(this.px.length - 1) > Math.min(q.s1, s + 1000)) this.backdrop = new Backdrop(this, q);
-      this.sea.update(x, z, dt, !!q); }
+      this.sea.update(x, z, dt, RT ? RT.anySea && Math.max(RT.seaAt(s), RT.seaAt(s - 700), RT.seaAt(s + 700)) > 0 : !!q); }
     if (this.stub && this.stub.nose && Math.abs(this.stub.nose.x - x) < 25 && Math.abs(this.stub.nose.z - z) < 25) this.obs.push(this.stub.nose);
     if (this.ix) for (const o of this.ix.statics) if (Math.abs(o.x - x) < 25 && Math.abs(o.z - z) < 25) this.obs.push(o);
+    if (RT && me) this._recentre(x, z);
     return L;
   }
   // lower the road's terrain where the branch runs (it shares the main road's height profile)
@@ -1204,8 +1224,33 @@ export class Canyon {
     for (const c of this.traffic) if (c.obj && (c.s > sF - 20 || c.dyn)) { this._spawn(c, this.sAt(this.ni), true); c.s += 120; }
     this.onEvent?.('fork', { c: st.c, names: forkNames(st.b) });
   }
-  biomeHere() { return biomeName(this.sAt(this.ni)); }
+  // a road from the map (route.js), or null for the endless one
+  // keep the zero point of the world within reach of the car (see Route.shift); moves everything that is built with it
+  _recentre(x, z) {
+    if (Math.max(Math.abs(x), Math.abs(z)) < STEP * 0.8 || this.jobs.length || this.land.job || scenicNear(this.sAt(this.ni), 1100)) return;
+    const dx = Math.round(x / STEP) * STEP, dz = Math.round(z / STEP) * STEP; scenicWork(1e9); RT.shift(dx, dz); this.land.shift(dx, dz);
+    for (let k = 0; k < this.px.length; k++) { this.px[k] -= dx; this.pz[k] -= dz; }
+    for (const g of this.chunks.values()) {
+      for (const m of g.children) { m.position.x -= dx; m.position.z -= dz; if (!m.matrixAutoUpdate) m.updateMatrix(); m.matrixWorldNeedsUpdate = true; if (m.userData.box) m.userData.box = m.userData.box.clone().translate(new THREE.Vector3(-dx, 0, -dz)); else if (m.geometry) { m.geometry.computeBoundingBox(); m.userData.box = m.geometry.boundingBox.clone().translate(new THREE.Vector3(-dx, 0, -dz)); } if (m.userData.c) m.userData.c = [m.userData.c[0] - dx, m.userData.c[1] - dz]; }
+      for (const o of g.userData.statics || []) { o.x -= dx; o.z -= dz; }
+    }
+    for (const c of this.traffic) { c.x -= dx; c.z -= dz; }
+    this.onEvent?.('shift', { dx, dz });
+  }
+  setRoute(rt, s = 24) {
+    this._finish(); for (const [ci, g] of [...this.chunks]) this._freeChunk(ci, g);
+    for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land']) { this[k]?.dispose(); this[k] = null; }
+    RT = this.route = rt; FCACHE = new Map(); RCACHE.clear(); MCACHE.clear(); SCACHE = new Map(); FCH.clear(); this._lyc = null; this._ub = null; this.startS = s; this.started = false; if (rt) { const p = rt.pos(s), dx = Math.round(p[0] / STEP) * STEP, dz = Math.round(p[1] / STEP) * STEP; if (dx || dz) rt.shift(dx, dz); } this._meS = undefined;
+    if (rt) {
+      const E = 600, n = Math.round(rt.len / DS) + 1; this.k0 = E; for (const a of ['px', 'pz', 'th', 'y', 'kap']) this[a] = new Array(n + 2 * E);
+      for (let k = 0; k < n + 2 * E; k++) { const s = (k - E) * DS, p = rt.pos(s); this.px[k] = p[0]; this.pz[k] = p[1]; this.th[k] = rt.heading(s); this.y[k] = rt.elev(s); this.kap[k] = rt.curvature(s); }
+      this.land = new RouteLand(this, rt);
+    } else this._seed();
+    this.ni = this.k0; for (const c of this.traffic) { c.k = undefined; this._spawn(c, this.startS, true); }
+  }
+  biomeHere() { if (RT) return ''; return biomeName(this.sAt(this.ni)); }
   zoneHere() {
+    if (RT) { const q = this.sAt(this.ni); if (RT.inTunnel(q)) return 'Tünel'; let b = null; for (const p of RT.places) if (Math.abs(p.s - q) < 420) b = p; return b && b.name; }
     const s = this.sAt(this.ni), n = this.zoneName(s); if (n !== ZNAME.stone) return n;
     const g = scenicNear(s, 0), q = g && g.segs.find((e) => e.kind === 'stone' && s > e.s0 - SEAM && s < e.s1 + SEAM); if (!q) return n;
     const t = STYLES[q.style]; return q.snow ? 'Karlı ' + (q.style === 1 ? t : t[0].toLocaleLowerCase('tr') + t.slice(1)) : t;
@@ -1226,6 +1271,7 @@ export class Canyon {
   // outer walls follow the road width (and open around a rest area); a divided road adds the median barrier
   wall(cx, cz, r) {
     const L = this.locate(cx, cz);
+    if (RT) { const o = Math.max(-40 + r - L.s, L.s + r - (RT.len + 160)); if (o > 0) { const t = this.th[Math.min(this.th.length - 1, L.k)], q = L.s < RT.len / 2 ? 1 : -1; return [Math.sin(t) * q, Math.cos(t) * q, o]; } }      // the ends of the road
     if (this.stub && L.s > this.stub.sF - 40) {
       const S = this.stub.locate(cx, cz);
       if (S && S.s > -5 && Math.abs(S.d) < Math.abs(L.d)) return this.stub.wall(cx, cz, r);
@@ -1284,8 +1330,8 @@ export class Canyon {
   // how far the camera may swing out sideways before it would sit inside the rock / past the rail
   camLimit(s, d) { const ly = layout(s); return (d >= 0 ? ly.rL : ly.rR) + 0.7; }
   roadHere() { const ly = layout(this.sAt(this.ni)); return ly.mot > 0.9 && ly.p < 0.1 ? 'Otoyol' : ly.dv > 0.9 ? 'Bölünmüş yol' : null; }
-  start(s = 0) { this._extend(s - 600, s + 1100); const p = this.at(s, laneOff(1, 0, s)); return [p[0], p[2], p[3]]; }
-  respawn(x, z) { const L = this.locate(x, z, -1); const p = this.at(L.s, laneOff(1, 0, L.s)); return [p[0], p[2], p[3]]; }
+  start(s = 0) { if (RT) s = Math.max(-30, s + this.startS); this._extend(s - 600, s + 1100); const p = this.at(s, laneOff(1, 0, s)); return [p[0], p[2], p[3]]; }
+  respawn(x, z) { let L = this.locate(x, z); if (!RT || L.dist2 > 900) L = this.locate(x, z, -1); const p = this.at(L.s, laneOff(1, 0, L.s)); return [p[0], p[2], p[3]]; }
 
   // ------------------------------------------------------------ traffic: a few cars each way, keeping lane and distance
   setTraffic(make, n) { this.make = make; this.nTraffic = n; }
@@ -1298,6 +1344,7 @@ export class Canyon {
       const ly = layout(c.s), n = ly.n;
       c.li = n === 1 ? 0 : heavy ? n - 1 : Math.random() < 0.45 ? n - 1 : Math.floor(Math.random() * (n - 1));
       c.lane = c.lat = laneOff(dir, c.li, c.s, ly);
+      if (RT && (c.s < -30 || c.s > RT.len + 150) && tries < 7) { ahead = c.s < 0; continue; }
       if (!this.traffic.some((o) => o !== c && Math.abs(o.lane - c.lane) < 1 && Math.abs(o.s - c.s) < 30)) break;
     }
     c.vT = (heavy ? 15 : dir > 0 ? 19 : 21) + Math.random() * (heavy ? 3 : 6); c.v = c.vT;
@@ -1366,7 +1413,7 @@ export class Canyon {
         const yf = this.height(c.x + fx, c.z + fz), yb = this.height(c.x - fx, c.z - fz);
         c.obj.root.position.set(c.x, (yf + yb) / 2 + 0.02, c.z); c.obj.root.rotation.set(-Math.atan((yf - yb) / (2 * hl)), c.psi, 0, 'YXZ');
       } else {
-        if (Math.abs(c.s - sMe) > 750) { this._spawn(c, sMe, c.s < sMe); continue; }
+        if (Math.abs(c.s - sMe) > 750 || (RT && (c.s < -36 || c.s > RT.len + 156))) { this._spawn(c, sMe, c.s < sMe); continue; }
         // speed for the curve ahead (0.3 g); the driver's own wish on top
         let v0 = c.vT * (c.agg ? 1.22 : 1);
         for (let a = 10; a <= 60; a += 10) { const f = (c.s + c.dir * a) / DS + this.k0, k = Math.max(0, Math.min(this.kap.length - 1, Math.round(f))); const kp = Math.abs(this.kap[k]) + 1e-4; v0 = Math.min(v0, Math.sqrt((c.len > 7 ? 2.2 : c.agg ? 3.6 : 2.9) / kp)); }
@@ -1488,13 +1535,13 @@ export class Canyon {
 
   // ------------------------------------------------------------ minimap: the road around the car, north up
   drawMap(g, W, H, me, span = 300) {
-    const sc = Math.min(W, H) / span, X = (x) => W / 2 + (x - me.x) * sc, Z = (z) => H / 2 + (z - me.z) * sc;
+    const sc = Math.min(W, H) / span, up = RT ? -1 : 1, X = (x) => W / 2 + (x - me.x) * sc * up, Z = (z) => H / 2 + (z - me.z) * sc * up;
     g.save(); g.beginPath(); g.arc(W / 2, H / 2, Math.min(W, H) / 2, 0, 7); g.clip();
-    g.fillStyle = 'rgba(70,40,24,0.85)'; g.fillRect(0, 0, W, H);
+    g.fillStyle = RT ? 'rgba(38,48,34,0.85)' : 'rgba(70,40,24,0.85)'; g.fillRect(0, 0, W, H);
     const k = this.ni, n = this.px.length;
     g.strokeStyle = 'rgba(30,60,70,0.9)'; g.lineWidth = 30 * sc; g.beginPath();
     for (let i = Math.max(0, k - 200); i < Math.min(n, k + 200); i += 2) { const x = this.px[i] - Math.cos(this.th[i]) * 45, z = this.pz[i] + Math.sin(this.th[i]) * 45; i === Math.max(0, k - 200) ? g.moveTo(X(x), Z(z)) : g.lineTo(X(x), Z(z)); }
-    g.stroke();
+    if (!RT) g.stroke();
     g.strokeStyle = 'rgba(235,235,235,0.9)'; g.lineWidth = Math.max(3, 14 * sc); g.lineJoin = 'round'; g.beginPath();
     for (let i = Math.max(0, k - 200); i < Math.min(n, k + 200); i += 2) i === Math.max(0, k - 200) ? g.moveTo(X(this.px[i]), Z(this.pz[i])) : g.lineTo(X(this.px[i]), Z(this.pz[i]));
     g.stroke();

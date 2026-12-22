@@ -19,3 +19,17 @@ Depoda harita verisi yok; oyuncu bir rota seçince tarayıcı şu servislerden i
 | Tünel, köprü, orman, deniz, yerleşim | OpenFreeMap (© OpenMapTiles, OpenStreetMap verisi), yedek: Overpass |
 
 Servisler ücretsiz ve ticari olmayan kullanım içindir: rota başına az sayıda istek atılır.
+
+## Rota modu
+Oyuncu iki yer yazar, aradaki gerçek yol tarayıcıda kendiliğinden kurulur. Depoda harita verisi yoktur; hiçbir rota elle hazırlanmaz.
+
+| Dosya | İş |
+|---|---|
+| `route-data.js`, `mvt.js` | Yer arama, yolun çizgisi, yükseklik ve harita karolarını indirir, cihazda saklar |
+| `route.js` | Çizgiden sürülebilir yol, eğim, köprü, tünel, kasaba; çevredeki arazi, deniz, ağaç ve evler |
+| `routeside.js` | Bariyer, banket, köprü, tünel, tabela |
+| `trip.js` | Menüdeki rota seçimi ve kaldığın yerden devam |
+| `rota.html` | Veri servislerini deneme sayfası |
+
+Veri: © OpenStreetMap katkıcıları, OpenMapTiles, OpenFreeMap. Yol: OSRM. Yükseklik: Mapzen Terrain Tiles (AWS). Yer arama: Open-Meteo / GeoNames, yedek Photon.
+Logodaki yazı Exo 2 (SIL OFL) harflerinden çizildi.

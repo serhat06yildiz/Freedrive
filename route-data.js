@@ -29,6 +29,15 @@ async function get(url, as, { timeout = 20000, ...opt } = {}) {
   } finally { clearTimeout(t); }
 }
 const getJson = (url, opt) => get(url, 'json', opt);
+// Map tiles and routes are kept on the device, so driving a route again costs nobody anything.
+const STORE = 'freedrive-rota-1', MAXN = 900;
+async function kept(url, as, opt) {
+  let c = null; try { c = await caches.open(STORE); const hit = await c.match(url); if (hit) return as === 'json' ? await hit.json() : await hit[as](); } catch { c = null; }
+  const v = await get(url, as, opt);
+  if (c) try { await c.put(url, new Response(as === 'json' ? JSON.stringify(v) : v.slice(0))); } catch { /* storage full or blocked: carry on without */ }
+  return v;
+}
+export async function tidyStore() { try { const c = await caches.open(STORE), k = await c.keys(); for (const q of k.slice(0, Math.max(0, k.length - MAXN))) await c.delete(q); } catch { /* no storage here */ } }
 // a few at a time, one retry each
 async function pool(items, n, f, onStep) {
   let i = 0, done = 0; const work = async () => { while (i < items.length) { const it = items[i++]; try { await f(it); } catch { await wait(800); await f(it); } onStep?.(++done / items.length); } };
@@ -52,7 +61,7 @@ export function resample(P, step) {
 }
 
 export async function fetchShape(from, to) {
-  const d = await getJson(`${OSRM}${from.map((v) => v.toFixed(5)).join(',')};${to.map((v) => v.toFixed(5)).join(',')}?overview=full&geometries=geojson&steps=false`);
+  const d = await kept(`${OSRM}${from.map((v) => v.toFixed(5)).join(',')};${to.map((v) => v.toFixed(5)).join(',')}?overview=full&geometries=geojson&steps=false`, 'json');
   const r = d.routes && d.routes[0];
   if (!r || !r.geometry || r.geometry.coordinates.length < 2) throw new RouteError('empty', 'iki nokta arasında yol bulunamadı');
   return { coords: r.geometry.coordinates, dist: r.distance, dur: r.duration };
@@ -70,12 +79,12 @@ export function tilesAlong(coords, z, pad) {
 export async function fetchLand(coords, onStep, { z = 12, pad = 900 } = {}) {
   const T = new Map(), N = 256; let bytes = 0;
   await pool(tilesAlong(coords, z, pad), 6, async ([x, y]) => {
-    const blob = await get(`${TERRAIN}${z}/${x}/${y}.png`, 'blob'), img = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const blob = await kept(`${TERRAIN}${z}/${x}/${y}.png`, 'blob'), img = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); img.close?.();
-    const d = g.getImageData(0, 0, N, N).data, h = new Float32Array(N * N); for (let i = 0; i < h.length; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+    const d = g.getImageData(0, 0, N, N).data, h = new Int16Array(N * N); for (let i = 0; i < h.length; i++) h[i] = Math.round((d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768) * 8);      // eighths of a metre
     T.set(x + '/' + y, h); bytes += blob.size;
   }, onStep);
-  const px = (X, Y) => { const t = T.get(Math.floor(X / N) + '/' + Math.floor(Y / N)); return t ? t[(Y % N) * N + X % N] : NaN; };
+  const px = (X, Y) => { const t = T.get(Math.floor(X / N) + '/' + Math.floor(Y / N)); return t ? t[(Y % N) * N + X % N] / 8 : NaN; };
   const at = (lon, lat) => {
     const X = TX(lon, z) * N - 0.5, Y = TY(lat, z) * N - 0.5, x = Math.floor(X), y = Math.floor(Y), fx = X - x, fy = Y - y; let s = 0, w = 0;
     for (const [i, j, k] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]]) { const v = px(x + i, y + j); if (v === v) { s += v * k; w += k; } }
@@ -85,24 +94,36 @@ export async function fetchLand(coords, onStep, { z = 12, pad = 900 } = {}) {
 }
 // what the map knows about the surroundings
 const ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary']);
-export async function fetchMap(coords, onStep, { z = 12, pad = 1500 } = {}) {
-  const tj = await getJson(FREEMAP), tpl = tj.tiles && tj.tiles[0]; if (!tpl) throw new RouteError('empty', 'karo adresi yok');
-  const out = { tunnels: [], bridges: [], places: [], areas: [], bytes: 0, tiles: 0, server: 'OpenFreeMap' }, seen = new Set();
+const LAYER = { sea: [0, 0], wood: [0, 1], town: [0, 2], farm: [1, 0], rock: [1, 1], water: [1, 2] }, CN = 256;      // which picture and colour channel holds what
+export async function fetchMap(coords, onStep, { z = 12, pad = 1500, areas = true, mainOnly = false } = {}) {
+  let tj; try { tj = await getJson(FREEMAP); localStorage.setItem('fd-freemap', JSON.stringify(tj.tiles)); } catch (e) { let t = null; try { t = JSON.parse(localStorage.getItem('fd-freemap')); } catch { /* none */ } if (!t) throw e; tj = { tiles: t }; }
+  const tpl = tj.tiles && tj.tiles[0]; if (!tpl) throw new RouteError('empty', 'karo adresi yok');
+  const out = { tunnels: [], bridges: [], places: [], roads: [], areas: [], bytes: 0, tiles: 0, server: 'OpenFreeMap' }, seen = new Set();
+  const C = new Map();
   await pool(tilesAlong(coords, z, pad), 4, async ([x, y]) => {
-    const buf = await get(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), 'arrayBuffer'); out.bytes += buf.byteLength; out.tiles++;
+    const pic = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = c.height = CN; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, CN, CN); g.globalCompositeOperation = 'lighter'; return g; });
+    const buf = await kept(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), 'arrayBuffer'); out.bytes += buf.byteLength; out.tiles++;
     for (const L of readTile(buf, ['transportation', 'place', 'water', 'landcover', 'landuse'])) {
       const ll = ([a, b]) => [unX(x + a / L.extent, z), unY(y + b / L.extent, z)];
       for (const f of L.features) {
         const p = f.props;
-        if (L.name === 'transportation') { if (ROADS.has(p.class) && (p.brunnel === 'tunnel' || p.brunnel === 'bridge')) for (const r of f.rings) out[p.brunnel + 's'].push({ line: r.map(ll) }); }
+        if (L.name === 'transportation') { if (ROADS.has(p.class) && !p.ramp && (!mainOnly || p.class === 'motorway' || p.class === 'trunk')) for (const r of f.rings) out.roads.push({ cls: p.class, line: r.map(ll) }); if (ROADS.has(p.class) && (p.brunnel === 'tunnel' || p.brunnel === 'bridge')) for (const r of f.rings) out[p.brunnel + 's'].push({ line: r.map(ll) }); }
         else if (L.name === 'place') { const n = p['name:tr'] || p.name; if (n && ['city', 'town', 'village', 'suburb', 'hamlet'].includes(p.class)) { const at = ll(f.rings[0][0]), k = n + at.map((v) => v.toFixed(2)); if (!seen.has(k)) { seen.add(k); out.places.push({ name: n, kind: p.class, at }); } } }
         else {
           const kind = L.name === 'water' ? (p.class === 'ocean' ? 'sea' : p.class === 'swimming_pool' ? null : 'water') : L.name === 'landuse' ? (['residential', 'commercial', 'industrial', 'retail', 'suburb', 'quarter', 'neighbourhood'].includes(p.class) ? 'town' : null) : { wood: 'wood', forest: 'wood', farmland: 'farm', grass: 'grass', rock: 'rock', sand: 'sand', wetland: 'water', ice: 'ice' }[p.class] || null;
-          if (kind && f.type === 3) { const R = f.rings.map((r) => r.map(ll)); let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [o, t] of R[0]) { a = Math.min(a, o); b = Math.min(b, t); c = Math.max(c, o); d = Math.max(d, t); } out.areas.push({ kind, rings: R, box: [a, b, c, d] }); }
+          if (kind && LAYER[kind] && f.type === 3) { const [q, ch] = LAYER[kind], g = pic[q]; g.fillStyle = ['#f00', '#0f0', '#00f'][ch]; g.beginPath(); for (const r of f.rings) { r.forEach(([a, b], i) => (i ? g.lineTo(a / L.extent * CN, b / L.extent * CN) : g.moveTo(a / L.extent * CN, b / L.extent * CN))); g.closePath(); } g.fill('evenodd'); }
+          if (areas && kind && f.type === 3) { const R = f.rings.map((r) => r.map(ll)); let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [o, t] of R[0]) { a = Math.min(a, o); b = Math.min(b, t); c = Math.max(c, o); d = Math.max(d, t); } out.areas.push({ kind, rings: R, box: [a, b, c, d] }); }
         }
       }
     }
+    const D = pic.map((g) => g.getImageData(0, 0, CN, CN).data), t = new Uint8Array(CN * CN * 3); for (let i = 0; i < CN * CN; i++) for (let k = 0; k < 3; k++) t[i * 3 + k] = (D[0][i * 4 + k] & 240) | (D[1][i * 4 + k] >> 4); C.set(x + '/' + y, t);
   }, onStep);
+  // cover(lon, lat, o): how much of each kind (0..1) there is at a point: [sea, wood, town, farm, rock, water]
+  out.cover = (lon, lat, o) => {
+    const X = TX(lon, z) * CN - 0.5, Y = TY(lat, z) * CN - 0.5, x = Math.floor(X), y = Math.floor(Y), fx = X - x, fy = Y - y; o.fill(0);
+    for (let q = 0; q < 4; q++) { const i = x + (q & 1), j = y + (q >> 1), w = (q & 1 ? fx : 1 - fx) * (q >> 1 ? fy : 1 - fy) / 15, t = C.get(Math.floor(i / CN) + '/' + Math.floor(j / CN)); if (!t) continue; const a = ((j % CN) * CN + i % CN) * 3; for (let k = 0; k < 3; k++) { o[k] += (t[a + k] >> 4) * w; o[k + 3] += (t[a + k] & 15) * w; } }
+    return o;
+  };
   // later kinds win: a town in a wood is a town
   const ORDER = ['grass', 'farm', 'rock', 'sand', 'wood', 'town', 'ice', 'water', 'sea']; out.areas.sort((a, b) => ORDER.indexOf(b.kind) - ORDER.indexOf(a.kind));
   out.kindAt = (lon, lat) => { for (const a of out.areas) { const b = a.box; if (lon < b[0] || lon > b[2] || lat < b[1] || lat > b[3]) continue; let odd = false; for (const r of a.rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > lat) !== (r[j][1] > lat) && lon < (r[j][0] - r[i][0]) * (lat - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd; if (odd) return a.kind; } return ''; };
@@ -157,4 +178,15 @@ export function describe(XY, step, H, hStep) {
   const kS = K.map((_, i) => ((K[i - 1] || 0) + K[i] * 2 + (K[i + 1] || 0)) / 4); let bends = 0, on = false, tight = 0;
   for (const k of kS) { const a = Math.abs(k); tight = Math.max(tight, a); if (a > 1 / 150 && !on) { on = true; bends++; } else if (a < 1 / 300) on = false; }
   return { smooth: S, curv: kS, up, down, grade, bends, tight: tight ? 1 / tight : Infinity };
+}
+// ---------------------------------------------------------------- places by name
+// [{ name, where, at: [lon, lat] }], the biggest first
+export async function findPlace(q) {
+  q = q.trim(); if (q.length < 2) return [];
+  try {
+    const d = await getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=tr&format=json`, { timeout: 9000 }), R = (d.results || []).filter((r) => r.country_code === 'TR').concat((d.results || []).filter((r) => r.country_code !== 'TR'));
+    if (R.length) return R.map((r) => ({ name: r.name, where: [r.admin2 !== r.name && r.admin2, r.admin1 !== r.name && r.admin1, r.country_code !== 'TR' && r.country].filter(Boolean).join(', '), at: [r.longitude, r.latitude] }));
+  } catch (e) { if (e.kind !== 'network' && e.kind !== 'http' && e.kind !== 'timeout' && e.kind !== 'limit') throw e; }
+  const d = await getJson(`https://photon.komoot.io/api/?limit=8&lat=39&lon=33&q=${encodeURIComponent(q)}`, { timeout: 9000 });
+  return (d.features || []).map((f) => ({ name: f.properties.name, where: [f.properties.county, f.properties.state, f.properties.countrycode !== 'TR' && f.properties.country].filter(Boolean).join(', '), at: f.geometry.coordinates })).filter((r) => r.name);
 }

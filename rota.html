@@ -41,7 +41,7 @@ footer{font-size:13px;color:var(--dim);margin-top:20px}a{color:var(--ink)}
 <footer>Yol ve çevre: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap katkıcıları</a>, OSRM, <a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://openmaptiles.org/">OpenMapTiles</a>, Overpass. Yükseklik: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a> (Mapzen, AWS), Copernicus DEM, <a href="https://open-meteo.com/">Open-Meteo</a>.<br><a href="./">Oyuna dön</a></footer>
 </main>
 <script type="module">
-import { fetchShape, fetchLand, fetchHeights, fetchMap, fetchOverpass, onRoad, plane, resample, describe } from './route-data.js?v=2';
+import { fetchShape, fetchLand, fetchHeights, fetchMap, fetchOverpass, onRoad, plane, resample, describe } from './route-data.js?v=3';
 const $ = (i) => document.getElementById(i), nf = (v, d = 0) => v.toLocaleString('tr-TR', { maximumFractionDigits: d });
 const ROUTES = [
   { id: 'antalya-olimpos', name: 'Antalya → Olimpos', from: [30.7056, 36.8841], to: [30.4735, 36.3967] },

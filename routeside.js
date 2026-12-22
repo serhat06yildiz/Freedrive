@@ -1,0 +1,123 @@
+// What stands along a road made from map data: the road itself with its shoulders, guard rails where the ground falls
+// away, bridges on piers, tunnels with their portals, bend markers, place and distance signs, the finish.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildScenic, SEA } from './scenic.js';
+import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, Bucket } from './highway.js';
+
+const CH = 50, DS = 2, BLUE = '#1c4f9e', WHITE = '#f4f4f0';
+const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const merge = (l) => (l.length ? mergeGeometries(l) : null);
+const up = (t) => t.toLocaleUpperCase('tr');
+const fitText = (g, t, x, y, px, w, align = 'center', col = '#fff') => { let p = px; g.font = `700 ${p}px sans-serif`; while (p > 26 && g.measureText(t).width > w) { p -= 4; g.font = `700 ${p}px sans-serif`; } text(g, t, x, y, p, align, col); };
+const SIGN = {
+  place: (n) => signTex('rplace' + n, 768, 300, WHITE, (g, w, h) => { fitText(g, up(n), w / 2, h / 2 + 4, 120, w - 90, 'center', '#111'); }),
+  dist: (L) => signTex('rdist' + L.map((l) => l.join('')).join(), 768, 130 * L.length + 40, BLUE, (g, w) => { L.forEach(([n, k], i) => { fitText(g, up(n), 50, 85 + i * 130, 76, w - 260, 'left'); text(g, String(k), w - 50, 85 + i * 130, 76, 'right'); }); }),
+  end: (n) => signTex('rend' + n, 1536, 320, BLUE, (g, w, h) => { fitText(g, up(n), w / 2, h / 2 + 4, 170, w - 120); }),
+};
+let chev = null, amber = null, liner = null;
+function chevMat() {
+  if (chev) return chev; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#c8161d'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#f6f6f2'; g.beginPath(); g.moveTo(28, 14); g.lineTo(62, 14); g.lineTo(102, 64); g.lineTo(62, 114); g.lineTo(28, 114); g.lineTo(68, 64); g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; chev = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.6, side: THREE.DoubleSide }); return chev;
+}
+export function routeWarm(cy) { chevMat(); amber ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.9, 0.75) }); amber.userData.fx = true; liner ??= new THREE.MeshStandardMaterial({ color: 0xa5a29b, roughness: 0.85, side: THREE.DoubleSide, emissive: 0xffc48a, emissiveIntensity: 0.15 }); return [chev, amber, liner]; }
+
+// where a guard rail is needed at a sample: the ground beside the road drops away, or there is water below
+function railAt(cy, rt, s, sg) {
+  const M = (rt._rail ??= new Map()), i = Math.round(s / 6), key = i * 2 + (sg > 0 ? 1 : 0); let v = M.get(key); if (v !== undefined) return v;
+  const q = i * 6; if (rt.village(q) > 0.05 || rt.inTunnel(q, 4) || rt.onBridge(q)) v = false;
+  else { const p = cy.at(q, 0), y = p[1], w = rt.half(q), a = cy.at(q, sg * (w + 4.5)), ya = rt.ground(a[0], a[2]); v = ya < y + 0.9; }
+  M.set(key, v); return v;
+}
+const railed = (cy, rt, s, sg) => { let n = 0; for (let k = -2; k <= 2; k++) n += railAt(cy, rt, s + k * 6, sg) ? 1 : 0; return n >= 3 && !rt.inTunnel(s, 4) && !rt.onBridge(s) && rt.village(s) < 0.05; };
+
+export function* routeSteps(cy, rt, grp, k0, s0, s1) {
+  const M = cy.mats, add = (g, m, shadow = true, order = 0) => { if (!g) return null; const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.castShadow = shadow && cy.opt.shadows; o.matrixAutoUpdate = false; o.renderOrder = order; grp.add(o); return o; };
+  const runs = (ok) => { const out = []; let st = -1; for (let r = 0; r <= CH; r++) { const o = ok(cy.sAt(k0 + r)); if (o && st < 0) st = r; if (st >= 0 && (!o || r === CH)) { if (r > st) out.push([st, r]); st = -1; } } return out; };
+  add(cy._road(k0), M.road, false, 2); yield 'road';
+  // ---- shoulders: gravel from the asphalt down into the ground
+  {
+    const pos = [], col = [], uv = [], idx = [], N = 4; let n = 0, last = false;
+    for (const sg of [1, -1]) { last = false; for (let r = 0; r <= CH; r++) {
+      const k = k0 + r, s = cy.sAt(k); if (rt.onBridge(s) || rt.inTunnel(s, -2)) { last = false; continue; }
+      const L = cy.lyK(k), v = L.stone, e = L.eL, th = cy.th[k], nx = Math.cos(th), nz = -Math.sin(th);
+      for (const [d, h, c] of [[e - 0.05, 0.02, 0.8], [e + 0.6 + 3.2 * v, 0.0 - 0.06 * (1 - v), 1], [e + 1.7 + 4 * v, -0.2 + 0.1 * v, 1], [e + 4.2 + 4 * v, -1.5, 0.8]]) { pos.push(cy.px[k] + nx * d * sg, cy.y[k] + h, cy.pz[k] + nz * d * sg); col.push(0.42 * c, 0.385 * c, 0.32 * c); uv.push(d / 5, s / 5); }
+      if (last) for (let i = 0; i < N - 1; i++) { const a = (n - 1) * N + i, b = a + N; if (sg > 0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b); }
+      last = true; n++;
+    } }
+    if (idx.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); add(g, M.gravel, false, 2); }
+  }
+  yield 'shoulder';
+  const L = { steel: [], post: [], refl: [], concrete: [], white: [], yellow: [] }, wbeam = [[0.48, 0], [0.62, 0.06], [0.76, 0]];
+  for (const sg of [1, -1]) {
+    for (const [r0, r1] of runs((s) => railed(cy, rt, s, sg))) {
+      cy._ribbon(k0, r0, r1, (k) => sg * cy.railK(k, sg), wbeam.map(([h, b]) => [h, -sg * b]), L.steel);
+      for (let r = r0; r <= r1; r += 2) { const s = cy.sAt(k0 + r), d = sg * (cy.railK(k0 + r, sg) + 0.12); cy._box(L.post, s, d, 0.12, 1.0, 0.12, -0.2); if (r % 12 === 0) cy._box(L.refl, s, d, 0.1, 0.12, 0.06, 0.62); }
+    }
+    // elsewhere: reflector posts
+    for (let r = 0; r < CH; r += 25) { const s = cy.sAt(k0 + r); if (railed(cy, rt, s, sg) || rt.inTunnel(s, 3) || rt.onBridge(s) || rt.village(s) > 0.02) continue; const d = sg * (cy.railK(k0 + r, sg) - 0.1); cy._box(L.post, s, d, 0.1, 1.2, 0.1, -0.2); cy._box(L.refl, s, d, 0.12, 0.13, 0.08, 0.78); }
+    yield 'rail';
+  }
+  // ---- bridges: a deck with parapets, on piers down to whatever is below
+  for (const [r0, r1] of runs((s) => rt.onBridge(s))) {
+    for (const sg of [1, -1]) cy._ribbon(k0, r0, r1, (k) => sg * cy.railK(k, sg), [[-1.5, sg * 0.75], [-1.5, sg * 0.3], [0.9, sg * 0.3], [0.9, 0], [0.2, -sg * 0.1], [0.0, -sg * 0.55]], L.concrete);
+    cy._ribbonVar(k0, r0, r1, (k) => [[-1.5, cy.railK(k, 1) + 0.75], [-1.5, -cy.railK(k, -1) - 0.75]], L.concrete);
+    for (let r = r0; r < r1; r++) {
+      const s = cy.sAt(k0 + r), b = rt.onBridge(s); if (!b || (Math.round((s - b[0]) / DS) % 14)) continue; const p = cy.at(s, 0), gy = Math.max(SEA - 8, rt.ground(p[0], p[2])), h = p[1] - 1.5 - gy; if (h < 0.7) continue;
+      const w = cy.railK(k0 + r, 1); cy._box(L.concrete, s, 0, w * 1.3, h + 2, 1.5, -1.5 - h - 2); cy._box(L.concrete, s, 0, w * 2 + 0.6, 0.8, 2, -2.2);
+    }
+  }
+  yield 'bridge';
+  cy._marks(k0, L); yield 'marks';
+  add(merge(L.steel), M.rail); add(merge(L.post), M.post, false); add(merge(L.refl), M.refl, false); add(merge(L.concrete), M.concrete); add(merge(L.white), M.paintW, false, 1); add(merge(L.yellow), M.paintY, false, 1); yield 'merge';
+  yield* tunnel(cy, rt, grp, k0, s0, s1, runs, add);
+  signs(cy, rt, grp, k0, s0, s1, add); yield 'signs';
+  yield* buildScenic(cy, grp, k0, s0, s1, {}); yield 'village';
+}
+
+// ---------------------------------------------------------------- tunnels
+function* tunnel(cy, rt, grp, k0, s0, s1, runs, add) {
+  routeWarm(cy);
+  const arch = (w, H = 7.2) => { const P = [[-w, -0.4], [-w, 2.2]]; for (let i = 1; i < 12; i++) { const a = Math.PI * (1 - i / 12); P.push([Math.cos(a) * w, 2.2 + Math.sin(a) * (H - 2.2)]); } P.push([w, 2.2], [w, -0.4]); return P; };
+  for (const [r0, r1] of runs((s) => rt.inTunnel(s))) {
+    const pos = [], idx = [], N = arch(1).length, kerb = [], lamp = [];
+    for (let r = r0; r <= r1; r++) { const k = k0 + r, th = cy.th[k], c = Math.cos(th), sn = Math.sin(th); for (const [d, h] of arch(cy.railK(k, 1) + 0.25)) pos.push(cy.px[k] + c * d, cy.y[k] + h, cy.pz[k] - sn * d); if (r > r0) for (let i = 0; i < N - 1; i++) { const a = (r - r0 - 1) * N + i, b = a + N; idx.push(a, b, a + 1, a + 1, b, b + 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(g, liner);
+    for (const sg of [1, -1]) { cy._ribbon(k0, r0, r1, (k) => sg * (cy.railK(k, 1) + 0.25), [[-0.05, -sg * 1.3], [0.24, -sg * 1.25], [0.24, 0]], kerb); for (let r = r0; r < r1; r++) if ((k0 + r) % 6 === 0) cy._box(lamp, cy.sAt(k0 + r), sg * (cy.railK(k0 + r, 1) * 0.62), 0.35, 0.09, 1.7, 5.85); }
+    add(merge(kerb), cy.mats.concrete, false); add(merge(lamp), amber, false); yield 'tunnel';
+  }
+  // portals: a stone-coloured face with the arch cut out, and wing walls holding back the cut
+  for (const t of rt.tunnels) for (const [s, dir] of [[t[0], 1], [t[1], -1]]) {
+    if (s < s0 || s >= s1) continue; const w = cy.railS(s, 1) + 0.25, W = w + 7, H = 12, sh = new THREE.Shape(); sh.moveTo(-W, -3); sh.lineTo(-W, 8); sh.lineTo(-w - 1.5, H); sh.lineTo(w + 1.5, H); sh.lineTo(W, 8); sh.lineTo(W, -3); sh.lineTo(-W, -3);
+    const h = new THREE.Path(); arch(w).forEach(([x, y], i) => (i ? h.lineTo(x, y) : h.moveTo(x, y))); h.lineTo(-w, -0.4); sh.holes.push(h);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 1.6, bevelEnabled: false }); g.translate(0, 0, -1.2 - (dir < 0 ? -0.8 : 0)); const p = cy.at(s, 0); g.rotateY(p[3]); g.translate(p[0], p[1], p[2]); g.deleteAttribute('uv'); add(g, cy.mats.concrete);
+    const wing = []; for (const sg of [1, -1]) for (let i = 0; i < 5; i++) { const o = s - dir * (1.5 + i * 2.6); cy._box(wing, o, sg * (w + 0.75), 0.7, 7.2 - i * 1.45, 2.7, -0.6); } add(merge(wing), cy.mats.concrete); yield 'portal';
+  }
+}
+
+// ---------------------------------------------------------------- signs
+function plan(cy, rt) {
+  if (rt._signs) return rt._signs; const out = [], P = rt.places, L = rt.len, free = (s) => !rt.inTunnel(s, 25) && !rt.onBridge(s) && rt.village(s) < 0.02, spot = (s, d) => { for (let i = 0; i < 12; i++) { const q = s + i * d; if (free(q)) return q; } return null; };
+  const put = (s, f, d = -12) => { const q = spot(s, d); if (q !== null && q > 30 && q < L - 30 && !out.some((o) => Math.abs(o[0] - q) < 22)) out.push([q, () => f(q)]); };
+  for (const p of P) { const v = rt.villages.find((e) => e.name === p.name && Math.abs((e.s0 + e.s1) / 2 - p.s) < 900), a = v ? v.s0 - 14 : p.s - 160; p.kind === 'hamlet' && P.some((q) => q !== p && Math.abs(q.s - p.s) < 1800) || put(a, (s) => roadSign(cy, _g, s, SIGN.place(p.name), 2.9, 1.13)); if (v) { put(v.s0 - 60, (s) => speedSign(cy, _g, s, 50)); put(v.s1 + 30, (s) => speedSign(cy, _g, s, 90), 12); } }
+  const big = P.filter((p) => p.kind === 'city' || p.kind === 'town' || p.kind === 'village');
+  for (let s = 420; s < L - 1500; s += 7000) put(s, (q) => { const near = big.find((p) => p.s > q + 1200 && p.name !== rt.to.name), R = []; if (near && near.s < L - 2000) R.push([near.name, Math.max(1, Math.round((near.s - q) / 1000))]); R.push([rt.to.name, Math.max(1, Math.round((L - q) / 1000))]); roadSign(cy, _g, q, SIGN.dist(R), 3.6, 3.6 * (130 * R.length + 40) / 768); });
+  // tight bends: red and white markers along the outside
+  out.chev = []; for (let s = 40; s < L - 40; s += 2) { const k = rt.curvature(s); if (Math.abs(k) < 1 / 62) continue; const l = out.chev[out.chev.length - 1]; if (l && s - l[0] < 13) continue; if (rt.village(s) > 0.02 || rt.inTunnel(s, 6) || rt.onBridge(s)) continue; out.chev.push([s, k > 0 ? -1 : 1]); }
+  return (rt._signs = out);
+}
+let _g = null;
+function signs(cy, rt, grp, k0, s0, s1, add) {
+  const S = plan(cy, rt); _g = grp; for (const [s, f] of S) if (s >= s0 && s < s1) f();
+  const face = [], post = [];
+  for (const [s, sg] of S.chev) if (s >= s0 && s < s1) for (const dir of [1, -1]) {      // one for each direction of travel, back to back
+    const D = sg * (cy.railS(s, sg) + (railed(cy, rt, s, sg) ? 0.55 : -0.1)), p = cy.at(s, D), g = new THREE.PlaneGeometry(0.75, 0.75); if (sg * dir < 0) { g.scale(-1, 1, 1); g.index.array.reverse(); }
+    // facing the driver; the arrow points into the bend
+    g.rotateY(p[3] + (dir > 0 ? Math.PI : 0) + (dir > 0 ? -1 : 1) * sg * -0.35); g.translate(p[0] - Math.sin(p[3]) * dir * 0.05, p[1] + 1.15, p[2] - Math.cos(p[3]) * dir * 0.05); face.push(g); if (dir > 0) cy._box(post, s, D, 0.08, 1.9, 0.08, -0.4);
+  }
+  if (face.length) { add(merge(face), chevMat(), false); add(merge(post), cy.mats.post, false); }
+  // the ends of the road
+  const L = rt.len; if (L - 10 >= s0 && L - 10 < s1) gantry(cy, grp, L - 10, SIGN.end(rt.to.name));
+  for (const e of [-41, L + 161]) if (e >= s0 && e < s1) { const B = new Bucket(), w = cy.railS(e, 1), o = new THREE.Group(), p = cy.at(e, 0), m = signMats(cy); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3]; for (let x = -w; x < w; x += 2.05) B.box(cy.mats.concrete, 2, 0.9, 0.5, x + 1, 0.45, 0); for (const x of [-w * 0.6, 0, w * 0.6]) B.box(m.steel, 0.09, 1.7, 0.09, x, 0.85, 0.3); B.flush(o); for (const x of [-w * 0.6, 0, w * 0.6]) for (const r of [0, Math.PI]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), chevMat()); q.position.set(x, 1.6, r ? 0.24 : 0.36); q.rotation.y = r; o.add(q); } o.userData.c = [p[0], p[2]]; grp.add(o); }
+  void hash; void signMat;
+}

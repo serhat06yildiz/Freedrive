@@ -178,6 +178,7 @@ export class Crowd {
 // Ground height under (s, lateral) read straight from the terrain strips of the chunk (no ray casting): the strips
 // are grids with one row per centre-line sample, so find the row, then the two columns around that lateral offset.
 export function groundAt(cy, k0, geos, s, lat) {
+  if (cy.route) { const p = cy.at(s, lat); return cy.route.ground(p[0], p[2]); }      // a road from the map: the real land
   const rf = (s - cy.sAt(k0)) / 2, out = [];
   for (const r of [Math.floor(rf), Math.floor(rf) + 1]) {
     let best = null;

@@ -44,8 +44,8 @@ function cutleryIcon(g, x, y, s) {
   g.restore();
 }
 // [lines], colour; lines: [text, size, y]
-function signTex(key, w, h, bg, draw) { return canvasTex('sign:' + key, w, h, (g) => { panel(g, w, h, bg); draw(g, w, h); }); }
-const text = (g, t, x, y, px, align = 'center', col = '#fff', wgt = 700) => { g.fillStyle = col; g.font = FONT(px, wgt); g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y); };
+export function signTex(key, w, h, bg, draw) { return canvasTex('sign:' + key, w, h, (g) => { panel(g, w, h, bg); draw(g, w, h); }); }
+export const text = (g, t, x, y, px, align = 'center', col = '#fff', wgt = 700) => { g.fillStyle = col; g.font = FONT(px, wgt); g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y); };
 
 const SIGNS = {
   toll: (dist) => signTex('toll' + dist, 768, 384, GREEN, (g, w, h) => {
@@ -92,12 +92,12 @@ const SIGNS = {
 };
 
 const matCache = new Map();
-function signMat(tex) {
+export function signMat(tex) {
   if (!matCache.has(tex)) matCache.set(tex, new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.22, roughness: 0.55 }));
   return matCache.get(tex);
 }
 const M = {};
-function mats(cy) {
+export function mats(cy) {
   if (M.ready) return M;
   Object.assign(M, {
     ready: true,
@@ -125,7 +125,7 @@ function mats(cy) {
 }
 
 // a merge bucket per material, flushed into one mesh each
-class Bucket {
+export class Bucket {
   constructor() { this.m = new Map(); }
   add(mat, g) { if (!this.m.has(mat)) this.m.set(mat, []); this.m.get(mat).push(g.index ? g.toNonIndexed() : g); }
   box(mat, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0) { const g = new THREE.BoxGeometry(w, h, d); g.rotateZ(rz); g.rotateX(rx); g.rotateY(ry); g.translate(x, y, z); this.add(mat, g); }
@@ -140,7 +140,7 @@ class Bucket {
 
 // ---------------------------------------------------------------- road signs
 // One sign: panel facing the traffic coming up the road (+s), standing right of the road
-function roadSign(cy, grp, s, tex, w, h, side = -1, overD = null) {
+export function roadSign(cy, grp, s, tex, w, h, side = -1, overD = null) {
   const ly = cy.layout(s), rr = side > 0 ? ly.rL : ly.rR, p = cy.at(s, side * (rr + 1.4)), th = p[3];
   const o = new THREE.Group(); o.position.set(p[0], p[1], p[2]); o.rotation.y = th + Math.PI;
   const B = new Bucket(), m = mats(cy), base = 2.2;
@@ -151,7 +151,7 @@ function roadSign(cy, grp, s, tex, w, h, side = -1, overD = null) {
   o.userData.c = [p[0], p[2]];
   grp.add(o);
 }
-function speedSign(cy, grp, s, v) {
+export function speedSign(cy, grp, s, v) {
   const ly = cy.layout(s), p = cy.at(s, -(ly.rR + 1.2));
   const o = new THREE.Group(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3] + Math.PI;
   const B = new Bucket(); B.box(mats(cy).steel, 0.1, 2.6, 0.1, 0, 1.3, -0.08); B.flush(o);
@@ -161,7 +161,7 @@ function speedSign(cy, grp, s, v) {
   grp.add(o);
 }
 // overhead gantry over the +s carriageway
-function gantry(cy, grp, s, tex) {
+export function gantry(cy, grp, s, tex) {
   const ly = cy.layout(s), a = cy.at(s, -0.6), b = cy.at(s, -(ly.rR + 0.8)), th = a[3];
   const o = new THREE.Group(); o.position.set((a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2); o.rotation.y = th + Math.PI;
   const span = Math.hypot(b[0] - a[0], b[2] - a[2]), m = mats(cy), B = new Bucket();

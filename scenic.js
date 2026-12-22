@@ -215,6 +215,7 @@ function seaMat() {
   seaM.userData.noTod = true;
   return seaM;
 }
+export { mats as scenicMats, geos as scenicGeos, seaMat as seaMaterial };
 export const seaUniforms = () => seaMat().uniforms;
 export class Sea {
   constructor(parent) {
@@ -405,7 +406,7 @@ export function* buildScenic(cy, grp, k0, s0, s1, G) {
   const g = scenicNear((s0 + s1) / 2, 1000); if (!g) return;
   const w0 = scenicW(s0 + 1), w1 = scenicW(s1 - 1);
   const cst = Math.max(w0[0], w1[0]), vil = Math.max(w0[1], w1[1]);
-  if (cst > 0.02) yield* coast(cy, grp, k0, s0, s1, G);
+  if (cst > 0.02 && !cy.route) yield* coast(cy, grp, k0, s0, s1, G);
   if (vil > 0.02) for (const q of g.segs) if (q.kind === 'stone' && s1 > q.s0 - 100 && s0 < q.s1 + 100) village(cy, grp, k0, s0, s1, q, G);
   if (cst < 0.99 && g.segs.some((q) => q.kind === 'coast' && s1 > q.s0 - 900 && s0 < q.s1 + 900)) skirt(cy, grp, G);
 }
@@ -750,4 +751,4 @@ export class Snowfall {
   }
   update(dt, cam, k, h) { this.o.visible = k > 0.02; if (!this.o.visible) return; const u = this.m.uniforms; u.t.value += dt; u.k.value = k; u.c.value.copy(cam.position); u.px.value = h / (2 * Math.tan(cam.fov * Math.PI / 360)); }
 }
-export function warm(cy) { mats(cy); geos(); seaMat(); backMat(); return { inst: [X.granite, X.bush] }; }
+export function warm(cy) { mats(cy); geos(); seaMat(); backMat(); return { inst: [X.granite, X.bush, X.leaf] }; }
