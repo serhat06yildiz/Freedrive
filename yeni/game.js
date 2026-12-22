@@ -1421,22 +1421,32 @@ function pause() {
   relax(); paused = !net.game;                  // with friends in the game the world keeps going, only the panel opens
   renderSettings(); openPanel(true, 'pause'); if (paused) audio?.ctx.suspend();
 }
-function resume() { paused = false; $('intro').hidden = true; $('hud').hidden = false; audio?.ctx.resume(); acc = 0; last = performance.now(); gov.reset(); }
+// ---- full screen: phones drop it when the screen goes off or another app comes up, so ask for it again on the way back
+const FS = { el: () => document.fullscreenElement || document.webkitFullscreenElement, req: document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen, app: matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || !!navigator.standalone, on: store.get('fd-full', true) !== false, want: false, seen: 0 };
+async function fullScreen() {
+  if (!isTouch || !FS.on || !FS.req || FS.el() || FS.busy) return; FS.busy = true; try { await FS.req.call(document.documentElement, { navigationUI: 'hide' }); FS.want = true; await screen.orientation?.lock?.('landscape'); } catch {}  FS.busy = false;
+}
+function showFull() { const b = $('full'); b.hidden = !isTouch || FS.app; b.querySelector('small').textContent = FS.req ? (FS.el() ? 'Açık, kapatmak için dokun' : 'Kapalı, açmak için dokun') : 'Tarayıcının Paylaş menüsünden Ana Ekrana Ekle'; }
+document.addEventListener('visibilitychange', () => { FS.seen = performance.now(); });
+for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, () => { showFull(); if (FS.el()) return; setTimeout(() => { if (!document.hidden && !FS.el() && performance.now() - FS.seen > 4000) FS.want = false; }, 1200); });   // left on purpose: leave it be
+addEventListener('pointerup', () => { if (FS.want && running && !paused && !FS.el()) fullScreen(); }, true);
+$('full').addEventListener('click', () => { if (!FS.req) return; if (FS.el()) { FS.on = FS.want = false; (document.exitFullscreen || document.webkitExitFullscreen).call(document); } else { FS.on = true; fullScreen(); } store.set('fd-full', FS.on); });
+showFull();
+function resume() { fullScreen(); paused = false; $('intro').hidden = true; $('hud').hidden = false; audio?.ctx.resume(); acc = 0; last = performance.now(); gov.reset(); }
 function toMenu() { getIn(true); if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
 async function startGame() {
   if (!car || loc === 'none') return;
   if (!running && routeOpen && place() !== 'route') {      // "Rota" is open but no road has been built yet
     if (!$('rfrom').value.trim() || !$('rto').value.trim()) { showTab('drive'); trip.msg('Önce nereden nereye gideceğini yaz.', true); $('route').scrollIntoView({ block: 'nearest' }); return; }
-    await trip.build(); if (!canyon.route) return;
+    fullScreen(); await trip.build(); if (!canyon.route) return;
   }
-  $('intro').hidden = true; $('hud').hidden = false; measureHud();
+  fullScreen(); $('intro').hidden = true; $('hud').hidden = false; measureHud();
   if (running) { resume(); return; }
   document.body.classList.add('inplay');
   running = true; paused = false; acc = 0; hudCache = {}; shownT = shownB = -1; gov.reset();
   renderBoard();
   try { await startAudio(); if (station >= 0 && !radio) setStation(station); } catch (e) { say('Ses başlatılamadı'); }
   voice.mute = false; if (canyon.route && loc === 'canyon' && canyon.sAt(canyon.ni) < 300) voice.say(`${canyon.route.from.name} ${canyon.route.to.name} rotası. ${Math.round(canyon.route.len / 1000)} kilometre. İyi yolculuklar.`);
-  if (isTouch) { try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch {} }
 }
 $('start').addEventListener('click', startGame);
 $('garage').addEventListener('click', toMenu);
