@@ -605,7 +605,7 @@ export class Canyon {
       pine: (x, y, z, h, snowy, s) => { const w = Math.sin(s / 610 + 1) * 0.5 + 0.5, f = Math.min(1, snowy * 1.1); put(h * 0.7 + 0.15 < w ? 'goknar' : 'karacam', x, y, z, 0.72 + h * 0.5, h, [1 + 0.75 * f, 1 + 1.0 * f, 1 + 1.5 * f]); },
       wood: (x, y, z, h, snowy, s) => { if (snowy > 0.4) put('goknar', x, y, z, 0.8 + h * 0.45, h, [1.7, 2, 2.4]); else put(h < 0.18 ? 'ahlat' : h < 0.3 ? 'kavak' : Math.sin(s / 430) > h * 1.6 - 1 ? 'mese' : 'cinar', x, y, z, 1.0 + h * 0.7, h, h < 0.16 ? [1.5, 0.95, 0.5] : [1, 1, 1]); },
       shrub: (x, y, z, h) => put(h < 0.6 ? 'diken' : 'mavi', x, y, z, 0.7 + h * 0.6, h), maki: (x, y, z, h) => put(h < 0.45 ? 'maki' : h < 0.7 ? 'kocayemis' : h < 0.85 ? 'katir' : 'mavi', x, y, z, 0.8 + h * 0.7, h),
-      olive: (x, y, z, h) => put('zeytin', x, y, z, 0.95 + h * 0.35, h), grass: (x, y, z, h) => put('ot', x, y, z, 0.9 + h * 0.8, h, [1.05, 1, 0.9]), lone: (x, y, z, h) => put(h < 0.5 ? 'mese' : 'ahlat', x, y, z, 1.25 + h * 0.4, h),
+      olive: (x, y, z, h) => put('zeytin', x, y, z, 0.95 + h * 0.35, h), grass: (x, y, z, h) => put('ot', x, y, z, 0.9 + h * 0.8, h, h < 0.35 ? [1.05, 1, 0.9] : [1.55, 1.12, 0.78]), lone: (x, y, z, h) => put(h < 0.5 ? 'mese' : 'ahlat', x, y, z, 1.25 + h * 0.4, h),
     };
     for (const geo of geos) {
       const P = geo.attributes.position.array, Nn = geo.attributes.normal.array, { cols, rows } = geo.userData;

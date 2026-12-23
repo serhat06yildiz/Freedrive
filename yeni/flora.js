@@ -34,8 +34,9 @@ function paint() {
   cell(9, () => { for (let i = 0; i < 330; i++) { const t = i / 330, a = R() * 6.283, r = R() * 60, l = 26 + R() * 34; g.strokeStyle = rgb(48 + R() * 26, 26, (24 + 30 * t) * (0.8 + 0.4 * R())); g.lineWidth = 1.3 + R(); const x = Math.cos(a) * r, y = Math.sin(a) * r; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a + (R() - 0.5)) * l, y + Math.sin(a + (R() - 0.5)) * l); g.stroke(); } });
   cell(14, () => { for (let i = 0; i < 200; i++) { const a = -Math.PI / 2 + (R() - 0.5) * 2.4, l = 50 + R() * 70; g.strokeStyle = rgb(94, 34, 20 + R() * 16); g.lineWidth = 2; g.beginPath(); g.moveTo((R() - 0.5) * 60, 60 + R() * 40); g.lineTo(Math.cos(a) * l + (R() - 0.5) * 40, 40 + Math.sin(a) * l); g.stroke(); } for (let i = 0; i < 170; i++) { const a = R() * 6.283, r = Math.sqrt(R()) * 98; g.fillStyle = rgb(50 + R() * 6, 88, 48 + R() * 14); g.beginPath(); g.ellipse(Math.cos(a) * r, Math.sin(a) * r - 8, 5.5, 3.4, R() * 3, 0, 7); g.fill(); } });
   cell(10, () => { g.strokeStyle = '#8a8a4a'; g.lineWidth = 5; g.beginPath(); g.moveTo(-122, 0); g.lineTo(120, 0); g.stroke(); for (let i = 0; i < 74; i++) { const t = i / 74, x = -112 + t * 226, l = 62 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.9)) ** 0.7; for (const s of [-1, 1]) leaf(x, 0, s * (1.15 - 0.5 * t), l * (0.9 + 0.2 * R()), 4, 80 + R() * 14, 34, 25 + 14 * R(), 0); } });
-  const blades = (n, H, Sat, L, tall, head) => () => { for (let i = 0; i < n; i++) { const t = i / n, x = (R() - 0.5) * 190, l = tall * (0.55 + 0.45 * R()), b = (R() - 0.5) * 80, w = 2.6 + R() * 2.4; g.fillStyle = rgb(H + (R() - 0.5) * 22, Sat, L * (0.55 + 0.55 * t) * (0.85 + 0.3 * R())); g.beginPath(); g.moveTo(x - w, 126); g.quadraticCurveTo(x - w * 0.6 + b * 0.2, 126 - l * 0.6, x + b, 126 - l); g.quadraticCurveTo(x + w * 0.8 + b * 0.25, 126 - l * 0.55, x + w, 126); g.fill(); if (head && R() < 0.5) { g.fillStyle = head; g.beginPath(); g.ellipse(x + b, 126 - l, 3.2, 11, b * 0.006, 0, 7); g.fill(); } } };
-  cell(11, blades(90, 76, 34, 40, 235, '#8a6a42')); cell(13, blades(52, 72, 36, 36, 215, null));
+  // blades rise from a narrow foot and lean outwards, the outer ones shorter
+  const blades = (n, H, Sat, L, tall, head, root, fan) => () => { for (let i = 0; i < n; i++) { const t = i / n, e = (R() + R() - 1) * 1.25, x = e * root, l = tall * (0.5 + 0.5 * R()) * (1 - 0.42 * Math.min(1, e * e)), b = Math.max(-122 - x, Math.min(122 - x, e * fan + (R() - 0.5) * 50)), w = 2.4 + R() * 2.2; g.fillStyle = rgb(H + (R() - 0.5) * 22, Sat, L * (0.55 + 0.55 * t) * (0.85 + 0.3 * R())); g.beginPath(); g.moveTo(x - w, 126); g.quadraticCurveTo(x - w * 0.6 + b * 0.2, 126 - l * 0.6, x + b, 126 - l); g.quadraticCurveTo(x + w * 0.8 + b * 0.25, 126 - l * 0.55, x + w, 126); g.fill(); if (head && R() < 0.5) { g.fillStyle = head; g.beginPath(); g.ellipse(x + b, 126 - l, 3.2, 11, b * 0.006, 0, 7); g.fill(); } } };
+  cell(11, blades(96, 76, 34, 40, 238, '#8a6a42', 62, 40)); cell(13, blades(84, 68, 34, 37, 225, null, 44, 74));
   cell(15, () => { g.fillStyle = '#6a5a48'; g.fillRect(-128, -128, 256, 256); for (let i = 0; i < 700; i++) { const x = (R() - 0.5) * 256, y = (R() - 0.5) * 256, l = 14 + R() * 40; g.strokeStyle = R() < 0.6 ? `rgba(40,30,22,${0.2 + R() * 0.4})` : `rgba(168,150,126,${0.12 + R() * 0.25})`; g.lineWidth = 1 + R() * 3; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (R() - 0.5) * 12, y + l / 2, x + (R() - 0.5) * 8, y + l); g.stroke(); } });
   // where nothing is painted the colour of the leaves goes on unseen, or their edges would turn black
   const im = g.getImageData(0, 0, W, W), d = im.data; for (let k = 0; k < 16; k++) { const x0 = (k % 4) * S, y0 = (k >> 2) * S; let r = 0, e = 0, b = 0, n = 0; for (let y = y0; y < y0 + S; y += 3) for (let x = x0; x < x0 + S; x += 3) { const i = (y * W + x) * 4; if (d[i + 3] > 200) { r += d[i]; e += d[i + 1]; b += d[i + 2]; n++; } } r /= n; e /= n; b /= n; for (let y = y0; y < y0 + S; y++) for (let x = x0; x < x0 + S; x++) { const i = (y * W + x) * 4, a = d[i + 3]; if (a < 160) { const f = a / 160; d[i] = r + (d[i] - r) * f; d[i + 1] = e + (d[i + 1] - e) * f; d[i + 2] = b + (d[i + 2] - b) * f; } } }
@@ -51,7 +52,7 @@ export function floraMat() {
     prev.call(M, sh, r);
     // a leaf seen from behind is lit like its crown, not from inside; far away the gaps between leaves must not eat the tree
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;')
-      .replace('#include <alphatest_fragment>', '{ vec2 q = fwidth(vMapUv) * 1024.; diffuseColor.a *= 1. + .42 * max(0., .5 * log2(max(1., dot(q, q)))); }\n#include <alphatest_fragment>')
+      .replace('#include <alphatest_fragment>', '{ vec2 q = fwidth(vMapUv) * 1024.; diffuseColor.a *= 1. + .3 * max(0., .5 * log2(max(1., dot(q, q)))); }\n#include <alphatest_fragment>')
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
   #if NUM_DIR_LIGHTS > 0
   { float th = max(0., dot(normalize(-vViewPosition), directionalLights[0].direction)); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25, 1.2, .5) * directionalLights[0].color * (pow(th, 4.) * .10 + .035); }      // sun shining through the leaves
@@ -145,14 +146,14 @@ export function bakeFar(R) {
   if (FM) return FM; const N = 1024, rt = new THREE.WebGLRenderTarget(N, N, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4, colorSpace: THREE.SRGBColorSpace, anisotropy: 2 }), near = floraMat();
   FM = new THREE.MeshLambertMaterial({ map: rt.texture, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45 }); FM.alphaToCoverage = true; FM.userData = { ...near.userData };
   FM.onBeforeCompile = (sh, r) => {
-    near.onBeforeCompile.call(FM, sh, r); sh.uniforms.uLod = uLod;
+    near.onBeforeCompile.call(FM, sh, r); sh.uniforms.uLod = uLod; sh.fragmentShader = sh.fragmentShader.replace('1. + .3 * max', '1. + .16 * max');      // more than that and small ones turn into squares
     // which picture it is travels with the colour of each plant; the ones close to the car are left out here, they stand there in full
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uLod;')
       .replace('#include <uv_vertex>', 'float sI = 0.;\n#ifdef USE_INSTANCING_COLOR\n sI = floor(instanceColor.r * .5);\n#endif\n vMapUv = vec2((mod(sI, 8.) * 128. + 2. + 124. * uv.x) / 1024., (floor(sI / 8.) * 256. + 2. + 252. * uv.y) / 1024.);')
       .replace('#include <color_vertex>', 'vColor = vec3(1.) * color;\n#ifdef USE_INSTANCING_COLOR\n vColor *= vec3(instanceColor.r - sI * 2., instanceColor.gb);\n#endif')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
   #ifdef USE_INSTANCING
-  { vec2 o = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xz; float b = step(${(BUSHES - 0.5).toFixed(1)}, sI); transformed *= step(mix(uLod.z, uLod.w, b), distance(o, uLod.xy)) * (1. - b * smoothstep(300., 380., distance(o, cameraPosition.xz))); }
+  { vec2 o = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xz; float b = step(${(BUSHES - 0.5).toFixed(1)}, sI); transformed.y -= b * .1; transformed *= step(mix(uLod.z, uLod.w, b), distance(o, uLod.xy)) * (1. - b * smoothstep(300., 380., distance(o, cameraPosition.xz))); }
   #endif`);
   };
   FM.customProgramCacheKey = () => near.customProgramCacheKey() + 'far';
