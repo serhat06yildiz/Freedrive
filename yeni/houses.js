@@ -24,7 +24,7 @@ export function read(b, q) {
   const B = b.box, a = b.area, w = B.w, asp = B.l / Math.max(1, B.w), full = a / B.A, s = b.gs ?? b.seed, T0 = told(b.h) || (q.same ? { fl: q.same, m: q.same * 3.05 } : null), big = a > 1500 && w > 26 && full > 0.55, trade = q.works > 0.8 ? 3 : q.works > 0.6 ? 2 : q.works > 0.35 ? 1 : 0; let t, f;
   if (b.kind === 'okul' || b.kind === 'hastane' || (q.public > 0.5 && a > 260)) { t = 'okul'; f = b.kind === 'hastane' && a > 1500 ? 5 : a > 2500 ? 3 : 3 + Math.floor(s * 2); }
   else if (b.kind === 'dukkan') { t = 'dukkan'; f = s < 0.3 ? 2 : 1; }
-  else if (b.kind === 'avm' || b.kind === 'market') { t = 'avm'; f = b.kind === 'market' ? 1 : a > 7000 ? 4 : a > 3000 ? 3 : 2; }
+  else if (b.kind === 'avm' || (b.kind === 'market' && a > 900)) { t = 'avm'; f = b.kind === 'market' ? 1 : a > 7000 ? 4 : a > 3000 ? 3 : 2; }
   else if (trade === 3 && a > 220) { t = 'depo'; f = a > 700 ? 1 : 2; }
   else if (trade === 2 && a > 220) { t = 'ofis'; f = a > 6000 ? 4 : 4 + Math.floor(s * 5); }
   else if (big) { t = 'avm'; f = a > 9000 ? 3 : trade || a > 3500 ? 2 : 1; }
