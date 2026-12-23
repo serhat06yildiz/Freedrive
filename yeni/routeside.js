@@ -6,7 +6,7 @@ import { buildScenic, SEA } from './scenic.js';
 import { besideAt, buildSide, closures, openAt, covered, rise, streetOpen } from './sideroads.js';
 import { mats as urbanMats } from './urban.js';
 import { WALK } from './city.js';
-import { buildGore, peelWide } from './peel.js';
+import { buildGore, partedAt, peelWide } from './peel.js';
 import { mats as houseMats } from './houses.js';
 import { powerLine, radarIn } from './scenery.js';
 import { buildView, viewSigns, viewWarm } from './views.js';
@@ -206,8 +206,8 @@ function signs(cy, rt, grp, k0, s0, s1, add) {
 function* retain(cy, rt, k0, add) {
   const p = [], uv = [], ix = []; let n = 0; const quad = (a, b, c, d) => { for (const v of [a, b, c, d]) { p.push(...v); uv.push((v[0] + v[2]) / 5, v[1] / 5); } ix.push(n, n + 1, n + 2, n, n + 2, n + 3, n, n + 2, n + 1, n, n + 3, n + 2); n += 4; };
   for (const sg of [1, -1]) { let a = null; for (let r = 0; r <= CH; r++) {
-    const s = cy.sAt(k0 + r); if (rise(rt, s) < 0.15 || rt.onBridge(s) || besideAt(rt, s, sg)) { a = null; continue; } const l = cy.lyK(k0 + r), e = sg > 0 ? l.eL : l.eR, soft = rt.soft(s), d = soft ? e + WALK : cy.railK(k0 + r, sg), q = cy.at(s, sg * (d + 0.55)).slice(), H = q[1] - rt.ground(q[0], q[2], 4); if (H < 0.35 || covered(rt, q[0], q[2], q[1], -1, true, 1.1, 1.3)) { a = null; continue; }
-    const top = H > 0.9 ? 0.95 : 0.28, at = (o, h) => { const v = cy.at(s, sg * o); return [v[0], v[1] + h, v[2]]; }, b = [at(soft ? d : e - 0.05, 0.02), at(d, 0.04), at(d, top), at(d + 0.25, top), at(d + 0.25, -H - 0.8)]; if (a && !cy.seam(k0 + r - 1)) for (let i = 0; i < 4; i++) quad(a[i], b[i], b[i + 1], a[i + 1]); a = b; if (r % 16 === 15) yield 'wall';
+    const s = cy.sAt(k0 + r); if (rise(rt, s) < 0.15 || rt.onBridge(s) || besideAt(rt, s, sg)) { a = null; continue; } const l = cy.lyK(k0 + r), e = sg > 0 ? l.eL : l.eR, pg = partedAt(rt, s, sg), by = pg && pg[0] < 3 && pg[1] > 0.12 ? pg[0] : 0, soft = rt.soft(s) && !by, d = by ? e + Math.max(0.2, Math.min(WALK, by - 0.35)) : soft ? e + WALK : cy.railK(k0 + r, sg), q = cy.at(s, sg * (d + 0.55)).slice(), H = q[1] - rt.ground(q[0], q[2], 4); if (H < (by ? 0.14 : 0.35)) { a = null; continue; } const on = !by && covered(rt, q[0], q[2], q[1], -1, true, 1.1, 1.3);      // (no parapet across the mouth of another road, but the wall below goes on)
+    const top = on ? -0.05 : H > 0.9 ? 0.95 : 0.28, at = (o, h) => { const v = cy.at(s, sg * o); return [v[0], v[1] + h, v[2]]; }, b = [at(soft || on ? d : e - 0.05, on ? -0.05 : 0.02), at(d, on ? -0.05 : 0.04), at(d, top), at(d + 0.25, top), at(d + 0.25, -H - 0.8)]; if (a && !cy.seam(k0 + r - 1)) for (let i = 0; i < 4; i++) quad(a[i], b[i], b[i + 1], a[i + 1]); a = b; if (r % 16 === 15) yield 'wall';
   } }
   for (const [a, b] of rt.bridges) for (const s of [a, b]) if (s >= cy.sAt(k0) && s < cy.sAt(k0 + CH) && rise(rt, s + (s === a ? -12 : 12)) > 0.5) { const t = s + (s === a ? -3.5 : 3.5), w = rt.asph(t) + 1.4, c = cy.at(t, 0).slice(), H = c[1] - rt.ground(c[0], c[2], 4) + 0.8, f = (d, h) => { const v = cy.at(t, d); return [v[0], v[1] + h, v[2]]; }; if (H > 1.4) quad(f(-w, -0.15), f(w, -0.15), f(w, -H), f(-w, -H)); }
   if (n) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); const m = g.toNonIndexed(); m.computeVertexNormals(); add(m, cy.mats.concrete); } yield 'wall';

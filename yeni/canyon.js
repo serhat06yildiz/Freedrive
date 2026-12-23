@@ -12,7 +12,7 @@ import { Stub, STUB_LEN, Interchange, warm as warmJunction } from './junction.js
 import { warm as warmScenic, SEA, scenicWork, buildScenic, Backdrop, Sea, grit, smooth } from './scenic.js';
 import { RouteLand, landMat, STEP } from './route.js';
 import { besideAt, covered, rise, SideTraffic, streetOpen } from './sideroads.js';
-import { peelAt } from './peel.js';
+import { partedAt, peelAt } from './peel.js';
 import { StreetCars, Walkers, WALK } from './city.js';
 import { smallMap } from './routemap.js';
 import { routeSteps, routeWarm } from './routeside.js';
@@ -1267,14 +1267,19 @@ export class Canyon {
   }
   zoneName(s, th = 0.6) { const w = zoneW(s); let b = 0; for (let i = 1; i < w.length; i++) if (w[i] > w[b]) b = i; return w[b] > th ? ZNAME[ZONES[b]] : null; }
   // ---- town streets: they lie beside the road, so what is under a wheel or in the way there is asked of the town (city.js)
-  _on(L) { return !((RT.openA && L.s < 0) || (RT.openB && L.s > RT.len)); }
+  _on(L, a = 0) {
+    if ((RT.openA && L.s < 0) || (RT.openB && L.s > RT.len)) return false; const l = RT.lf && this.yRef !== undefined ? RT.lift(L.s) : 0;
+    return !(l > 0.3 && a > 0 && this.yRef < this.yAt(L.s) - Math.max(0.2, l * 0.4));      // below, beside the ramp of his road
+  }
   _cityY(x, z, L) {
-    const yr = this.yRef, ly = layout(L.s, this._lyC || (this._lyC = {})), sg = L.d >= 0 ? 1 : -1, a = Math.abs(L.d), e = sg > 0 ? ly.eL : ly.eR, h = sg > 0 ? ly.rL : ly.rR, y = this.yAt(L.s), on = this._on(L) && (yr === undefined || Math.abs(y - yr) < 3.2), soft = on && RT.soft(L.s);
+    const yr = this.yRef, ly = layout(L.s, this._lyC || (this._lyC = {})), sg = L.d >= 0 ? 1 : -1, a = Math.abs(L.d), e = sg > 0 ? ly.eL : ly.eR, h = sg > 0 ? ly.rL : ly.rR, y = this.yAt(L.s), on = this._on(L, a) && (yr === undefined || Math.abs(y - yr) < 3.2), soft = on && RT.soft(L.s);
     if (on && a <= (soft ? e : h)) return null; const st = RT.city.street(x, z, yr ?? null); if (st && st.t < 0) return st.y; const w = on ? peelAt(RT, L.s, sg) : null; if (w && w[0] > 0 && w[0] < 2.6 && a < RT.asph(L.s) + w[0] + 0.2) return y; if (soft && a < e + 2) return y + 0.12 * Math.min(1, (a - e) / 0.3); if (st) return st.y;
-    if (yr === undefined && this._on(L) && a <= h) return null; return RT.ground(x, z, 2) + 0.03;
+    if (yr === undefined && this._on(L, a) && a <= h) return null; return RT.ground(x, z, 2) + 0.03;
   }
   _cityWall(cx, cz, r, L) {
-    const yr = this.yRef, C = RT.city, ly = layout(L.s, this._lyC || (this._lyC = {})), sg = L.d >= 0 ? 1 : -1, a = Math.abs(L.d), h = sg > 0 ? ly.rL : ly.rR, on = this._on(L) && (yr === undefined || Math.abs(this.yAt(L.s) - yr) < 3.2), b = C.hit(cx, cz, r), th = this.th[Math.min(this.th.length - 1, L.k)], X = Math.cos(th) * sg, Z = -Math.sin(th) * sg;
+    const yr = this.yRef, C = RT.city, ly = layout(L.s, this._lyC || (this._lyC = {})), sg = L.d >= 0 ? 1 : -1, a = Math.abs(L.d), h = sg > 0 ? ly.rL : ly.rR, on = this._on(L, a) && (yr === undefined || Math.abs(this.yAt(L.s) - yr) < 3.2), pg = partedAt(RT, L.s, sg), wl = pg && pg[0] < 3 && pg[1] > 0.12 ? (sg > 0 ? ly.eL : ly.eR) + Math.max(0.2, Math.min(WALK, pg[0] - 0.35)) : 0, b = C.hit(cx, cz, r), th = this.th[Math.min(this.th.length - 1, L.k)], X = Math.cos(th) * sg, Z = -Math.sin(th) * sg;
+    // a branch that has parted from the ramp of a bridge: the wall between the two, from above and from below
+    if (wl && yr !== undefined && L.s > 0 && L.s < RT.len) { if (on && a < wl + 1) { const o = a + r - wl; if (o > 0) return [-X, -Z, o]; } else if (!on && a > wl - 1 && yr < this.yAt(L.s) + 1) { const o = wl + 0.25 + r - a; if (o > 0) return [X, Z, o]; } }
     if (!on || a > h + 1.3) { if (b) return b; const st = C.street(cx, cz, yr ?? null, 4.6);
       // up in the town beside an open underpass: the parapet; on top of its roof: the edge of it
       if (RT.snk && yr !== undefined && this._on(L) && yr > this.yAt(L.s) + 3.2 && a < h + 1.2 + r && !(st && st.t < 0.5) && RT.depth(L.s) > 1) { const t = RT.inTunnel(L.s); if (!t) { const e = a < h - 2 && RT.under.find((q) => L.s > q[0] - 7 && L.s < q[1] + 7); if (!e) return [X, Z, h + 1.2 + r - a]; const f = L.s < e[0] ? 1 : -1; return [Math.sin(th) * f, Math.cos(th) * f, (f > 0 ? e[0] - L.s : L.s - e[1]) + r]; } const g = Math.min(L.s - t[0], t[1] - L.s); if (g < r + 0.9 && a < h) { const f = L.s - t[0] < t[1] - L.s ? 1 : -1; return [Math.sin(th) * f, Math.cos(th) * f, r + 0.9 - g]; } }
@@ -1287,7 +1292,7 @@ export class Canyon {
   }
   // off the route? what street one is on, and which way it is back
   _where(x, z, L) {
-    const ly = layout(L.s, this._lyC || (this._lyC = {})), a = Math.abs(L.d), pe = peelAt(RT, L.s, L.d), on = this._on(L) && a < (L.d >= 0 ? ly.rL : ly.rR) + 2.2 + (pe && pe[0] < 2.6 ? Math.max(0, pe[0] + 2 * pe[1].hw - 1) : 0) && (this.yRef === undefined || Math.abs(this.yAt(L.s) - this.yRef) < 3.2); if (on) { this.off = null; return; }
+    const ly = layout(L.s, this._lyC || (this._lyC = {})), a = Math.abs(L.d), pe = peelAt(RT, L.s, L.d), on = this._on(L, a) && a < (L.d >= 0 ? ly.rL : ly.rR) + 2.2 + (pe && pe[0] < 2.6 ? Math.max(0, pe[0] + 2 * pe[1].hw - 1) : 0) && (this.yRef === undefined || Math.abs(this.yAt(L.s) - this.yRef) < 3.2); if (on) { this.off = null; return; }
     const st = RT.city.street(x, z, this.yRef ?? null, 40), o = this.off || (this.off = { t: 0, name: '', guide: null, way: null }); o.lost = !st; o.edge = st ? st.t : 99; if (!st) { o.guide = null; o.way = null; return; } o.cls = st.q.r.cls; o.name = st.q.r.name || ''; const g = RT.city.guide(st); o.guide = g && { d: g.d, s: g.s, aim: [g.aim[0], g.aim[1]] }; if (!(this._wt > 0)) { this._wt = 12; o.way = g ? RT.city.way(st, 70) : null; } this._wt--;
   }
   height(x, z) {

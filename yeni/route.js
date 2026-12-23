@@ -199,7 +199,8 @@ export class Route {
     for (const c of X) { const w = this.asph(c.under) + 2.4, d = Math.min(46, (w + 3) / Math.max(0.35, c.sin)); this.bridges.push([c.over - d, c.over + d]); }
     // the other roads of an interchange: where one passes below, this one is lifted most of the way
     judge(this, decks); const U = []; for (const r of this.others) for (const m of r.meet) if (m.how === 'under') U.push({ s: m.s, d: Math.min(40, (r.hw + 3.5) / m.sin) });
-    for (let it = 0; it < 12; it++) for (const u of U) { const p = this.pos(u.s), g = this.land.at(...this.toMap(p[0], p[1])) ?? at(u.s), e = Math.min(4.2, g + 4.2 - at(u.s)); if (e > 0.1 && !X.some((c) => Math.abs(c.under - u.s) < 220)) wave(u.s, e, 200); }
+    this._viaducts(U, decks, h, N);
+    for (let it = 0; it < 12; it++) for (const u of U) { if (u.up) continue; const p = this.pos(u.s), g = this.land.at(...this.toMap(p[0], p[1])) ?? at(u.s), e = Math.min(4.2, g + 4.2 - at(u.s)); if (e > 0.1 && !X.some((c) => Math.abs(c.under - u.s) < 220)) wave(u.s, e, 200); }
     for (const u of U) this.bridges.push([u.s - u.d, u.s + u.d]);
     this.bridges.sort((a, b) => a[0] - b[0]); { const B = []; for (const b of this.bridges) { const l = B[B.length - 1]; if (l && b[0] - l[1] < 24) l[1] = Math.max(l[1], b[1]); else B.push([b[0], b[1]]); } this.bridges = B; }
     this.y = Float32Array.from({ length: this.n }, (_, i) => { const f = i * DS / NS, k = Math.min(N - 2, Math.floor(f)), t = f - k; return Math.max(3.2, lerp(h[k], h[k + 1], t)) + SEA - this.depth(i * DS); });
@@ -207,10 +208,26 @@ export class Route {
     let top = -1e9; for (const v of this.y) top = Math.max(top, v - SEA); this.top = top;
   }
 
+  // A main road that passes over a junction in a town: the streets below stay where they are, and it climbs all of the way itself, on a bridge with a ramp at each end.
+  // What parts from it before the bridge has to have parted before the ramp begins (Peel.part): that branch stays down
+  _viaducts(U, decks, h, N) {
+    this.lf = null; if (!this.city) return; const T = U.filter((u) => this.urb(u.s) > 0.35).sort((a, b) => a.s - b.s), V = [];
+    for (const u of T) { u.up = true; const p = this.pos(u.s), g = this.land.at(...this.toMap(p[0], p[1])); let a = u.s - u.d, b = u.s + u.d; for (const [x, y] of decks) if (y > a - 20 && x < b + 20) { a = Math.min(a, x); b = Math.max(b, y); } const l = V[V.length - 1]; if (l && a - l.b < 130) { l.b = Math.max(l.b, b); if (g !== null) l.g.push([u.s, g]); } else V.push({ a, b, g: g === null ? [] : [[u.s, g]] }); }
+    const at = (s) => { const f = Math.max(0, Math.min(N - 1.001, s / NS)), k = Math.floor(f); return lerp(h[k], h[k + 1], f - k); };
+    for (const v of V) {
+      let e = 0; for (const [s, g] of v.g) e = Math.max(e, g + 6.7 - at(s)); if (e < 0.1) continue; let l = 175, r = 175; for (const p of this.peels || []) { if (p.s < v.a) l = Math.min(l, v.a - (p.q > 0 ? Math.min(v.a, p.part) : p.b)); if (p.s > v.b) r = Math.min(r, (p.q < 0 ? Math.max(v.b, p.part) : p.a) - v.b); }
+      for (const q of this.others) for (const m of q.meet) if (m.how === 'level' && q.cls !== 'service') { if (m.s < v.a) l = Math.min(l, v.a - m.s - 8); if (m.s > v.b) r = Math.min(r, m.s - v.b - 8); }
+      const o = V[V.indexOf(v) - 1], n = V[V.indexOf(v) + 1]; if (o) l = Math.min(l, (v.a - o.b) / 2); if (n) r = Math.min(r, (n.a - v.b) / 2); l = Math.max(80, Math.min(l, v.a)); r = Math.max(80, Math.min(r, this.len - v.b)); const lf = this.lf ||= new Float32Array(N); for (let k = 0; k < N; k++) { const s = k * NS, z = e * (s < v.a ? ss(v.a - l, v.a, s) : s > v.b ? 1 - ss(v.b, v.b + r, s) : 1); h[k] += z; lf[k] += z; }
+    }
+  }
+  // how far the road has been lifted above the land for a bridge in a town, and the height the streets around have there
+  lift(s) { const A = this.lf; if (!A || s < 0 || s > this.len) return 0; const f = Math.min(A.length - 1.001, s / NS), i = Math.floor(f); return lerp(A[i], A[i + 1], f - i); }
+  level(s) { return this.elev(s) + this.depth(s) - this.lift(s); }
+
   // A tunnel in a town is mostly no tunnel through a hill but a road that dives under a junction: it sinks into an open trench, runs beneath the
   // streets above, which stay where they are, and comes up again. this.under: those, [from, to]; depth(s): how far below the streets the road lies
   _underpasses(H, N, decks) {
-    if (!this.city || !this.tunnels.length) return; const D = 6.3, K = new Float32Array(N), T = this.tunnels, free = (s, dir) => { let r = 118; for (const [a, b] of decks) { if (dir < 0 && b < s) r = Math.min(r, s - b - 8); if (dir > 0 && a > s) r = Math.min(r, a - s - 8); } return Math.min(r, dir < 0 ? s - 12 : this.len - s - 12); };
+    if (!this.city || !this.tunnels.length) return; const D = 6.3, K = new Float32Array(N), T = this.tunnels, free = (s, dir) => { let r = 118; for (const [a, b] of decks) { if (dir < 0 && b < s) r = Math.min(r, s - b - 8); if (dir > 0 && a > s) r = Math.min(r, a - s - 8); } for (const p of this.peels || []) if (dir < 0 ? p.s < s && p.q > 0 && p.part < s : p.s > s && p.q < 0 && p.part > s) r = Math.max(76, Math.min(r, Math.abs(s - p.part))); return Math.min(r, dir < 0 ? s - 12 : this.len - s - 12); };
     this.tunnels = T.filter((t) => {
       const [a, b] = t; let u = 0; for (let s = a - 60; s <= b + 60; s += 20) u = Math.max(u, this.urb(Math.max(0, Math.min(this.len, s)))); if (u < 0.35) return true;
       const i = Math.max(0, Math.floor(a / NS) - 2), j = Math.min(N - 1, Math.ceil(b / NS) + 2); let up = 0; for (let k = i; k <= j; k++) up = Math.max(up, H[k] - lerp(H[i], H[j], (k - i) / Math.max(1, j - i))); if (up > 13) return true;      // a real hill
