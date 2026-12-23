@@ -51,14 +51,23 @@ export function mats(cy) {
   };
   M.fac = [facade(0), facade(1), facade(2)];
   // shop fronts: glass bays with frames and a door, warmly lit inside
-  const sf = canvas(256, 128, (g) => {
-    g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, 256, 128);
-    g.fillStyle = '#29414d'; g.fillRect(8, 10, 150, 110); g.fillRect(170, 10, 78, 118);
-    g.fillStyle = '#3a3a3a'; g.fillRect(80, 10, 4, 110); g.fillRect(206, 10, 3, 118);
-    g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(14, 14, 40, 100);
-  });
-  const sfe = canvas(256, 128, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#ffdca8'; g.fillRect(8, 10, 72, 110); g.fillRect(84, 10, 74, 110); g.fillStyle = '#ffe9c8'; g.fillRect(170, 10, 36, 118); g.fillRect(209, 10, 39, 118); });
-  M.shop = new THREE.MeshStandardMaterial({ map: tex(sf), emissiveMap: tex(sfe), emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.25, metalness: 0.2 });
+  const shopIn = (g, lit) => {      // what stands behind the glass: shelves, goods, a lamp or two, somebody at the counter; the same drawing by day and by night
+    let q = 23; const r = () => ((q = (q * 16807) % 2147483647) / 2147483647), W = 1024, H = 256, bay = (x, w) => {
+      const l = g.createLinearGradient(0, 20, 0, H); if (lit) { l.addColorStop(0, '#fff0cf'); l.addColorStop(0.55, '#e9b877'); l.addColorStop(1, '#8d6138'); } else { l.addColorStop(0, '#50626c'); l.addColorStop(0.5, '#2b3942'); l.addColorStop(1, '#1b242b'); } g.fillStyle = l; g.fillRect(x, 18, w, H - 32); g.save(); g.beginPath(); g.rect(x, 18, w, H - 32); g.clip();
+      const k = Math.floor(r() * 3), C = lit ? ['#7d4a2c', '#a8472f', '#5d6b4a', '#caa04e', '#4c5a72', '#d9cbb0'] : ['#3a2c24', '#4d2a24', '#2f3a30', '#5a4b2c', '#2a3442', '#5e6163'];
+      if (k === 0) for (let y = 78; y < 226; y += 42) { g.fillStyle = lit ? '#6b4a30' : '#20262b'; g.fillRect(x, y, w, 5); for (let u = x + 4; u < x + w - 6; ) { const a = 8 + r() * 14, b = 12 + r() * 18; g.fillStyle = C[Math.floor(r() * 6)]; g.fillRect(u, y - b, a, b); u += a + 3; } }
+      else if (k === 1) {      // pictures on the wall, a table with chairs, a plant in a pot
+        for (let u = x + 14; u < x + w - 26; u += 48) { g.fillStyle = C[Math.floor(r() * 6)]; g.fillRect(u, 58, 34, 44); g.fillStyle = lit ? 'rgba(255,245,220,.45)' : 'rgba(255,255,255,.10)'; g.fillRect(u + 4, 62, 26, 18); } g.fillStyle = lit ? '#5f3f28' : '#191f24'; g.fillRect(x + w * 0.3, 166, w * 0.42, 6); g.fillRect(x + w * 0.49, 170, 6, 60); for (const u of [0.2, 0.78]) { g.fillRect(x + w * u, 146, 5, 84); g.fillRect(x + w * (u > 0.5 ? u - 0.12 : u), 184, w * 0.13, 5); }
+        if (w > 100) { g.fillStyle = lit ? '#4f6a35' : '#26331f'; for (let i = 0; i < 7; i++) { g.beginPath(); g.ellipse(x + w - 22 + 9 * Math.cos(i), 168 - i * 5, 9, 15, i, 0, 7); g.fill(); } g.fillStyle = lit ? '#8a4a2f' : '#2c211c'; g.fillRect(x + w - 32, 194, 20, 34); }
+      }
+      else { g.fillStyle = lit ? '#6b4a30' : '#20262b'; g.fillRect(x + 12, 170, w - 24, 60); g.fillStyle = C[3]; g.fillRect(x + 12, 164, w - 24, 7); g.fillStyle = lit ? '#5a3a28' : '#161c21'; g.beginPath(); g.arc(x + w * 0.6, 112, 13, 0, 7); g.fill(); g.fillRect(x + w * 0.6 - 20, 126, 40, 46); }
+      for (let u = x + 40; u < x + w; u += 90) { g.fillStyle = lit ? '#fffbe8' : '#8b979d'; g.fillRect(u - 14, 22, 28, 7); } g.restore();
+    };
+    g.fillStyle = lit ? '#000' : '#33363a'; g.fillRect(0, 0, W, H); for (let i = 0; i < 2; i++) { const o = i * 512; bay(o + 14, 146); bay(o + 170, 146); bay(o + 338, 74); bay(o + 420, 78); }
+    if (!lit) { g.fillStyle = 'rgba(255,255,255,.10)'; for (const x of [30, 200, 420, 560, 740, 930]) { g.beginPath(); g.moveTo(x, 18); g.lineTo(x + 40, 18); g.lineTo(x - 30, 240); g.lineTo(x - 70, 240); g.fill(); } g.fillStyle = '#c9ccce'; g.fillRect(408, 110, 4, 44); g.fillRect(920, 110, 4, 44); }
+  };
+  const sf = canvas(1024, 256, (g) => shopIn(g, false)), sfe = canvas(1024, 256, (g) => shopIn(g, true));
+  M.shop = new THREE.MeshStandardMaterial({ map: tex(sf), emissiveMap: tex(sfe), emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.25, metalness: 0.2 }); M.shop.map.repeat.x = M.shop.emissiveMap.repeat.x = 0.5;
   // sign atlas: one row per shop name
   const R = SHOPS.length;
   M.signCanvas = canvas(1024, 64 * R, (g) => {

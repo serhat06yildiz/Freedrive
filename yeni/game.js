@@ -82,7 +82,7 @@ function todMaterials(root, envOnly = false) {
   root.traverse((o) => {
     for (const m of [].concat(o.material || [])) {
       if (!m) continue;
-      if (!todSeen.has(m)) { todSeen.add(m); m.userData.e0 = m.emissiveIntensity; m.userData.o0 = m.opacity; }
+      if (!todSeen.has(m)) { todSeen.add(m); m.userData.e0 ??= m.emissiveIntensity; m.userData.o0 = m.opacity; }
       if (m.envMap && all.has(m.envMap)) m.envMap = m.userData.car ? EC : E;
       if (envOnly) continue;
       if (m.emissive && m.userData.e0 !== undefined && !m.userData.noTod) m.emissiveIntensity = m.userData.e0 * (m.emissiveMap ? T.win : T.base);

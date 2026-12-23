@@ -4,6 +4,7 @@
 //   features   OpenFreeMap vector tiles  tunnels, bridges, places, woods, water (Overpass if they fail)
 // Coordinates are [lon, lat]; distances in metres.
 import { readTile } from './mvt.js';
+import { tradeOf, tidy } from './signs.js';
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
 const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const FREEMAP = 'https://tiles.openfreemap.org/planet';
@@ -253,7 +254,7 @@ export async function fetchStops(coords, onStep) {
   for (const url of OVERPASS) {
     try {
       const d = await getJson(url, { timeout: 16000, method: 'POST', body: new URLSearchParams({ data: q }) }); if (!Array.isArray(d.elements) || (d.remark && !d.elements.length)) continue;
-      for (const e of d.elements) { const t = e.tags || {}, at = [e.lon ?? e.center?.lon, e.lat ?? e.center?.lat]; if (at[0] === undefined) continue; out.push({ kind: t.barrier === 'toll_booth' ? 'toll' : t.highway === 'toll_gantry' ? 'gantry' : t.amenity === 'fuel' ? 'fuel' : 'rest', name: t.name || '', at }); }
+      for (const e of d.elements) { const t = e.tags || {}, at = [e.lon ?? e.center?.lon, e.lat ?? e.center?.lat]; if (at[0] === undefined) continue; out.push({ kind: t.barrier === 'toll_booth' ? 'toll' : t.highway === 'toll_gantry' ? 'gantry' : t.amenity === 'fuel' ? 'fuel' : 'rest', name: t.name || t.brand || t.operator || '', at }); }
       return save(out);
     } catch { /* the next one */ }
   }
@@ -276,9 +277,12 @@ export async function fetchCity(coords, map, onStep) {
     const d = Math.min(...ends.map((e) => Math.hypot(x + 0.5 - e[0], y + 0.5 - e[1]))); if (n > 2 || d < 0.75 || Math.hypot(x + 0.5 - ends[1][0], y + 0.5 - ends[1][1]) < 1.2) W.push([x, y, d < 1.3 ? 1e3 - d : n]);
   }
   if (!W.length) return null; W.sort((a, b) => b[2] - a[2]);
-  const out = { z, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], fuel: [], ground: new Map(), bytes: 0, cut: Math.max(0, W.length - CITYMAX) };
-  await pool(W.slice(0, CITYMAX), 5, async ([x, y]) => {
-    let buf; try { buf = await kept(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), 'arrayBuffer'); } catch (e) { console.warn('sokak karosu', e); return; }
+  const out = { z, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], biz: [], fuel: [], ground: new Map(), bytes: 0, cut: Math.max(0, W.length - CITYMAX) };
+  await pool(W.slice(0, CITYMAX), 5, ([x, y]) => cityTile(out, x, y), onStep);
+  return out.tiles.size ? out : null;
+}
+async function cityTile(out, x, y) {
+    const z = out.z, tpl = JSON.parse(localStorage.getItem('fd-freemap') || 'null')?.[0]; let buf; try { buf = await kept(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), 'arrayBuffer'); } catch (e) { console.warn('sokak karosu', e); return; }
     out.bytes += buf.byteLength; await wait(0); const n0 = out.lines.length;
     const GN = 128, gc = document.createElement('canvas'); gc.width = gc.height = GN; const gg = gc.getContext('2d', { willReadFrequently: true }); gg.fillStyle = '#000'; gg.fillRect(0, 0, GN, GN); gg.globalCompositeOperation = 'lighter';
     for (const L of readTile(buf, ['transportation', 'transportation_name', 'building', 'poi', 'park', 'landcover', 'landuse'])) {
@@ -291,7 +295,8 @@ export async function fetchCity(coords, map, onStep) {
           const c = L.name === 'park' || (L.name === 'landcover' && ['grass', 'wood', 'forest'].includes(p.class)) || p.class === 'cemetery' || p.class === 'playground' || p.class === 'pitch' ? '#f00' : ['school', 'university', 'college', 'hospital', 'kindergarten', 'stadium'].includes(p.class) ? '#0f0' : p.class === 'industrial' ? '#00f' : p.class === 'commercial' || p.class === 'retail' ? '#000080' : null; if (!c || f.type !== 3) continue;
           gg.fillStyle = c; gg.beginPath(); for (const r of f.rings) { r.forEach(([a, b], i) => (i ? gg.lineTo(a / E * GN, b / E * GN) : gg.moveTo(a / E * GN, b / E * GN))); gg.closePath(); } gg.fill('evenodd');
         }
-        else if (L.name === 'poi') { const g = f.rings[0]?.[0], kd = p.class === 'fuel' || p.subclass === 'fuel' ? 'fuel' : p.class === 'place_of_worship' ? 'cami' : p.class === 'school' || p.class === 'college' ? 'okul' : p.class === 'hospital' ? 'hastane' : p.subclass === 'mall' || p.subclass === 'department_store' ? 'avm' : p.subclass === 'supermarket' ? 'market' : p.class === 'shop' || p.class === 'clothing_store' ? 'dukkan' : null; if (g && kd && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) (kd === 'fuel' ? out.fuel : out.pois).push({ kind: kd, name: p['name:tr'] || p.name || '', at: ll(g) }); }
+        else if (L.name === 'poi') { const g = f.rings[0]?.[0], kd = p.class === 'fuel' || p.subclass === 'fuel' ? 'fuel' : p.class === 'place_of_worship' ? 'cami' : p.class === 'school' || p.class === 'college' ? 'okul' : p.class === 'hospital' ? 'hastane' : p.subclass === 'mall' || p.subclass === 'department_store' ? 'avm' : p.subclass === 'supermarket' ? 'market' : p.class === 'shop' || p.class === 'clothing_store' ? 'dukkan' : null; if (g && kd && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) (kd === 'fuel' ? out.fuel : out.pois).push({ kind: kd, name: p['name:tr'] || p.name || '', at: ll(g) });
+          const c = tradeOf(p.class, p.subclass), nm = c && tidy(p['name:tr'] || p.name || p['name:latin']); if (nm && nm.length > 1 && g && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) out.biz.push({ c, name: nm, at: ll(g), rank: p.rank || 99 }); }
         else if (f.type === 3 && !p.hide_3d) {
           const A = (r) => { let s = 0; for (let i = 0; i < r.length - 1; i++) s += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return s / 2; }; let sg = 0;
           for (const r of f.rings) { const a = A(r); if (!sg) sg = Math.sign(a); if (Math.sign(a) !== sg || r.length < 4) continue; let cx = 0, cy = 0; for (let i = 0; i < r.length - 1; i++) { cx += r[i][0]; cy += r[i][1]; } cx /= r.length - 1; cy /= r.length - 1; if (cx < 0 || cx >= E || cy < 0 || cy >= E) continue; out.buildings.push({ h: p.render_height ?? 5, y0: p.render_min_height || 0, ring: r.slice(0, -1).map(ll) }); }      // each building belongs to the tile its middle lies in
@@ -300,8 +305,23 @@ export async function fetchCity(coords, map, onStep) {
     }
     if (out.lines.length > n0) { const D = gg.getImageData(0, 0, GN, GN).data, t = new Uint8Array(GN * GN * 3); for (let i = 0; i < GN * GN; i++) for (let k = 0; k < 3; k++) t[i * 3 + k] = D[i * 4 + k]; out.ground.set(x + '/' + y, t); }
     if (out.lines.length > n0) out.tiles.add(x + '/' + y);      // a tile without a single road is no better than none
-  }, onStep);
-  return out.tiles.size ? out : null;
+}
+// ---------------------------------------------------------------- businesses along the open road
+// Between the towns only the rough map is loaded. Where restaurants, hotels and shops stand right on the road there, the detailed tile
+// under them is fetched as well: with it come their names, their buildings and the lanes that lead to them. Returns the city data, larger.
+const ROADTILES = 24;
+export async function fetchRoadside(coords, city, onStep) {
+  const line = roughLine(coords), z = 14, key = (at) => Math.floor(TX(at[0], z)) + '/' + Math.floor(TY(at[1], z));
+  const q = `[out:json][timeout:20];(nwr(around:70,${line})[amenity~"^(restaurant|cafe|fast_food)$"][name];nwr(around:90,${line})[tourism~"^(hotel|motel)$"][name];nwr(around:50,${line})[shop][name];);out tags center 1400;`, slot = slotOf('yolustu', q); let S = null;
+  try { const c = await caches.open(STORE), h = await c.match(slot); if (h) S = await h.json(); } catch { /* no storage */ }
+  if (!S) for (const url of OVERPASS.slice(0, 2)) {
+    try { const d = await getJson(url, { timeout: 12000, method: 'POST', body: new URLSearchParams({ data: q }) }); if (!Array.isArray(d.elements)) continue; S = d.elements.map((e) => [e.lon ?? e.center?.lon, e.lat ?? e.center?.lat]).filter((p) => p[0] !== undefined); try { await (await caches.open(STORE)).put(slot, new Response(JSON.stringify(S))); } catch { /* no storage */ } break; } catch { /* the next one */ }
+  }
+  if (!S?.length) return city; const n = new Map(); for (const p of S) { const k = key(p); if (!city?.tiles.has(k)) n.set(k, (n.get(k) || 0) + 1); }
+  // spread along the whole way: from each stretch the tile with most of them
+  const all = [...n].sort((a, b) => b[1] - a[1]), want = all.slice(0, ROADTILES); if (!want.length) return city;
+  const out = city || { z, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], biz: [], fuel: [], ground: new Map(), bytes: 0, cut: 0 };
+  await pool(want, 5, ([k]) => cityTile(out, ...k.split('/').map(Number)), onStep); return out.tiles.size ? out : null;
 }
 // ---------------------------------------------------------------- how high the houses are, seen from space
 // The Copernicus surface model (radar satellites, 2011-2014, 30 m) lies on the roofs, not on the ground. It is too coarse to measure one house,

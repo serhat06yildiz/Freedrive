@@ -94,7 +94,7 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
   powerLine(cy, rt, s0, s1, grp, add); radarIn(cy, rt, s0, s1, grp); yield 'poles';
   yield* buildSide(cy, rt, Math.round(s0 / 100), add);
   { const R = [], W = []; for (const c of closures(rt, s0, s1)) for (const sg of [1, -1]) for (let d = -c.w, i = 0; d < c.w; d += 1.5, i++) cy._box(i % 2 ? R : W, c.s + d + 0.7, sg * (cy.railS(c.s + d, sg) + 0.35), 0.5, 0.85, 1.42, 0); if (W.length) { add(merge(W), signMats(cy).white); add(merge(R), signMats(cy).red); } }
-  for (const q of rt.stops) if (q.s >= s0 && q.s < s1) { if (q.kind === 'view') { yield* buildView(cy, grp, q, rt); continue; } if (q.kind === 'toll') buildPlaza(cy, grp, q.s); else if (q.kind === 'rest') { buildRest(cy, grp, q.s); totem(cy, grp, q.s - 82, q.name); } else if (q.kind === 'fuel') filling(cy, grp, q); else gantry(cy, grp, q.s, SIGNS.hgsFree()); yield q.kind; }
+  for (const q of rt.stops) if (q.s >= s0 && q.s < s1) { if (q.kind === 'view') { yield* buildView(cy, grp, q, rt); continue; } if (q.kind === 'toll') buildPlaza(cy, grp, q.s); else if (q.kind === 'rest') { buildRest(cy, grp, q.s); totem(cy, grp, q.s - 82, q.name); fascia(cy, grp, q.s - 50, -(cy.layout(q.s).eR + 15.6), 6.5, 12, 5.42, 0.92, q.name); } else if (q.kind === 'fuel') filling(cy, grp, q); else gantry(cy, grp, q.s, SIGNS.hgsFree()); yield q.kind; }
   yield* buildScenic(cy, grp, k0, s0, s1, {}); yield 'village';
 }
 
@@ -152,6 +152,11 @@ function totem(cy, grp, s, name) {
   const t = canvasTex('totem' + name, 256, 532, (g, w, h) => { g.fillStyle = GREEN; g.fillRect(0, 0, w, h); fuelIcon(g, w / 2, 90, 1.9); g.fillStyle = '#fff'; g.fillRect(16, 185, w - 32, 4); const L = (name || 'AKARYAKIT').split(/\s+/).reduce((a, x) => { if (a.length && (a[a.length - 1] + ' ' + x).length < 12) a[a.length - 1] += ' ' + x; else a.push(x); return a; }, []).slice(0, 3); L.forEach((x, i) => fitText(g, up(x), w / 2, 232 + i * 46, 42, w - 30)); fitText(g, 'BENZİN', 22, 404, 34, 200, 'left'); fitText(g, 'MOTORİN', 22, 448, 34, 200, 'left'); fitText(g, 'LPG', 22, 492, 34, 200, 'left'); });
   for (const r of [0, Math.PI]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 5), signMat(t)); f.position.set(0, 6.6, r ? -0.18 : 0.18); f.rotation.y = r; o.add(f); } o.userData.c = [p[0], p[2]]; grp.add(o); (grp.userData.statics ||= []).push({ x: p[0], z: p[2], r: 1, name: 'Tabela' });
 }
+// the station's name round the roof over the pumps: on the side to the road and on both ends, where one drives up. hx, hz: half its size, y: middle of the band
+function fascia(cy, grp, s, d, hx, hz, y, h, name) {
+  if (!name) return; const p = cy.at(s, d), o = new THREE.Group(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3]; o.userData.c = [p[0], p[2]]; const t = canvasTex('sacak' + name, 1024, 96, (g, w, k) => { g.fillStyle = GREEN; g.fillRect(0, 0, w, k); g.fillStyle = '#f2c84b'; g.fillRect(0, k - 9, w, 9); fuelIcon(g, 60, 42, 0.72); fitText(g, name, w / 2 + 40, 45, 62, w - 190); }), m = signMat(t);
+  for (const [w, x, z, r] of [[Math.min(hz * 1.7, h * 10.6), hx + 0.06, 0, Math.PI / 2], [Math.min(hx * 1.9, h * 10.6), 0, hz + 0.06, 0], [Math.min(hx * 1.9, h * 10.6), 0, -hz - 0.06, Math.PI]]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 10.67), m); f.position.set(x, y, z); f.rotation.y = r; o.add(f); } grp.add(o);
+}
 function filling(cy, grp, q) {
   const m = signMats(cy), S = grp.userData.statics || (grp.userData.statics = []), s = q.s, l = cy.layout(s), din = -(l.eR + 0.6), sm = q.small, dF = din - (sm ? 7.4 : 9), dM = -(l.rR - (sm ? 3.6 : 4.2)), sS = s + (sm ? 21 : 2);
   const put = (s1, d, f) => { const o = new THREE.Group(), p = cy.at(s1, d), b = new Bucket(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3]; f(b); b.flush(o); o.userData.c = [p[0], p[2]]; grp.add(o); return o; }, stop = (s1, d, r, name) => { const p = cy.at(s1, d); S.push({ x: p[0], z: p[2], r, name }); };
@@ -161,7 +166,7 @@ function filling(cy, grp, q) {
   const f = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.7), signMat(canvasTex('fuelshop', 768, 60, (g, w, h) => { g.fillStyle = GREEN; g.fillRect(0, 0, w, h); text(g, 'MARKET  ·  ÇAY  ·  WC', w / 2, 32, 36); }))); f.position.set(4.02, 4.0, 0); f.rotation.y = Math.PI / 2; sh.add(f);
   for (let z = -7; z <= 7; z += 1.6) stop(sS + z, dM + 2.6, 0.9, 'Market');
   for (const z of sm ? [-20] : [-26, 27]) { put(s + z, dM + 1, (b) => tree(b, m, 0, 0, 0, 0.85)); stop(s + z, dM + 1, 0.4, 'Ağaç'); put(s + z * 0.8, din - 3.5, (b) => { b.box(m.steel, 0.14, 7, 0.14, 0, 3.5, 0); b.box(m.steel, 1.6, 0.1, 0.1, -0.7, 7, 0); b.box(cy.mats.lampHead, 0.6, 0.12, 0.3, -1.3, 6.92, 0); }); }
-  totem(cy, grp, s - (sm ? 27 : 38), q.name);
+  totem(cy, grp, s - (sm ? 27 : 38), q.name); fascia(cy, grp, s, dF, 5.5, 9.5, 5.22, 0.84, q.name);
 }
 
 // ---------------------------------------------------------------- signs

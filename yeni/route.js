@@ -2,6 +2,7 @@
 //   Route      the centre line, its heights, widths, tunnels, bridges and villages, and the shape of the ground around it
 //   RouteLand  the ground, sea and everything that grows or stands on it, built in square pieces around the car
 // World axes: x = west, z = north (so that +d, the left of travel, matches the rest of the game), y = height, sea at SEA.
+import { dropSheet } from './signs.js';
 import { placeViews, viewDepth } from './views.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -451,7 +452,7 @@ export class RouteLand {
   }
   dispose() { for (const n of this.nodes.values()) this._drop(n); for (const c of this.cells.values()) this._dropCell(c); this.g.removeFromParent(); }
   _drop(n) { for (const m of [n.mesh, n.water]) if (m) { this.g.remove(m); m.geometry.dispose(); } }
-  _dropCell(c) { for (const m of c.meshes) { this.g.remove(m); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); } }
+  _dropCell(c) { for (const m of c.meshes) { this.g.remove(m); dropSheet(m.material); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); } }
 
   // the zero point has moved: what is built moves with it
   shift(dx, dz) {

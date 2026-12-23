@@ -9,6 +9,7 @@ import { covered } from './sideroads.js';
 import { mats as urbanMats, SHOPS } from './urban.js';
 import { boxOf, read, parts, dress, told, nameBoard, mats as houseMats } from './houses.js';
 import { scenicMats } from './scenic.js';
+import { place, roadside, Sheet, sheetMat } from './signs.js';
 
 const ST = 8, G = 24, hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
@@ -26,7 +27,7 @@ export class City {
       const [x, z] = abs(p.at), wide = p.kind === 'avm' || p.kind === 'hastane'; let best = null, bd = 1e9; for (const b of this.around(x, z, wide ? 3 : 1)) { const d = this._dist(b, x, z); if (d > (wide ? 45 : 26) || b.area < (p.kind === 'cami' ? 60 : 200)) continue; const c = wide ? Math.max(0, d) - Math.sqrt(b.area) * 0.6 : d; if (c < bd) { bd = c; best = b; } } if (!best) continue;
       if (p.kind === 'dukkan' || p.kind === 'market') best.shops = (best.shops || 0) + 1; if (p.kind === 'dukkan' || (p.kind === 'market' && best.area > 2600) || (RANK[best.kind] || 0) >= RANK[p.kind]) continue; best.kind = p.kind; best.name = (p.name || '').trim().slice(0, 40); }
     for (const b of this.B) if (!b.kind && b.shops > 5 && b.area > 4000) b.kind = 'avm';
-    raw.names = raw.names.map((n) => ({ name: n.name, line: n.line.map(abs) }));
+    raw.names = raw.names.map((n) => ({ name: n.name, line: n.line.map(abs) })); this.biz = (raw.biz || []).map((z) => { const [x, y] = abs(z.at); return { c: z.c, name: z.name, rank: z.rank, x, z: y }; });
   }
   _add(P, h, y0 = 0, made = false) {
     const Q = P.filter((p, i) => { const a = P[(i + P.length - 1) % P.length], b = P[(i + 1) % P.length]; return Math.hypot(p[0] - a[0], p[1] - a[1]) > 0.4 && Math.abs((p[0] - a[0]) * (b[1] - p[1]) - (b[0] - p[0]) * (p[1] - a[1])) > 0.35; }); if (Q.length < 3 || Q.length > 60) return null;
@@ -56,7 +57,7 @@ export class City {
 
   // ---------------------------------------------------------------- once the streets are laid (sideroads.js)
   finish() {
-    const rt = this.rt; this.R = rt.others.filter((r) => r.city); this._names(); this._clear(); this._fill(); this._twins(); this._trust(); this._nav(); this._cells();
+    const rt = this.rt; this.R = rt.others.filter((r) => r.city); this._names(); this._clear(); this._fill(); this._trade(); this._twins(); this._trust(); this._nav(); this._cells();
   }
   // Blocks of the same outline standing close together were built as one estate: they get one height and one look
   _twins() {
@@ -113,7 +114,7 @@ export class City {
     const known = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of this.kn.get((Math.floor(b.cx / 200) + i) * 100003 + Math.floor(b.cz / 200) + j) || []) if (q !== b && Math.hypot(q.cx - b.cx, q.cz - b.cz) < 240 && q.area > b.area * 0.5 && q.area < b.area * 2 && Math.abs(q.box.w - b.box.w) < 6) known.push(told(q.h).fl || Math.max(1, Math.round(q.h / 3.05)));
     for (const p of rt.places) if (p.kind === 'city' || p.kind === 'town') { const w = p.w ??= rt.toWorld(p.at); c = Math.max(c, 1 - ss(900, p.kind === 'city' ? 6000 : 1500, Math.hypot(w[0] + rt.ox - b.cx, w[1] + rt.oz - b.cz))); }
     const T = b.tw, same = T ? T.fl : 0; let seen = null; if (this.sure && !same && !told(b.h) && !b.made && b.area > 60) { if (T) { if (T.sn === undefined) { const st = Math.max(1, Math.floor(T.B.length / 9)), V = T.B.filter((_, i) => i % st === 0).map((q) => this._seen(q)).filter(Boolean).sort((x, y) => x[0] - y[0]); T.sn = V[V.length >> 1] || null; } seen = T.sn; } else seen = this._seen(b); }
-    read(b, { same, seen: seen ? seen[0] * this.ratio : 0, off: seen ? seen[1] * this.ratio : 99, sure: this.sure, cover: Math.min(0.8, a / 62500), n, known, centre: c, works: this.land(b.cx, b.cz, 2), public: this.land(b.cx, b.cz, 1) }); b.parts = parts(b); return b;
+    read(b, { same, seen: seen ? seen[0] * this.ratio : 0, off: seen ? seen[1] * this.ratio : 99, sure: this.sure, cover: Math.min(0.8, a / 62500), n, rural: n < 9 && !told(b.h) && this.w(b.cx - rt.ox, b.cz - rt.oz) < 0.3, inn: b.biz?.some((z) => z.c === 'otel'), known, centre: c, works: this.land(b.cx, b.cz, 2), public: this.land(b.cx, b.cz, 1) }); b.parts = parts(b); return b;
   }
   // along the pavement, plot by plot: 0 open, 1 hedge, 2 low wall, 3 wall with a hedge on it
   fence(r, i, sg) {
@@ -147,6 +148,37 @@ export class City {
     if (!o.q) return null; o.y = Y / W + 0.12 * ss(0, 0.3, o.t); return o;
   }
 
+  // ---------------------------------------------------------------- businesses, as the map names them (signs.js)
+  // Each goes to the building it is in or right beside; by the open road, where nobody drew the building, a small one is put up for it.
+  _trade() {
+    const seen = new Map(); this.named = 0; this.stalls = 0; for (const z of this.biz.sort((a, b) => a.rank - b.rank)) {
+      const L = seen.get(z.name); if (L?.some((q) => Math.hypot(q.x - z.x, q.z - z.z) < 45)) continue; if (L) L.push(z); else seen.set(z.name, [z]);
+      let b = null, bd = 20; for (const q of this.around(z.x, z.z, 1)) { if (q.kind === 'cami' || q.kind === 'okul' || q.kind === 'hastane' || q.area < 24 || Math.hypot(q.cx - z.x, q.cz - z.z) > q.r + bd) continue; const d = this._dist(q, z.x, z.z); if (d < bd) { bd = d; b = q; } }
+      if (!b && roadside(z.c)) b = this._stall(z); if (!b) continue; if (b.name && z.name.includes(b.name)) continue; (b.biz ||= []).push(z); this.named++;
+    } this.biz = null;
+  }
+  // how far the nearest street or the road itself is from a fixed position (its edge, metres); the spot in this.wq
+  _way(X, Z) {
+    const rt = this.rt, x = X - rt.ox, z = Z - rt.oz, C = rt.cells2, i0 = Math.floor(x / 48), j0 = Math.floor(z / 48); let d = 60, o = null; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of C.get((i0 + i) * 100003 + j0 + j) || []) { const dx = x - q.x, dz = z - q.z, al = Math.max(-ST / 2, Math.min(ST / 2, dx * q.sn + dz * q.cs)), e = Math.hypot(dx - q.sn * al, dz - q.cs * al) - q.w + 0.7; if (e < d) { d = e; o = q; } }
+    const own = rt.ownAt2(x, z); if (own) { const e = Math.abs(own.lat) - rt.half(own.s, own.lat); if (e < d) { d = e; o = { own: own.s, sg: Math.sign(own.lat) || 1 }; } } this.wq = o; return d;
+  }
+  // by the open road the name also stands on a post at the roadside, to be read from both directions
+  _pole(b, sheet, buf) {
+    const rt = this.rt, f = b.fr, z = b.biz.reduce((p, q) => (q.rank < p.rank ? q : p)); if (!f || f.own === undefined || !roadside(z.c)) return; const s = f.own, w = rt.ownAt2(b.cx - rt.ox, b.cz - rt.oz), sg = Math.sign(w.lat) || 1, W = 3.5, H = 1.25, r = sheet.put(z.name, z.c, W, H); if (!r) return;
+    for (const o of [0, -14, 14, -24, 24]) { const u = s + o, d = sg * (rt.half(u, sg) + 3.1), p = rt.side(u, d), X = p[0] + rt.ox, Z = p[1] + rt.oz; if (rt.onBridge(u) || rt.inTunnel(u, 6) || this.blocked(X, Z, 2.2) || this.street(p[0], p[1], null, 2.6)) continue; const y = rt.ground(p[0], p[1], 4), e = rt.elev(u), t = rt.heading(u), c = Math.cos(t), n = Math.sin(t); if (y < e - 5 || y > e + 1.6 || rt.hit.sea > 0.2) continue;
+      const top = Math.max(y, e) + 5.4, B = buf('ad'), P = buf('post'), at = (k, a, q) => [p[0] + c * k + n * a, q, p[1] - n * k + c * a], quad = (Q, v, uv) => { for (let i = 0; i < 4; i++) { Q.p.push(...v[i]); Q.u.push(...(uv ? uv[i] : [0, 0])); Q.c.push(1, 1, 1); } Q.i.push(Q.n, Q.n + 1, Q.n + 2, Q.n, Q.n + 2, Q.n + 3); Q.n += 4; };
+      for (const k of [1, -1]) quad(B, [at(-W / 2 * k, -0.09 * k, top - H), at(W / 2 * k, -0.09 * k, top - H), at(W / 2 * k, -0.09 * k, top), at(-W / 2 * k, -0.09 * k, top)].reverse(), [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]].map(([a, q]) => [r[0] + r[2] - a, q]));
+      for (const k of [-1, 1]) for (const [dx, da, ex, ea] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) quad(P, [at(k * 1.2 + dx * 0.07, da * 0.07, y - 0.5), at(k * 1.2 + ex * 0.07, ea * 0.07, y - 0.5), at(k * 1.2 + ex * 0.07, ea * 0.07, top + 0.08), at(k * 1.2 + dx * 0.07, da * 0.07, top + 0.08)]); return; }
+  }
+  _stall(z) {
+    const rt = this.rt; if (this.stalls > 240 || this.w(z.x - rt.ox, z.z - rt.oz) > 0.6) return null; const d0 = this._way(z.x, z.z), q = this.wq; if (!q || d0 > 55 || q.br || (q.own !== undefined && (rt.onBridge(q.own) || rt.inTunnel(q.own, 20)))) return null;
+    const s = hash(z.x * 0.13 + z.z * 0.29), w = 12 + s * 7, dp = 8.5 + s * 2, th = q.own !== undefined ? rt.heading(q.own) : Math.atan2(q.sn, q.cs), c = Math.cos(th), n = Math.sin(th), x = z.x - rt.ox, y = z.z - rt.oz, bx = q.own !== undefined ? rt.pos(q.own) : [q.x, q.z], lat = (x - bx[0]) * c - (y - bx[1]) * n, sg = Math.sign(lat) || 1, al = (x - bx[0]) * n + (y - bx[1]) * c;
+    for (const far of [6.5, 10, 14, 19]) for (const o of [0, 9, -9, 18, -18]) {
+      const D = Math.max(Math.abs(lat), Math.abs(lat) - d0 + far + dp / 2), cx = bx[0] + c * D * sg + n * (al + o), cz = bx[1] - n * D * sg + c * (al + o); let ok = true, lo = 1e9, hi = -1e9;
+      for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) { const X = cx + n * u * w / 2 + c * v * dp / 2, Z = cz + c * u * w / 2 - n * v * dp / 2; if (this.blocked(X + rt.ox, Z + rt.oz, 2) || this._way(X + rt.ox, Z + rt.oz) < 3.4) { ok = false; break; } const h = rt.ground(X, Z, 4); lo = Math.min(lo, h); hi = Math.max(hi, h); if (rt.hit.sea > 0.1) ok = false; }
+      if (!ok || hi - lo > 2.6) continue; const b = this._add([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [cx + rt.ox + n * u * w / 2 + c * v * dp / 2, cz + rt.oz + c * u * w / 2 - n * v * dp / 2]), 5, 0, true); if (b) { b.kind = 'dukkan'; this.stalls++; } return b;
+    } return null;
+  }
   // ---------------------------------------------------------------- pictures: one 200 m square at a time, for RouteLand
   _cells() { const M = this.cell = new Map(), put = (X, Z, k, v) => { const c = Math.floor(X / 200) * 100003 + Math.floor(Z / 200); let o = M.get(c); if (!o) M.set(c, o = { S: [], B: [] }); o[k].push(v); }; const rt = this.rt; for (const r of this.R) for (let i = 0; i < r.x.length - 1; i++) put((r.x[i] + r.x[i + 1]) / 2 + rt.ox, (r.z[i] + r.z[i + 1]) / 2 + rt.oz, 'S', [r, i]); for (const b of this.B) put(b.cx, b.cz, 'B', b); }
   // ax, az: the square's fixed number; L: RouteLand's plant lists (street trees go there). Returns [[geometry, material, { near, shadow, order }], ...]
@@ -187,22 +219,27 @@ export class City {
     const rail = (k, r, i, d0, d1, h0, h1, c, sg0 = 0) => { const B = buf(k), a = Math.min(d0, d1), b = Math.max(d0, d1); for (const [u, v, hu, hv, s] of [[a, a, h0, h1, 0.8], [a, b, h1, h1, 1], [b, b, h1, h0, 0.86]]) { for (const f of [i, i + 1]) for (const [d, h] of [[u, hu], [v, hv]]) { const p = P(r, f, d, h > 0.8 && k === 'leaf' ? h + 0.16 * hash((r.x[f] + rt.ox) * 0.9 + sg0) : h); B.p.push(p[0], p[1], p[2]); B.u.push(f * ST / 2.2, (h + Math.abs(d)) / 1.1); B.c.push(c[0] * s, c[1] * s, c[2] * s); } B.i.push(B.n, B.n + 1, B.n + 2, B.n + 1, B.n + 3, B.n + 2); B.n += 4; } };
     for (const [r, i] of c.S) for (const sg of [1, -1]) { const f = this.fence(r, i, sg); if (!f || (r.ra && Math.max(r.ra[i], r.ra[i + 1]) > 0.15)) continue; const d = r.hw + WALK + 0.35, g = 0.85 + 0.3 * hash(i * 3.1 + r.id), stone = [0.66, 0.62, 0.55], leaf = [0.3 * g, 0.37 * g, 0.2 * g]; if (f === 1) rail('leaf', r, i, sg * d, sg * (d + 0.75), -0.3, 0.85, leaf); else { rail('plain', r, i, sg * d, sg * (d + 0.24), -0.5, f === 2 ? 0.95 : 0.55, stone); if (f === 3) rail('leaf', r, i, sg * (d + 0.26), sg * (d + 0.85), -0.3, 1.15, leaf); } if (++done % 24 === 0) yield; }
     // ---- buildings
-    const MT0 = {}, HM = houseMats(cy), region = rt.med > 0.5 ? 'ak' : rt.wet > 0.5 ? 'ka' : 'ic';
+    const MT0 = {}, sheet = new Sheet(cy.opt.shadows ? 72 : 52), HM = houseMats(cy), region = rt.med > 0.5 ? 'ak' : rt.wet > 0.5 ? 'ka' : 'ic';
     for (const b of c.B) {
       this.kind(b); const here = (V) => V.map((p) => [p[0] - rt.ox, p[1] - rt.oz]), level = (Q) => { let lo = 1e9, hi = -1e9; for (const p of Q) { const y = rt.ground(p[0], p[1], 6); lo = Math.min(lo, y); hi = Math.max(hi, y); } return [lerp(lo, hi, 0.7) + 0.1, lo]; };
       if (b.kind === 'cami') { const Q = here(b.P), [y0, lo] = level(Q); this._mosque(b, Q, y0, lo - 1.2, buf); if (++done % 6 === 0) yield; continue; }
-      const front = this._front(b), o = { front, shops: !!(front && front.big && b.area > 90), nb: vn(b.cx / 170, b.cz / 170), region, SIGNS: SHOPS.length, dist: this._dist(b, b.cx, b.cz), board: null };
+      const front = this._front(b), o = { front, shops: !!(front && front.big && b.area > 90), nb: vn(b.cx / 170, b.cz / 170), region, SIGNS: SHOPS.length, dist: this._dist(b, b.cx, b.cz), board: null, ads: sheet, biz: null, tenants: null };
+      if (b.biz && this.w(b.cx - rt.ox, b.cz - rt.oz) < 0.45) this._pole(b, sheet, buf);
+      if (b.biz) { if (b.type === 'avm') o.tenants = b.biz.slice().sort((p, q) => p.rank - q.rank).slice(0, 36); else o.biz = (b.slots ??= place(b, (X, Z) => this._way(X, Z), (X, Z) => this.blocked(X, Z, 0.2))).map((z) => ({ ...z, x: z.x - rt.ox, z: z.z - rt.oz })); }
       if (b.name && (b.kind === 'avm' || b.kind === 'okul' || b.kind === 'hastane')) { const n = Math.floor(b.seed * 5), k = 'ad:' + b.name + n; if (MT0[k] || (MT0[k] = nameBoard(b.name, n))) o.board = k; }
       if (b.parts) b.parts.forEach((q, i) => { const Q = here(q.P), [y0, lo] = level(Q); dress(buf, { ...b, P: q.P, fl: q.fl, H: q.H, part: i, last: i === b.parts.length - 1, area: b.area / b.parts.length }, Q, y0, lo, { ...o, dist: -3 }); }); else { const Q = here(b.P), [y0, lo] = level(Q); dress(buf, b, Q, y0, lo, o); }
       if (++done % 3 === 0) yield;
     }
+    if (K.has('ad')) { const B = K.get('ad'), c = yield* sheet.draw(); for (let i = 0; i < B.u.length; i += 2) { B.u[i] /= c.width; B.u[i + 1] = 1 - B.u[i + 1] / c.height; } MT0.ad = sheetMat(U.sign, c); yield; }
     // ---- to the graphics chip
     const MT = { road: [M.road, { order: 2 }], pave: [U.pave, { order: 2, near: 420 }], dirt: [M.gravel, { order: 2, near: 420 }], white: [M.paintW, { order: 3, near: 160 }], concrete: [M.concrete, { shadow: true }], post: [M.post, { near: 260 }], lampHead: [M.lampHead, { near: 420 }], pool: [M.pool, { near: 300 }], fac0: [HM.F[0], { shadow: true }], fac1: [HM.F[1], { shadow: true }], fac2: [HM.F[2], { shadow: true }], fac3: [HM.F[3], { shadow: true }], pan: [HM.pan, { shadow: true }], rib: [HM.rib, { shadow: true }], plain: [HM.plain, { shadow: true }], leaf: [HM.leaf, { near: 260 }], shop: [U.shop, { near: 420 }], sign: [U.sign, { near: 260 }], tile: [T.tile, {}] }, out = [];
-    for (const [k, b] of K) { if (!b.i.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(k === 'dirt' ? b.c.map((v, i) => v * [1.05, 0.96, 0.8][i % 3]) : b.c, 3)); g.setIndex(b.i); g.computeVertexNormals(); g.computeBoundingSphere(); out.push([g, ...(MT[k] || [MT0[k], { near: 420 }])]); yield; }
+    for (const [k, b] of K) { if (!b.i.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(k === 'dirt' ? b.c.map((v, i) => v * [1.05, 0.96, 0.8][i % 3]) : b.c, 3)); g.setIndex(b.i); g.computeVertexNormals(); g.computeBoundingSphere(); out.push([g, ...(MT[k] || [MT0[k], { near: k === 'ad' ? 300 : 420 }])]); yield; }
     return out;
   }
   // the street a building faces: its direction from the building, and whether it is one with shops
-  _front(b) { if (b.fr !== undefined) return b.fr; const rt = this.rt, x = b.cx - rt.ox, z = b.cz - rt.oz, C = rt.cells2; const reach = b.r > 30 ? 45 + b.r : 45, m = Math.ceil(reach / 48); let d = reach * reach, o = null; for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (const q of C.get((Math.floor(x / 48) + i) * 100003 + Math.floor(z / 48) + j) || []) { const e = (q.x - x) ** 2 + (q.z - z) ** 2; if (e < d) { d = e; o = q; } } if (!o) return (b.fr = null); const l = Math.sqrt(d) || 1; return (b.fr = { nx: (o.x - x) / l, nz: (o.z - z) / l, big: ['primary', 'secondary', 'tertiary'].includes(o.r.cls) }); }
+  _front(b) { if (b.fr !== undefined) return b.fr; const rt = this.rt, x = b.cx - rt.ox, z = b.cz - rt.oz, C = rt.cells2; const reach = b.r > 30 ? 45 + b.r : 45, m = Math.ceil(reach / 48); let d = reach * reach, o = null; for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (const q of C.get((Math.floor(x / 48) + i) * 100003 + Math.floor(z / 48) + j) || []) { const e = (q.x - x) ** 2 + (q.z - z) ** 2; if (e < d) { d = e; o = q; } } // the road one travels on counts as well; a mall keeps its door to the side street
+    if (!o || b.kind !== 'avm') { const w = rt.ownAt2(x, z); if (w && Math.abs(w.lat) < Math.min(reach + 12, Math.sqrt(d) * (o ? 0.8 : 9) + 6) && rt.lay(rt.motw, w.s) < 0.5 && !rt.onBridge(w.s)) { const t = rt.heading(w.s), k = -(Math.sign(w.lat) || 1); return (b.fr = { nx: Math.cos(t) * k, nz: -Math.sin(t) * k, big: true, own: w.s }); } }
+    if (!o) return (b.fr = null); const l = Math.sqrt(d) || 1; return (b.fr = { nx: (o.x - x) / l, nz: (o.z - z) / l, big: ['primary', 'secondary', 'tertiary'].includes(o.r.cls) }); }
   _mosque(b, Q, y0, dn, buf) {
     const rt = this.rt, B = buf('plain'), n = Q.length, H = Math.min(9, 4.5 + Math.sqrt(b.area) * 0.18), w = [0.86, 0.84, 0.78], cx = b.cx - rt.ox, cz = b.cz - rt.oz, quad = (p, q, ya, yb, k = 1) => { B.p.push(p[0], ya, p[1], p[0], yb, p[1], q[0], ya, q[1], q[0], yb, q[1]); B.u.push(0, 0, 0, 0, 0, 0, 0, 0); for (let i = 0; i < 4; i++) B.c.push(w[0] * k, w[1] * k, w[2] * k); B.i.push(B.n, B.n + 1, B.n + 2, B.n + 2, B.n + 1, B.n + 3); B.n += 4; };
     for (let i = 0; i < n; i++) quad(Q[i], Q[(i + 1) % n], dn, y0 + H); const o = B.n; for (const p of Q) { B.p.push(p[0], y0 + H, p[1]); B.u.push(0, 0); B.c.push(0.7, 0.68, 0.62); } for (const f of THREE.ShapeUtils.triangulateShape(Q.map((p) => new THREE.Vector2(p[0], p[1])), [])) B.i.push(o + f[0], o + f[2], o + f[1]); B.n += n;

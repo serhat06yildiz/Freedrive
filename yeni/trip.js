@@ -1,5 +1,5 @@
 // "Rota": the player names a start and a destination, everything else is fetched and built on the spot.
-import { fetchShape, fetchLand, fetchMap, fetchCity, fetchSurface, outsideCity, fetchLanes, fetchStops, keepToMain, findPlace, tidyStore, tilesAlong, RouteError } from './route-data.js';
+import { fetchShape, fetchLand, fetchMap, fetchCity, fetchSurface, fetchRoadside, outsideCity, fetchLanes, fetchStops, keepToMain, findPlace, tidyStore, tilesAlong, RouteError } from './route-data.js';
 import { Route } from './route.js';
 import { PickMap } from './pickmap.js';
 
@@ -27,7 +27,7 @@ export async function makeRoute(from, to, onStep) {
   // the towns on the way in full, street by street; without them it stays the road alone
   // (one question after the other: the service answers only so many of one phone at a time)
   let tell = false; const rough = fetchStops(shape.coords, (p) => tell && onStep(`Gişeler, tesisler ve benzinlikler aranıyor… ${Math.round(p * 100)}%`, 0.82 + 0.03 * p)).catch((e) => { console.warn('tesis', e); return null; }), lanes = rough.then(() => fetchLanes(shape.coords)).catch(() => null);
-  if (map) { map.city = await fetchCity(shape.coords, map, (p) => onStep(`Sokaklar ve binalar indiriliyor… ${Math.round(p * 100)}%`, 0.8 + 0.02 * p)).catch((e) => { console.warn('sokaklar', e); return null; }); if (map.city) { map.side = outsideCity(map.side, map.city); let on = true; map.city.up = await Promise.race([fetchSurface(map.city, (p) => on && onStep(`Bina yükseklikleri indiriliyor… ${Math.round(p * 100)}%`, 0.82)), new Promise((ok) => setTimeout(ok, 15000, null))]).catch((e) => { console.warn('yüzey', e); return null; }); on = false; } }
+  if (map) { map.city = await fetchCity(shape.coords, map, (p) => onStep(`Sokaklar ve binalar indiriliyor… ${Math.round(p * 100)}%`, 0.8 + 0.02 * p)).catch((e) => { console.warn('sokaklar', e); return null; }); map.city = await lanes.then(() => fetchRoadside(shape.coords, map.city, (p) => onStep(`Yol üstündeki işletmeler indiriliyor… ${Math.round(p * 100)}%`, 0.815))).catch((e) => { console.warn('yol üstü', e); return map.city; }); if (map.city) { map.side = outsideCity(map.side, map.city); let on = true; map.city.up = await Promise.race([fetchSurface(map.city, (p) => on && onStep(`Bina yükseklikleri indiriliyor… ${Math.round(p * 100)}%`, 0.82)), new Promise((ok) => setTimeout(ok, 15000, null))]).catch((e) => { console.warn('yüzey', e); return null; }); on = false; } }
   onStep('Gişeler, tesisler ve benzinlikler aranıyor…', 0.82); tell = true; const stops = await rough;
   // what the detailed tiles of the towns know besides
   if (stops && map?.city) for (const f of map.city.fuel) if (!stops.some((q) => q.kind === 'fuel' && seaAway(q.at, f.at) < 0.12)) stops.push(f);
