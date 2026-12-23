@@ -302,7 +302,7 @@ function setupComposer() {
       float gh(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + t) * 43758.5453); }
       void main() {`) + `
         vec3 c = clamp(gl_FragColor.rgb, 0.0, 1.0);
-        c = mix(c, c*c*(3.0-2.0*c), 0.32);
+        c = mix(c, c*c*(3.0-2.0*c), 0.52);
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = max(vec3(0.), mix(vec3(l), c, sat));                              // colour strength of the place
         c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.96), smoothstep(0.15, 0.75, l));   // cool shade, warm sun

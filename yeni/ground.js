@@ -91,3 +91,16 @@ export function roadSurface(m, crackT) {
   };
   m.customProgramCacheKey = () => key + '|road'; return m;
 }
+
+const extend = (m, tag, frag) => { const prev = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (sh, r) => { prev.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('/*surface*/', frag); }; m.customProgramCacheKey = () => key + '|' + tag; return m; };
+// interlocking paving stones, laid herringbone, so they suit a street in any direction; no two stones quite the same grey
+export const paving = (m) => extend(m, 'pave', `
+  { float gd = distance(cameraPosition, vWPd), nr = smoothstep(42., 9., gd) * step(.6, abs(normalize(vWNd + vec3(0., 1e-4, 0.)).y)); if (nr > .01) {
+    vec2 p = vWPd.xz * 9.1, c = floor(p); float k = mod(c.x - c.y, 4.); vec2 f = p - c, e = k < 1. ? vec2(f.x * .5, f.y) : k < 2. ? vec2(.5 + f.x * .5, f.y) : k < 3. ? vec2(f.x, .5 + f.y * .5) : vec2(f.x, f.y * .5), o = k < 1. ? c : k < 2. ? c - vec2(1., 0.) : k < 3. ? c - vec2(0., 1.) : c;
+    vec2 s = k < 2. ? vec2(2., 1.) : vec2(1., 2.), d = min(e, 1. - e) * s; float w = .055 + gd * .004, j = smoothstep(w, w * .35, min(d.x, d.y)); vec4 h = texture2D(nT, (o + .5) * .0273);
+    diffuseColor.rgb *= mix(vec3(1.), (.86 + .3 * h.r) * mix(vec3(1.), vec3(1.08, .97, .88), h.g * .7) * (1. - .42 * j), nr); } }`);
+// poured concrete: the joints between the panels, streaks where the rain runs down, splashes of dirt along the foot
+export const poured = (m) => extend(m, 'poured', `
+  { vec3 n = normalize(vWNd + vec3(0., 1e-4, 0.)); float v = 1. - abs(n.y), al = abs(n.x) > abs(n.z) ? vWPd.z : vWPd.x, gd = distance(cameraPosition, vWPd); if (v > .3) {
+    float jx = abs(fract(al / 2.4) - .5) * 2.4, w = .018 + gd * .0009, j = smoothstep(w, w * .3, 1.2 - jx) * smoothstep(120., 30., gd); float st = texture2D(nT, vec2(al * .19, vWPd.y * .012 + floor(al / 2.4) * .37)).a, bl = texture2D(nT, vec2(al, vWPd.y) * .021).b;
+    diffuseColor.rgb *= mix(1., (1. - .34 * j) * (1. - .34 * smoothstep(.48, .78, st)) * (.88 + .26 * bl), v); } }`);

@@ -56,7 +56,7 @@ export function facade() {
     float st = texture2D(nT, vec2((vWPd.x + vWPd.z) * .055, vWPd.y * .006 + .3)).a; diffuseColor.rgb *= 1. - .3 * smoothstep(.5, .8, st) * (1. - fMask) * (1. - wUp0); }`)
       .replace('float nM = fbm2(vWPd.xz * dS.x);', 'float nM = fbm2(vWPd.xz * dS.x + vWPd.y * .013), wUp0 = abs(normalize(vWNd + vec3(0., 1e-4, 0.)).y);')
       .replace('#include <emissivemap_fragment>', `
-  totalEmissiveRadiance *= fMask * fLit * mix(vec3(1., .62, .3), fH < .8 ? vec3(1., .8, .55) : vec3(.7, .85, 1.), step(.45, fH)) * (.5 + .7 * fract(fH * 7.7));
+  totalEmissiveRadiance *= fMask * fLit * mix(vec3(1., .62, .3), fH < .8 ? vec3(1., .8, .55) : vec3(.7, .85, 1.), step(.45, fH)) * (.32 + .6 * fract(fH * 7.7));
   if (fMask > .02) { vec3 e = normalize(vWPd - cameraPosition), n = normalize(vWNd); if (dot(e, n) > 0.) n = -n; n.xz += (vec2(fH, fract(fH * 13.7)) - .5) * .05; vec3 r = reflect(e, n); float fr = .10 + .8 * pow(1. - max(0., -dot(e, n)), 3.);
     totalEmissiveRadiance += mix(mix(wxH * .28, wxH, smoothstep(-.12, .03, r.y)), wxS * 1.15, smoothstep(.05, .5, r.y)) * fr * fMask; }`);
   };

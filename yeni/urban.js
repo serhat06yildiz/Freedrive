@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { UB, USW, UA, UBK, UA0, UDEP, UROW } from './canyon.js';
 import { detail } from './look.js';
 import { settle, sprout } from './flora.js';
+import { paving } from './ground.js';
 
 const hsh = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 export const SHOPS = ['BAKKAL', 'FIRIN', 'BERBER', 'ECZANE', 'KASAP', 'MANAV', 'LOKANTA', 'KAHVEHANE', 'TERZİ', 'KUAFÖR', 'NALBUR', 'BÜFE',
@@ -86,7 +87,7 @@ export function mats(cy) {
   M.awn = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
   M.plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   M.balc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-  M.pave = new THREE.MeshStandardMaterial({ color: 0x9c978f, roughness: 0.95 });
+  M.pave = new THREE.MeshLambertMaterial({ color: 0x9c978f });
   M.curb = new THREE.MeshStandardMaterial({ color: 0xb9b5ad, roughness: 0.9 });
   M.roof = cy.mats.roof;
   M.dome = new THREE.MeshStandardMaterial({ color: 0x77848c, metalness: 0.55, roughness: 0.4, envMap: cy.env });
@@ -98,7 +99,7 @@ export function mats(cy) {
   for (const f of M.fac) detail(f, { macro: 0.12, macroScale: 1 / 16, fine: 0.05, fineScale: 1 / 1.3, rough: 0.05 });
   detail(M.plain, { macro: 0.12, macroScale: 1 / 16, fine: 0.05, fineScale: 1 / 1.3 });
   detail(M.white, { macro: 0.1, macroScale: 1 / 12, fine: 0.05 });
-  detail(M.pave, { macro: 0.14, macroScale: 1 / 14, fine: 0.09, fineScale: 1 / 0.6, rough: 0.1 });
+  detail(M.pave, { macro: 0.14, macroScale: 1 / 14, fine: 0.09, fineScale: 1 / 0.6 }); paving(M.pave);
   detail(M.curb, { macro: 0.1, fine: 0.08, fineScale: 1 / 0.5 });
   cy.registerMats?.([...M.fac, M.shop, M.sign, M.awn, M.plain, M.balc, M.pave, M.curb, M.dome, M.white, M.skin, ...M.pants, ...M.shirts]);
   return M;

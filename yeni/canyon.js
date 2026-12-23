@@ -9,7 +9,7 @@ import { signsIn, buildPlaza, buildRest, warm as warmHighway } from './highway.j
 import { buildTown, warm as warmUrban } from './urban.js';
 import { detail, asphaltTex, crackTex, SHADOW_ONLY } from './look.js';
 import { Flora, floraMat, floraFar, ID } from './flora.js';
-import { groundMaterial, roadSurface } from './ground.js';
+import { groundMaterial, poured, roadSurface } from './ground.js';
 import { Stub, STUB_LEN, Interchange, warm as warmJunction } from './junction.js';
 import { warm as warmScenic, SEA, scenicWork, buildScenic, Backdrop, Sea, grit, smooth } from './scenic.js';
 import { RouteLand, landMat, STEP } from './route.js';
@@ -440,7 +440,7 @@ export class Canyon {
       post: new THREE.MeshStandardMaterial({ color: 0x6f7378, metalness: 0.5, roughness: 0.6, side: THREE.DoubleSide }),
       refl: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffa040, emissiveIntensity: 0.6 }),
       bush: new THREE.MeshLambertMaterial({ color: 0x5d6b38 }),
-      concrete: new THREE.MeshStandardMaterial({ color: 0xa9a7a2, roughness: 0.9, side: THREE.DoubleSide }),
+      concrete: new THREE.MeshLambertMaterial({ color: 0xa9a7a2, side: THREE.DoubleSide }),
       truss: new THREE.MeshStandardMaterial({ color: 0x4f6f7f, metalness: 0.5, roughness: 0.5, envMap: env, side: THREE.DoubleSide }),
       lampHead: new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xffd9a0, emissiveIntensity: 2.2 }),
       pool: new THREE.MeshBasicMaterial({ map: poolTex(), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xffc98a }),
@@ -453,7 +453,7 @@ export class Canyon {
     detail(this.mats.veg, { macro: 0.14, macroScale: 1 / 20, fine: 0.06 }); grit(this.mats.veg, 6.5, 0.17, 0.95);
     detail(this.mats.paintW, { wet: 0.7, snow: 0.4, macro: 0.08, fine: 0.16, fineScale: 1 / 0.35, rough: 0.1 });
     detail(this.mats.paintY, { wet: 0.7, snow: 0.4, macro: 0.08, fine: 0.16, fineScale: 1 / 0.35, rough: 0.1 });
-    detail(this.mats.concrete, { macro: 0.14, fine: 0.06 });
+    detail(this.mats.concrete, { macro: 0.14, fine: 0.06 }); poured(this.mats.concrete);
     // one empty mesh per material so the time-of-day pass sees every material before any chunk uses it
     this.matHolder = new THREE.Group();
     for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(new THREE.BufferGeometry(), m); o.frustumCulled = false; this.matHolder.add(o); }
