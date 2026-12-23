@@ -7,7 +7,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { knockable, slide } from './vehicles.js';
 import { signsIn, buildPlaza, buildRest, warm as warmHighway } from './highway.js';
 import { buildTown, warm as warmUrban } from './urban.js';
-import { detail, asphaltTex, rockTex2, groundTex2 } from './look.js';
+import { detail, asphaltTex, crackTex } from './look.js';
+import { groundMaterial, roadSurface } from './ground.js';
 import { Stub, STUB_LEN, Interchange, warm as warmJunction } from './junction.js';
 import { warm as warmScenic, SEA, scenicWork, buildScenic, Backdrop, Sea, grit, smooth } from './scenic.js';
 import { RouteLand, landMat, STEP } from './route.js';
@@ -440,9 +441,7 @@ export class Canyon {
     this.chunks = new Map(); this.jobs = [];
     this.mats = {
       road: new THREE.MeshStandardMaterial({ map: asphaltTex(EDGE), roughness: 0.9, metalness: 0 }),
-      rock: new THREE.MeshStandardMaterial({ map: rockTex2(), roughness: 0.95, vertexColors: true }),
-      gravel: new THREE.MeshStandardMaterial({ map: groundTex2(), roughness: 1, vertexColors: true }),
-      far: new THREE.MeshStandardMaterial({ map: rockTex2(), roughness: 1, vertexColors: true }),
+      rock: groundMaterial({ macro: 0.2, macroScale: 1 / 30 }), gravel: groundMaterial({ macro: 0.18, macroScale: 1 / 24 }), far: groundMaterial({ macro: 0.2, macroScale: 1 / 70 }),
       water: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, metalness: 0.1, envMap: env, envMapIntensity: 1.2, vertexColors: true }),
       veg: new THREE.MeshLambertMaterial({ vertexColors: true }),
       rail: new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 0.75, roughness: 0.35, envMap: env, side: THREE.DoubleSide }),
@@ -458,10 +457,7 @@ export class Canyon {
       paintY: new THREE.MeshStandardMaterial({ color: 0xd0a035, roughness: 0.65, polygonOffset: true, polygonOffsetFactor: -2 }),
     };
     // world-space variation: no two stretches of road, rock or verge look the same
-    detail(this.mats.road, { wet: 1, snow: 0.62, macro: 0.1, macroScale: 1 / 55, fine: 0.05, fineScale: 1 / 2.2, rough: 0.12 });
-    detail(this.mats.rock, { macro: 0.2, macroScale: 1 / 30, fine: 0.08, rough: 0.05, tint: [0.82, 0.86, 0.72], tintAmt: 0.35 });
-    detail(this.mats.far, { macro: 0.2, macroScale: 1 / 70, fine: 0.06, rough: 0.05, tint: [0.8, 0.86, 0.7], tintAmt: 0.3 });
-    detail(this.mats.gravel, { macro: 0.18, macroScale: 1 / 24, fine: 0.1, rough: 0.05, tint: [0.85, 0.92, 0.72], tintAmt: 0.4 });
+    detail(this.mats.road, { wet: 1, snow: 0.62, macro: 0.1, macroScale: 1 / 55, fine: 0.05, fineScale: 1 / 2.2, rough: 0.12 }); roadSurface(this.mats.road, crackTex());
     detail(this.mats.veg, { macro: 0.14, macroScale: 1 / 20, fine: 0.06 }); grit(this.mats.veg, 6.5, 0.17, 0.95);
     detail(this.mats.paintW, { wet: 0.7, snow: 0.4, macro: 0.08, fine: 0.16, fineScale: 1 / 0.35, rough: 0.1 });
     detail(this.mats.paintY, { wet: 0.7, snow: 0.4, macro: 0.08, fine: 0.16, fineScale: 1 / 0.35, rough: 0.1 });
@@ -470,7 +466,6 @@ export class Canyon {
     this.matHolder = new THREE.Group();
     for (const m of Object.values(this.mats)) { const o = new THREE.Mesh(new THREE.BufferGeometry(), m); o.frustumCulled = false; this.matHolder.add(o); }
     this.group.add(this.matHolder);
-    for (const k of ['road', 'rock', 'gravel', 'far']) this.mats[k].map.repeat.set(1, 1);
     this.ni = 0;              // last nearest index (local search)
     this.traffic = [];
     this.obs = [];

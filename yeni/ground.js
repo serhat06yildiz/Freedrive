@@ -1,0 +1,93 @@
+// What the ground is made of: soil, grass, crops and rock in one material, lit grain by grain from the pictures in bake.js.
+// Where grass grows thinly the earth shows between its blades; steep ground is bare rock, with soil on its ledges; fields
+// have their rows. The colours of soil and rock belong to the region one drives through (setRegion), so the red earth of one
+// valley gives way to the pale marl of the next.
+import * as THREE from 'three';
+import { detail } from './look.js';
+import { SOIL, GRASS, ROCK, ASPH } from './bake.js';
+
+// two soils and two kinds of rock that take turns; uK: how much of the rock's colour comes from the region; uO: where the world's zero point lies
+export const GU = { uSA: { value: new THREE.Color(0.5, 0.42, 0.3) }, uSB: { value: new THREE.Color(0.56, 0.49, 0.37) }, uRA: { value: new THREE.Color(0.6, 0.57, 0.5) }, uRB: { value: new THREE.Color(0.52, 0.47, 0.4) }, uK: { value: 0 }, uO: { value: new THREE.Vector2() }, uAs: { value: 1 } };
+const lerp = (a, b, t) => a + (b - a) * t, C = (l) => new THREE.Color(l[0], l[1], l[2]);
+// soils and rocks of the three climates: Mediterranean, humid north, dry plateau
+const EARTH = { med: [[0.44, 0.25, 0.15], [0.55, 0.45, 0.32], [0.5, 0.35, 0.22], [0.58, 0.51, 0.4]], wet: [[0.3, 0.23, 0.16], [0.36, 0.29, 0.2], [0.4, 0.3, 0.2], [0.33, 0.28, 0.22]], dry: [[0.54, 0.45, 0.31], [0.6, 0.53, 0.42], [0.5, 0.34, 0.23], [0.46, 0.4, 0.3]] };
+const STONE = { med: [[0.63, 0.61, 0.56], [0.66, 0.57, 0.44], [0.56, 0.54, 0.52], [0.64, 0.5, 0.38]], wet: [[0.4, 0.4, 0.38], [0.46, 0.42, 0.35], [0.36, 0.38, 0.39], [0.5, 0.44, 0.36]], dry: [[0.62, 0.52, 0.38], [0.66, 0.6, 0.5], [0.54, 0.39, 0.3], [0.5, 0.47, 0.43]] };
+const pick = (T, m, w, a, i) => { const f = Math.min(0.9999, Math.max(0, a)) * 4, k = Math.floor(f), t = f - k, q = (L, c) => lerp(L[(k + i) % 4][c], L[(k + i + 1) % 4][c], t * t * (3 - 2 * t)), d = Math.max(0, 1 - m - w); return [0, 1, 2].map((c) => q(T.med, c) * m + q(T.wet, c) * w + q(T.dry, c) * d); };
+// a, b: slowly changing numbers 0..1 that say which soil and which rock it is just here
+export function setRegion(med, wet, a, b, k = 0.65) {
+  GU.uSA.value.copy(C(pick(EARTH, med, wet, a, 0))); GU.uSB.value.copy(C(pick(EARTH, med, wet, a, 1))); GU.uRA.value.copy(C(pick(STONE, med, wet, b, 0))); GU.uRB.value.copy(C(pick(STONE, med, wet, b, 1))); GU.uK.value = k;
+}
+
+const GLSL = `
+  vec3 gN = vec3(0.);
+  { vec3 vc = vColor.rgb; vec2 P = vWPd.xz; float gd = distance(cameraPosition, vWPd), near = smoothstep(150., 12., gd), mid = smoothstep(520., 60., gd), cov, fld = 0.;
+    vec4 wide = texture2D(nT, (P + uO) * .00021);
+    #ifdef USE_COLOR_ALPHA
+      cov = clamp(vColor.a, 0., 1.); fld = clamp(vColor.a - 1., 0., 1.);
+    #else
+      cov = smoothstep(-.02, .05, vc.g - vc.r);
+    #endif
+    vec3 sc = mix(uSA, uSB, smoothstep(.36, .64, wide.b + (nM - .5) * .35)); vec3 g; float up = normalize(vNw).y, st = smoothstep(.90, .74, up + (nF4.g - .5) * .1);
+    sc = mix(vc, sc, min(.85, cov * .9 + uK * .35));
+    if (st < .99) {
+      vec4 s2 = texture2D(soT, P.yx * .0561 + .31); float l = 1. + (s2.b - .5) * .9 * mid; vec2 n = vec2(0.);
+      if (gd < 170.) { vec4 s1 = texture2D(soT, P * .2326); l *= mix(1., .34 + 1.32 * s1.b, near); n = (s1.xy - .5) * near; sc = mix(sc, vec3(dot(sc, vec3(.34, .5, .16))) * 1.12, s1.a * .55 * near); }
+      g = sc * l * .60;
+      if (cov > .02) {
+        vec4 g2 = texture2D(grT, P.yx * .0873 + .17); float gl = g2.b, m = cov * 1.55 - .42 + (nF4.r - .5) * .8 + (nM - .5) * .6; vec2 gn = vec2(0.); vec3 hue = mix(vec3(.93, 1.02, .86), vec3(1.2, 1.03, .74), smoothstep(.3, .72, nF4.b + (g2.a - .5) * .3));
+        if (gd < 170.) { vec4 g1 = texture2D(grT, P * .371); gl = mix(gl, g1.b, near * .8); gn = (g1.xy - .5) * near; m += (g1.b - .3) * 1.7 * near; hue *= mix(vec3(1.), mix(vec3(.86, 1., .8), vec3(1.22, 1.04, .66), g1.a), .55 * near); }
+        m = clamp(m, 0., 1.); vec3 gc = vc * hue * (.13 + 1.28 * gl) * mix(1.0, .92, near);
+        g = mix(g, gc, m); n = mix(n, gn * 1.1, m);
+      }
+      if (fld > .01) {        // crops and furrows: each field in its own direction
+        vec2 W = P + uO, q = floor(vec2(dot(W, vec2(.9, .43)) / 64., dot(W, vec2(-.43, .9)) / 46.)); float h = fract(sin(dot(mod(q, 97.), vec2(12.9898, 78.233))) * 4375.85);
+        vec2 dr = h < .5 ? vec2(.9023, .4311) : vec2(-.4311, .9023); float u = dot(P, dr), far1 = smoothstep(75., 14., gd) * fld, far2 = smoothstep(520., 120., gd) * fld, w = (nF4.r - .5) * 1.2;
+        float r1 = sin(u * (h < .3 ? 8.4 : 5.6) + w), tr = smoothstep(.965, .99, cos(u * .5236)) + smoothstep(.965, .99, cos((u + 1.7) * .5236));
+        g *= (1. + .26 * r1 * far1) * (1. - .28 * tr * far2) * (1. + .09 * sin(u * 1.05) * far2); n += dr * cos(u * (h < .3 ? 8.4 : 5.6) + w) * .28 * far1;
+      }
+      n += (nF4.rg - .5) * .34 * mid;      // the ground is never quite flat
+      gN = vec3(n.x, 0., n.y) * 1.35;
+    }
+    if (st > .01) {
+      vec3 w = abs(vNw); w = pow(w, vec3(3.)); w.y *= .55; vec2 pw = w.xz / (w.x + w.z + 1e-4); vec3 Q = vWPd; vec4 a = vec4(.5), b = vec4(.5);
+      if (pw.x > .04) a = texture2D(roT, vec2(Q.z, Q.y) * .118); if (pw.y > .04) b = texture2D(roT, vec2(Q.x + 3.7, Q.y) * .118);
+      vec4 k = a * pw.x + b * pw.y; float big = texture2D(roT, vec2(Q.x + Q.z, Q.y * 1.3) * .0217 + .4).b; vec3 rc = mix(uRA, uRB, smoothstep(.35, .65, wide.g + (big - .5) * .5 + (nM - .5) * .3)); rc = mix(vc, rc, uK);
+      float l = (.2 + 1.5 * k.b) * (.66 + .7 * big); vec3 q = rc * l * .72; float ledge = smoothstep(.35, .9, k.a) * smoothstep(.45, .8, up + .15); q = mix(q, mix(sc * .55, vc * .5, .5), ledge * .75);
+      vec3 rn = (vec3(0., a.y - .5, a.x - .5) * pw.x + vec3(b.x - .5, b.y - .5, 0.) * pw.y) * 1.5 * smoothstep(260., 20., gd);
+      float s = clamp(st * 1.3 - .15 + (k.b - .5) * .5, 0., 1.); s = max(s, step(.99, st)); g = mix(g, q, s); gN = mix(gN, rn, s);
+    }
+    diffuseColor.rgb *= g; }
+`;
+export function groundMaterial(opt = {}) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  detail(m, { wet: 0.3, macro: 0.2, macroScale: 1 / 31, fine: 0.1, fineScale: 1 / 2.3, tint: [0.9, 0.95, 0.8], tintAmt: 0.3, ...opt });
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey(), U = { soT: SOIL, grT: GRASS, roT: ROCK, ...GU };
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r); Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vNw = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vNw; uniform sampler2D soT, grT, roT; uniform vec3 uSA, uSB, uRA, uRB; uniform float uK; uniform vec2 uO;')
+      .replace('/*surface*/', GLSL).replace('#include <color_fragment>', '')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal - mat3(viewMatrix) * gN);');
+  };
+  m.customProgramCacheKey = () => key + '|ground'; return m;
+}
+
+// Asphalt: the stones in it, worn bright where wheels run; every stretch laid in another year has its own grey; cracks and
+// patches are strewn along the road square by square, never the same twice.
+export function roadSurface(m, crackT) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey(), U = { asT: ASPH, crT: { value: crackT }, uO: GU.uO };
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r); Object.assign(sh.uniforms, U);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D asT, crT; uniform vec2 uO;')
+      .replace('/*surface*/', `
+  vec2 rN = vec2(0.); float rG = 0.;
+  { float gd = distance(cameraPosition, vWPd), nr = smoothstep(70., 6., gd); vec2 P = vWPd.xz; float age = texture2D(nT, (P + uO) * .00042).a; age = smoothstep(.34, .66, age);
+    diffuseColor.rgb *= mix(vec3(.7, .71, .74), vec3(1.42, 1.38, 1.3), age);
+    float cell = floor(vMapUv.y), f = fract(vMapUv.y), h = fract(sin(cell * 12.9898 + floor(uO.x * .001)) * 43758.5453), h2 = fract(h * 57.31), hv = fract(h * 91.7);
+    if (hv < .3 + .6 * age && gd < 260.) { vec4 cr = texture2D(crT, vec2(h2 < .5 ? vMapUv.x : 1. - vMapUv.x, (h > .5 ? f : 1. - f) * .25 + floor(h2 * 4.) * .25)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cr.rgb * 2., cr.a * smoothstep(260., 120., gd)); }
+    if (nr > .01) { vec4 a = texture2D(asT, P * .47); diffuseColor.rgb *= mix(1., .2 + 1.72 * a.b, nr); rN = (a.xy - .5) * nr; rG = (a.b - .42) * nr; } }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor - rG * .45, .1, 1.);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal - mat3(viewMatrix) * vec3(rN.x, 0., rN.y) * .8);');
+  };
+  m.customProgramCacheKey = () => key + '|road'; return m;
+}

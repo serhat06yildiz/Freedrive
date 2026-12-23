@@ -2,7 +2,8 @@
 // Each has a stone parapet, benches, a coin telescope, a board, now and then a tea stall and people who had the same idea.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEA, parked, strollers, CARIDX } from './scenic.js';
+import { SEA, parked, strollers, CARIDX, scenicMats } from './scenic.js';
+import { detail } from './look.js';
 import { canvasTex, signTex, text, signMat, mats as signMats, Bucket, roadSign } from './highway.js';
 const hash = (i) => { const x = Math.sin(i * 157.3 + 91.7) * 43758.5453; return x - Math.floor(x); }, ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const VR = 48, VW = 9.2;      // half length with the tapers, depth
@@ -36,7 +37,7 @@ const viewIn = () => signTex('viewin', 384, 384, BROWN, (g, w) => { camIcon(g, w
 export function viewSigns(cy, grp, early, q) { early(q.s - 300, (s) => roadSign(cy, grp(), s, viewSign('300 m', q.what), 2.7, 1.4)); if (q.side < 0) early(q.s - VR - 8, (s) => roadSign(cy, grp(), s, viewIn(), 1.25, 1.25)); }
 
 let X = null;
-function own(cy) { return X ??= { wood: new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.8 }), stone: new THREE.MeshStandardMaterial({ map: cy.mats.rock.map, color: 0xe6dcc8, roughness: 0.95 }), cap: new THREE.MeshStandardMaterial({ color: 0xcfc6b4, roughness: 0.9 }), bay: new THREE.MeshStandardMaterial({ map: cy.mats.gravel.map, color: 0x9d968b, roughness: 0.95 }), pave: new THREE.MeshStandardMaterial({ map: cy.mats.gravel.map, color: 0xf0e6d6, roughness: 1 }), scope: new THREE.MeshStandardMaterial({ color: 0x2f6f8f, roughness: 0.4, metalness: 0.4, envMap: cy.env }), tea: new THREE.MeshStandardMaterial({ color: 0xb3372e, roughness: 0.7 }), glow: new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffc47a, emissiveIntensity: 0.9 }) }; }
+function own(cy) { return X ??= { wood: new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.8 }), stone: new THREE.MeshStandardMaterial({ map: scenicMats(cy).wall.map, color: 0xe6dcc8, roughness: 0.95 }), cap: new THREE.MeshStandardMaterial({ color: 0xcfc6b4, roughness: 0.9 }), bay: detail(new THREE.MeshStandardMaterial({ color: 0x6d685f, roughness: 0.95 }), { macro: 0.2, macroScale: 1 / 9, fine: 0.2, fineScale: 1 / 0.7 }), pave: detail(new THREE.MeshStandardMaterial({ color: 0xa99f90, roughness: 1 }), { macro: 0.16, macroScale: 1 / 8, fine: 0.16, fineScale: 1 / 0.6 }), scope: new THREE.MeshStandardMaterial({ color: 0x2f6f8f, roughness: 0.4, metalness: 0.4, envMap: cy.env }), tea: new THREE.MeshStandardMaterial({ color: 0xb3372e, roughness: 0.7 }), glow: new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffc47a, emissiveIntensity: 0.9 }) }; }
 export const viewWarm = (cy) => Object.values(own(cy));
 
 export function* buildView(cy, grp, q, rt) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CT } from './look.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // sky, crowd and skyline pieces shared by the road and the harbour track
@@ -51,14 +52,11 @@ export function makeSky() {
       cHz: { value: new THREE.Color(0.42, 0.2, 0.3) }, cLow: { value: new THREE.Color(0.08, 0.05, 0.08) }, cGlow: { value: new THREE.Color(1.0, 0.55, 0.25) },
       stars: { value: 1 }, glow: { value: 0.8 }, moonA: { value: 1 }, hazeY: { value: 0.22 },
       fogC: { value: new THREE.Color(0.25, 0.17, 0.26) }, fogH: { value: 1 },
-      cloud: { value: 0.5 }, cloudC: { value: new THREE.Color(1, 1, 1) }, cloudT: { value: 0 }, cloudS: { value: new THREE.Color(0.35, 0.35, 0.38) },
+      cloud: { value: 0.5 }, cloudC: { value: new THREE.Color(1, 1, 1) }, cloudT: { value: 0 }, cloudS: { value: new THREE.Color(0.35, 0.35, 0.38) }, cT: CT,
     },
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z = gl_Position.w * 0.99999; gl_Position.z = gl_Position.w; }`,
-    fragmentShader: `varying vec3 vDir; uniform vec3 sun; uniform vec3 moon; uniform vec3 cTop, cMid, cHor, cHz, cLow, cGlow; uniform float stars, glow, moonA, hazeY, fogH; uniform vec3 fogC; uniform float cloud, cloudT; uniform vec3 cloudC, cloudS;
+    fragmentShader: `varying vec3 vDir; uniform vec3 sun; uniform vec3 moon; uniform vec3 cTop, cMid, cHor, cHz, cLow, cGlow; uniform float stars, glow, moonA, hazeY, fogH; uniform vec3 fogC; uniform float cloud, cloudT; uniform vec3 cloudC, cloudS; uniform sampler2D cT;
       float h(vec3 p){ p=fract(p*0.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-      float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
-      float fbm(vec2 p){ float a = 0.5, r = 0.; for (int i = 0; i < 5; i++) { r += a * n2(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return r; }
       void main(){
         vec3 d = normalize(vDir); float y = d.y;
         float s = max(dot(d, sun), 0.);
@@ -69,13 +67,17 @@ export function makeSky() {
         c = mix(c, fogC, fogH * (1. - smoothstep(0.06, 0.3, y)) * (1. - 0.55 * pow(s, 6.)));
         c += cGlow * (pow(s, 18.) * glow + pow(s, 900.) * glow * 6.) * smoothstep(-0.05, 0.1, y);
         // clouds: a noise layer on a flat sky plane, thinner towards the horizon, lit from the sun's side
-        if (cloud > 0.01 && y > 0.0) {
-          vec2 uv = d.xz / (y + 0.12) * 1.6 + vec2(cloudT * 0.004, cloudT * 0.0015);
-          float n = fbm(uv), dn = fbm(uv + sun.xz * 0.06);
-          float cov = smoothstep(1. - cloud, 1. - cloud + 0.32, n) * smoothstep(0.0, 0.2, y);
-          float lit = clamp(0.62 + (n - dn) * 3.0, 0.35, 1.15);
-          vec3 cc = mix(cloudS, cloudC * 1.12, clamp((lit - .35) / .8, 0., 1.)) + cGlow * pow(s, 4.) * glow * 0.5;
-          c = mix(c, mix(cc, fogC, 1. - smoothstep(0.0, 0.25, y)), cov * 0.92);
+        if (y > 0.0) {
+          vec2 uv = d.xz / (y + 0.14) * 1.5 + vec2(cloudT * 0.004, cloudT * 0.0015), to = normalize(sun.xz + 1e-4) * .05;
+          float ci = texture2D(cT, uv * vec2(.05, .16)).b; ci = smoothstep(.5, .85, ci) * smoothstep(.02, .3, y) * (.1 + .22 * cloud);      // thin streaks, very high up
+          c = mix(c, mix(cloudC, cHor, .25), ci);
+          if (cloud > 0.01) {
+            float n = texture2D(cT, uv * .115).r + (texture2D(cT, uv * .43).g - .62) * .2, dn = texture2D(cT, (uv + to) * .115).r + (texture2D(cT, (uv + to) * .43).g - .62) * .2, th = .84 - .56 * cloud;
+            float cov = smoothstep(th, th + .13, n) * smoothstep(0.0, 0.16, y), thick = smoothstep(th + .02, th + .36, n);
+            float lit = clamp(.74 + (n - dn) * 3.4 - thick * .3, .12, 1.15);
+            vec3 cc = mix(cloudS, cloudC * 1.14, clamp((lit - .3) / .75, 0., 1.)) + cGlow * pow(s, 4.) * glow * (.75 - .4 * thick);
+            c = mix(c, mix(cc, fogC, 1. - smoothstep(0.0, 0.25, y)), cov * 0.95);
+          }
         }
         if (y < 0.) c = mix(c, cLow, smoothstep(0., -0.08, y));
         vec3 g = floor(d*420.); float st = step(0.9965, h(g)) * smoothstep(0.15, 0.5, y) * stars;

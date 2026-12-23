@@ -6,13 +6,29 @@
 // than any decal approach and nothing on the CPU.
 import * as THREE from 'three';
 
-const NOISE = `
-varying vec3 vWPd, vWNd;
-float hN(vec2 p){ p = mod(p, 289.); p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float vN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hN(i), hN(i + vec2(1, 0)), f.x), mix(hN(i + vec2(0, 1)), hN(i + vec2(1, 1)), f.x), f.y); }
-float fbm2(vec2 p){ return vN(p) * 0.62 + vN(p * 2.13 + 7.1) * 0.38; }
+//
+// The noise comes ready-made from one small picture (NT): a look-up costs a phone far less than working it out per pixel,
+// and far away the picture's own smaller copies calm it down, so nothing shimmers.
+const LAT = 32;                       // squares of noise across the picture
+export const NT = { value: null };
+{ const N = 256, d = new Uint8Array(N * N * 4), field = (n, seed, amp) => { const L = new Float32Array(n * n), o = new Float32Array(N * N), k = N / n; let s = seed; for (let i = 0; i < L.length; i++) { s = (s * 16807) % 2147483647; L[i] = s / 2147483647; }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const fx = x / k, fy = y / k, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), i1 = (i + 1) % n, j1 = (j + 1) % n; o[y * N + x] = ((L[j * n + i] * (1 - a) + L[j * n + i1] * a) * (1 - b) + (L[j1 * n + i] * (1 - a) + L[j1 * n + i1] * a) * b) * amp; } return o; };
+  const A = field(LAT, 911, 1), B = field(LAT, 4177, 1), C = field(LAT, 733, 0.62), D = field(LAT * 2, 1291, 0.38), F = [field(8, 77, 0.5), field(16, 78, 0.27), field(32, 79, 0.14), field(64, 80, 0.07), field(128, 81, 0.04)];
+  for (let i = 0; i < N * N; i++) { let f = 0; for (const q of F) f += q[i]; d[i * 4] = A[i] * 255; d[i * 4 + 1] = B[i] * 255; d[i * 4 + 2] = (C[i] + D[i]) * 255; d[i * 4 + 3] = f / 1.02 * 255; }
+  const t = NT.value = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; }
+// r, g: two plain fields of soft patches; b: the same with finer ones on top; a: cloudy, from large to small
+export const NOISEFN = `uniform sampler2D nT;
+float vN(vec2 p){ return texture2D(nT, p * ${1 / LAT}).r; }
+float fbm2(vec2 p){ return texture2D(nT, p * ${1 / LAT}).b; }
 `;
+// Clouds, seamless: heaped, cauliflower-edged shapes (red), finer puffs to break up their edges (green), thin high streaks (blue).
+export const CT = { value: null };
+{ const N = 256, d = new Uint8Array(N * N * 4), n = NT.value.image.data, tx = (x, y, c) => n[((((y % N) + N) % N) * N + (((x % N) + N) % N)) * 4 + c] / 255; let q = 5501; const R = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  const puffs = (n) => { const P = new Float32Array(n * n * 2); for (let i = 0; i < P.length; i++) P[i] = R(); const k = n / N; return (x, y) => { const fx = x * k, fy = y * k, i = Math.floor(fx), j = Math.floor(fy); let m = 9; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const o = (((j + b + n) % n) * n + (i + a + n) % n) * 2, u = i + a + P[o] - fx, v = j + b + P[o + 1] - fy, e = u * u + v * v; if (e < m) m = e; } return 1 - Math.min(1, m); }; };
+  const A = puffs(7), B = puffs(15), D = puffs(31), E = puffs(20), F = puffs(43);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, wx = x + (tx(x, y, 3) - 0.5) * 22, wy = y + (tx(x + 90, y + 40, 3) - 0.5) * 22, big = tx(x, y, 3), X = (wx + N) % N, Y = (wy + N) % N; d[i] = 255 * Math.min(1, Math.max(0, big * 0.62 + A(X, Y) * 0.2 + B(X, Y) * 0.12 + D(X, Y) * 0.06)); d[i + 1] = 255 * (E(X, Y) * 0.6 + F(X, Y) * 0.4); d[i + 2] = 255 * tx(x * 2 + big * 40 | 0, y >> 1, 3); d[i + 3] = 255; }
+  const t = CT.value = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; }
+const NOISE = 'varying vec3 vWPd, vWNd;\n' + NOISEFN;
 
 // Weather, shared by every material below: wxA = wet, snow lying, shadows of clouds, time; wxB = how far trees are drawn, wind;
 // wxS, wxH: colour of the sky above and at the horizon, for what wet ground mirrors.
@@ -25,7 +41,7 @@ export function detail(m, opt = {}) {
   m.userData.detail = o;
   const prev = m.onBeforeCompile;
   // the numbers go in as uniforms, so every material of the same kind shares one shader program
-  const U = { dS: { value: new THREE.Vector4(o.macroScale, o.fineScale, 2 * o.macro, 2 * o.fine) }, dT: { value: new THREE.Vector4(...o.tint, o.tintAmt) }, dR: { value: 2 * o.rough }, dK: { value: new THREE.Vector3(o.wet, o.snow, o.sway) }, ...WX };
+  const U = { dS: { value: new THREE.Vector4(o.macroScale, o.fineScale, 2 * o.macro, 2 * o.fine) }, dT: { value: new THREE.Vector4(...o.tint, o.tintAmt) }, dR: { value: 2 * o.rough }, dK: { value: new THREE.Vector3(o.wet, o.snow, o.sway) }, nT: NT, ...WX };
   m.onBeforeCompile = (sh, r) => {
     prev && prev.call(m, sh, r);
     Object.assign(sh.uniforms, U);
@@ -49,11 +65,12 @@ export function detail(m, opt = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec4 dS, dT, wxA, wxB, wxL; uniform vec3 dK, wxS, wxH, wxD; uniform float dR;\n' + NOISE)
       .replace('#include <map_fragment>', `#include <map_fragment>
-  float nM = fbm2(vWPd.xz * dS.x);
-  { float nF = vN(vWPd.xz * dS.y + vWPd.y * 0.21);
+  float nM = fbm2(vWPd.xz * dS.x); vec4 nF4 = texture2D(nT, (vWPd.xz * dS.y + vWPd.y * vec2(.21, .13)) * 0.03125);
+  { float nF = nF4.r;
     diffuseColor.rgb *= 1.0 + (nM - 0.5) * dS.z + (nF - 0.5) * dS.w;
     diffuseColor.rgb *= mix(vec3(1.0), dT.rgb, smoothstep(0.45, 0.8, nM) * dT.w);
   }
+  /*surface*/
   float wUp = abs(normalize(vWNd + vec3(0., 1e-4, 0.)).y), wWet = wxA.x * dK.x, wPud = 0.;
   if (wxA.z > 0.) diffuseColor.rgb *= 1. - wxA.z * .4 * smoothstep(.42, .66, vN(vWPd.xz * .0023 + wxA.w * vec2(.021, .009)));      // shadows of the clouds, drifting
   if (wWet > .01) { wPud = smoothstep(.52, .7, vN(vWPd.xz * vec2(.23, .23)) * .7 + nM * .35) * step(.9, wUp) * wWet; diffuseColor.rgb *= 1. - .42 * wWet - .15 * wPud; }`)
@@ -65,7 +82,7 @@ export function detail(m, opt = {}) {
     float b = exp(-w * w * 1.7) * smoothstep(.2, 4., al) * (exp(-al * .021) * 2.3 + .15) * mix(1., .2, smoothstep(-.01, .09, h)) * smoothstep(130., 80., al);
     totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .9, .72) * b * wxL.w * (1. - .15 * wWet); } }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = clamp(roughnessFactor * (1.0 + (vN(vWPd.xz * dS.x * 6.0) - 0.5) * dR), 0.04, 1.0);
+  roughnessFactor = clamp(roughnessFactor * (1.0 + (nF4.g - 0.5) * dR), 0.04, 1.0);
   roughnessFactor = mix(roughnessFactor, mix(.46, .09, min(1., wPud * 1.6)), wWet);`);
   };
   const key = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : () => '';
@@ -96,35 +113,33 @@ function noiseField(W, H, cells, oct = 4) {
   return out;
 }
 
-// Asphalt: mid-grey binder with light aggregate, darker oil band in the middle of each lane, lighter polished
-// wheel tracks, sealed crack lines and the odd repaired patch. u: across the road (0..1 = -EDGE..EDGE), v: 24 m.
+// Asphalt across the road: a darker oil band in the middle of each lane, lighter wheel tracks, a broad mottling.
+// u: across the road (0..1 = -EDGE..EDGE), v: 24 m. Stones, cracks and patches are laid over it (ground.js).
 export function asphaltTex(EDGE) {
-  const W = 512, H = 1024;
-  const N = noiseField(W, H, 4, 5);
-  const c = cv(W, H, (g) => {
-    const img = g.createImageData(W, H), d = img.data;
-    const X = (m) => (m / (2 * EDGE) + 0.5) * W;
-    const tracks = []; for (const ln of [-5.25, -1.75, 1.75, 5.25]) for (const o of [-0.85, 0.85]) tracks.push(X(ln + o));
-    const oil = [-5.25, -1.75, 1.75, 5.25].map(X), tw = W / (2 * EDGE) * 0.42, ow = W / (2 * EDGE) * 0.55;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      let v = 66 + (N[y * W + x] - 0.5) * 30;
-      for (const t of tracks) { const q = (x - t) / tw; if (q > -1 && q < 1) v += 9 * (1 - q * q); }
-      for (const t of oil) { const q = (x - t) / ow; if (q > -1 && q < 1) v -= 10 * (1 - q * q); }
-      const r = rnd(); if (r < 0.06) v += 30 * rnd(); else if (r < 0.1) v -= 22 * rnd();
-      const i = (y * W + x) * 4; d[i] = v; d[i + 1] = v; d[i + 2] = v + 3; d[i + 3] = 255;
-    }
+  const W = 256, H = 256, N = noiseField(W, H, 4, 4);
+  return tex(cv(W, H, (g) => {
+    const img = g.createImageData(W, H), d = img.data, X = (m) => (m / (2 * EDGE) + 0.5) * W, tr = [], oil = [-5.25, -1.75, 1.75, 5.25].map(X), tw = W / (2 * EDGE) * 0.42, ow = W / (2 * EDGE) * 0.55, A = new Float32Array(W);
+    for (const ln of [-5.25, -1.75, 1.75, 5.25]) for (const o of [-0.85, 0.85]) tr.push(X(ln + o));
+    for (let x = 0; x < W; x++) { for (const t of tr) { const q = (x - t) / tw; if (q > -1 && q < 1) A[x] += 9 * (1 - q * q); } for (const t of oil) { const q = (x - t) / ow; if (q > -1 && q < 1) A[x] -= 10 * (1 - q * q); } }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const n = N[y * W + x] - 0.5, v = 67 + n * 24 + A[x] * (1 + n * 1.2), i = (y * W + x) * 4; d[i] = v; d[i + 1] = v; d[i + 2] = v + 2; d[i + 3] = 255; }
     g.putImageData(img, 0, 0);
-    // repaired patches (slightly darker, square-ish)
-    for (let k = 0; k < 1; k++) { g.fillStyle = `rgba(25,25,28,${0.15 + rnd() * 0.1})`; g.fillRect(rnd() * W, rnd() * H, 30 + rnd() * 90, 40 + rnd() * 140); }
-    // sealed cracks: thin dark tar lines, mostly along the road
-    g.strokeStyle = 'rgba(18,18,20,0.4)'; g.lineCap = 'round';
-    for (let k = 0; k < 6; k++) {
-      g.lineWidth = 1 + rnd() * 1.5; g.beginPath(); let x = rnd() * W, y = rnd() * H; g.moveTo(x, y);
-      const along = rnd() < 0.7; for (let j = 0; j < 8; j++) { x += along ? (rnd() - 0.5) * 18 : 10 + rnd() * 20; y += along ? 12 + rnd() * 30 : (rnd() - 0.5) * 16; g.lineTo(x, y); }
-      g.stroke();
-    }
+  }));
+}
+// four squares of damage, one above the other: tar-sealed cracks, a repaired trench, square patches, crazed old asphalt.
+// Colour times two is laid over the road (grey 128 changes nothing), alpha says where; all fade out at the top and bottom.
+export function crackTex() {
+  const W = 512, Q = 512, c = cv(W, Q * 4, (g) => {
+    g.lineCap = 'round'; g.lineJoin = 'round'; const line = (x, y, n, sx, sy, w, a) => { g.strokeStyle = `rgba(38,38,40,${a})`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); for (let i = 0; i < n; i++) { x += sx * (0.6 + rnd() * 0.8) + (rnd() - 0.5) * 16; y += sy * (0.6 + rnd() * 0.8) + (rnd() - 0.5) * 12; g.lineTo(x, y); } g.stroke(); return [x, y]; };
+    const patch = (x, y, w, h, v, a) => { g.fillStyle = `rgba(${v},${v},${v + 2},${a})`; g.fillRect(x, y, w, h); g.strokeStyle = `rgba(30,30,32,${a * 0.8})`; g.lineWidth = 2.5; g.strokeRect(x, y, w, h); };
+    for (let k = 0; k < 7; k++) { const e = line(rnd() * W, 60 + rnd() * 340, 10, (rnd() - 0.5) * 10, 16, 2 + rnd() * 2, 0.75); if (rnd() < 0.6) line(e[0], e[1] - 60, 6, 26, (rnd() - 0.5) * 20, 1.6, 0.6); }
+    for (let k = 0; k < 2; k++) line(0, 120 + k * 230 + rnd() * 60, 22, 24, 0, 2.4, 0.7);
+    patch(0, Q + 200, W, 74, 88, 0.85); patch(W * 0.56, Q + 330, 120, 70, 96, 0.8);
+    patch(W * 0.12, Q * 2 + 90, 130, 250, 84, 0.85); patch(W * 0.6, Q * 2 + 260, 150, 120, 156, 0.7); line(W * 0.12, Q * 2 + 340, 9, 6, -18, 2, 0.6);
+    for (let k = 0; k < 90; k++) { const x = W * (0.2 + 0.6 * rnd()), y = Q * 3 + 90 + rnd() * 330, a = rnd() * 6.283; line(x, y, 3, Math.cos(a) * 15, Math.sin(a) * 15, 1.1, 0.55); }
+    g.globalCompositeOperation = 'destination-in'; for (let k = 0; k < 4; k++) void 0;
+    const m = g.getImageData(0, 0, W, Q * 4), D = m.data; for (let y = 0; y < Q * 4; y++) { const f = (y % Q) / Q, e = Math.min(1, Math.min(f, 1 - f) * 14); if (e < 1) for (let x = 0; x < W; x++) D[(y * W + x) * 4 + 3] *= Math.max(0, e - 0.15) / 0.85; } g.putImageData(m, 0, 0);
   });
-  return tex(c);
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
 // worn road paint: speckled, slightly translucent where tyres run over it
 export function paintTex() {
@@ -133,32 +148,6 @@ export function paintTex() {
     const img = g.createImageData(W, H), d = img.data;
     for (let i = 0; i < W * H; i++) { const v = 200 + N[i] * 55 - (rnd() < 0.12 ? 70 * rnd() : 0); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
     g.putImageData(img, 0, 0);
-  }));
-}
-// rock / earth: layered strata, cracks, lichen and dust, multi-octave so it reads at 2 m and at 80 m
-export function rockTex2() {
-  const W = 512, H = 512, N = noiseField(W, H, 4, 6), M = noiseField(W, H, 2, 3);
-  return tex(cv(W, H, (g) => {
-    const img = g.createImageData(W, H), d = img.data;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = y * W + x, strata = Math.sin(y * 0.11 + M[i] * 9) * 0.5 + Math.sin(y * 0.037 + M[i] * 4) * 0.5;
-      let v = 168 + (N[i] - 0.5) * 70 + strata * 16;
-      const lich = Math.max(0, M[i] - 0.62) * 2.2;
-      d[i * 4] = v * (1 - lich * 0.25); d[i * 4 + 1] = v * (0.97 + lich * 0.05); d[i * 4 + 2] = v * (0.92 - lich * 0.2); d[i * 4 + 3] = 255;
-    }
-    g.putImageData(img, 0, 0);
-    g.strokeStyle = 'rgba(35,22,15,0.4)';
-    for (let k = 0; k < 70; k++) { g.lineWidth = 0.8 + rnd() * 1.6; g.beginPath(); let x = rnd() * W, y = rnd() * H; g.moveTo(x, y); for (let j = 0; j < 7; j++) { x += (rnd() - 0.5) * 26; y += rnd() * 22; g.lineTo(x, y); } g.stroke(); }
-  }));
-}
-// soil / gravel ground: pebbles of different sizes and colours on fine dirt
-export function groundTex2() {
-  const W = 256, H = 256, N = noiseField(W, H, 4, 5);
-  return tex(cv(W, H, (g) => {
-    const img = g.createImageData(W, H), d = img.data;
-    for (let i = 0; i < W * H; i++) { const v = 175 + (N[i] - 0.5) * 60 + (rnd() - 0.5) * 18; d[i * 4] = v; d[i * 4 + 1] = v * 0.98; d[i * 4 + 2] = v * 0.94; d[i * 4 + 3] = 255; }
-    g.putImageData(img, 0, 0);
-    for (let k = 0; k < 900; k++) { const r = 0.6 + rnd() * 2.2, v = 120 + rnd() * 110 | 0; g.fillStyle = `rgba(${v},${v * 0.97 | 0},${v * 0.92 | 0},0.75)`; g.beginPath(); g.ellipse(rnd() * W, rnd() * H, r, r * (0.6 + rnd() * 0.4), rnd() * 3, 0, 7); g.fill(); }
   }));
 }
 // grass blade card alpha texture is avoided on purpose (alpha testing is slow on phone GPUs): grass is geometry
@@ -181,15 +170,37 @@ export function envGround(scene, ground = [0.20, 0.195, 0.185], far = [0.10, 0.1
 // being filled. Lets a car with 30 000 triangles throw the shadow of one with 600.
 export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); SHADOW_ONLY.visible = false;
 export function shadowOnlyHooks(scene, light) {
-  const up = light.shadow.updateMatrices.bind(light.shadow);
-  light.shadow.updateMatrices = (l) => { SHADOW_ONLY.visible = true; up(l); };
+  const up = light.shadow.updateMatrices.bind(light.shadow); shadowTarget(light);
+  light.shadow.updateMatrices = (l) => { SHADOW_ONLY.visible = true; const m = l.shadow.map; if (m.depthTexture && m.texture !== m.depthTexture) { m.userData0 = m.texture; m.texture = m.depthTexture; } up(l); };
   scene.onAfterRender = () => { SHADOW_ONLY.visible = false; };
 }
-// the shadowed area is a disc that fades out towards its rim, so shadows grow in instead of popping up along a line
-{ const C = THREE.ShaderChunk, k = 'return mix( 1.0, shadow, shadowIntensity );', i = C.shadowmap_pars_fragment.indexOf(k);
-  if (i >= 0) C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.slice(0, i) + 'return mix( 1.0, shadow, shadowIntensity * ( 1.0 - smoothstep( 0.37, 0.495, length( shadowCoord.xy - 0.5 ) ) ) );' + C.shadowmap_pars_fragment.slice(i + k.length);
-  // walls lit almost edge-on get fine stripes from their own shadow: allow for how fast their depth changes per shadow pixel
-  const z = 'shadowCoord.z += shadowBias;', j = C.shadowmap_pars_fragment.indexOf(z) + z.length;
-  if (j >= z.length) C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.slice(0, j) + `
-    { vec3 px = dFdx( shadowCoord.xyz ), py = dFdy( shadowCoord.xyz ); float dt = px.x * py.y - px.y * py.x;
-      if ( abs( dt ) > 1e-14 ) { vec2 sl = abs( vec2( py.y * px.z - px.y * py.z, px.x * py.z - py.x * px.z ) / dt ); shadowCoord.z -= min( 2.0 * ( sl.x + sl.y ) / shadowMapSize.x, 0.0014 ); } }` + C.shadowmap_pars_fragment.slice(j); }
+// The shadow map is a real depth picture that the graphics chip compares and blends by itself (four soft samples per look-up),
+// instead of depths packed into colours that the shader unpacks sixteen times per pixel.
+export function shadowTarget(light) {
+  const S = light.shadow, n = S.mapSize.x, old = S.map; if (old) { if (old.userData0) old.texture = old.userData0; old.depthTexture?.dispose(); old.dispose(); }
+  const d = new THREE.DepthTexture(n, n, THREE.UnsignedShortType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
+  S.map = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: d, generateMipmaps: false }); S.map.texture.name = 'sunShadow'; S.camera.updateProjectionMatrix();
+}
+{ const C = THREE.ShaderChunk, F = C.shadowmap_pars_fragment, a = F.indexOf('float getShadow('), b = F.indexOf('vec2 cubeToUV(');
+  // The shadowed area is a disc that fades out towards its rim, so shadows grow in instead of popping up along a line.
+  // Walls lit almost edge-on get fine stripes from their own shadow: the limit allows for how fast their depth changes per shadow pixel.
+  C.shadowmap_pars_fragment = F.slice(0, a).replace('uniform sampler2D directionalShadowMap[', 'uniform highp sampler2DShadow directionalShadowMap[') + `
+  float getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+    vec3 q = shadowCoord.xyz / shadowCoord.w; float rim = 1. - smoothstep( .37, .495, length( q.xy - .5 ) );
+    vec3 px = dFdx( q ), py = dFdy( q ); float dt = px.x * py.y - px.y * py.x;
+    if ( rim <= 0. || q.z > 1. ) return 1.;
+    q.z += shadowBias; if ( abs( dt ) > 1e-14 ) { vec2 sl = abs( vec2( py.y * px.z - px.y * py.z, px.x * py.z - py.x * px.z ) / dt ); q.z -= min( 2. * ( sl.x + sl.y ) / shadowMapSize.x, .0014 ); }
+    vec2 uv = q.xy * shadowMapSize, b = floor( uv + .5 ), f = uv + .5 - b, k = 1. / shadowMapSize; b = ( b - .5 ) * k;
+    // a soft 5 x 5 blend from nine look-ups
+    vec3 w0 = vec3( 4. - 3. * f.x, 7., 1. + 3. * f.x ), w1 = vec3( 4. - 3. * f.y, 7., 1. + 3. * f.y );
+    vec3 u = vec3( ( 3. - 2. * f.x ) / w0.x - 2., ( 3. + f.x ) / 7., f.x / w0.z + 2. ) * k.x, v = vec3( ( 3. - 2. * f.y ) / w1.x - 2., ( 3. + f.y ) / 7., f.y / w1.z + 2. ) * k.y;
+    float s = w1.x * ( w0.x * texture( shadowMap, vec3( b + vec2( u.x, v.x ), q.z ) ) + w0.y * texture( shadowMap, vec3( b + vec2( u.y, v.x ), q.z ) ) + w0.z * texture( shadowMap, vec3( b + vec2( u.z, v.x ), q.z ) ) )
+      + w1.y * ( w0.x * texture( shadowMap, vec3( b + vec2( u.x, v.y ), q.z ) ) + w0.y * texture( shadowMap, vec3( b + vec2( u.y, v.y ), q.z ) ) + w0.z * texture( shadowMap, vec3( b + vec2( u.z, v.y ), q.z ) ) )
+      + w1.z * ( w0.x * texture( shadowMap, vec3( b + vec2( u.x, v.z ), q.z ) ) + w0.y * texture( shadowMap, vec3( b + vec2( u.y, v.z ), q.z ) ) + w0.z * texture( shadowMap, vec3( b + vec2( u.z, v.z ), q.z ) ) );
+    return mix( 1., s / 144., shadowIntensity * rim );
+  }
+  ` + F.slice(b); }
+// Lamps that are out, or do not reach this pixel, are not worked out at all; nor is the gleam of the sun on matt surfaces, where it cannot be seen.
+{ const C = THREE.ShaderChunk; let L = C.lights_fragment_begin, n = 0;
+  C.lights_fragment_begin = L.replace(/RE_Direct\( directLight/g, (m) => (n++ < 2 ? 'if ( directLight.visible ) ' + m : m));
+  C.lights_physical_pars_fragment = C.lights_physical_pars_fragment.replace('reflectedLight.directSpecular += irradiance * BRDF_GGX(', 'if ( material.roughness < 0.97 ) reflectedLight.directSpecular += smoothstep( 0.97, 0.88, material.roughness ) * irradiance * BRDF_GGX('); }

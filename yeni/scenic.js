@@ -1,7 +1,7 @@
 // The scenic two-lane stretches: a coast road between a mountain and the sea, and a village of honey-coloured stone
 // cottages, some of them under snow. canyon.js decides where they are and shapes the ground; this file dresses them.
 import * as THREE from 'three';
-import { SHADOW_ONLY } from './look.js';
+import { SHADOW_ONLY, NT, NOISEFN } from './look.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detail } from './look.js';
 import { groundAt } from './life.js';
@@ -52,9 +52,7 @@ export function grit(m, freq, amt, fuzz = 0) {
     prev && prev.call(m, sh, r); Object.assign(sh.uniforms, U);
     if (!sh.fragmentShader.includes('float vN3(')) sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
     uniform vec3 gK;
-    float hN3(vec3 p){ p = fract(p * 0.3183099 + vec3(0.1, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-    float vN3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); i = mod(i, 289.0);
-      return mix(mix(mix(hN3(i), hN3(i + vec3(1,0,0)), f.x), mix(hN3(i + vec3(0,1,0)), hN3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hN3(i + vec3(0,0,1)), hN3(i + vec3(1,0,1)), f.x), mix(hN3(i + vec3(0,1,1)), hN3(i + vec3(1,1,1)), f.x), f.y), f.z); }`);
+    float vN3(vec3 x){ float i = floor(x.z), f = x.z - i; f = f * f * (3. - 2. * f); vec2 a = x.xy * .03125, o = vec2(.37, .59); float l = log2(1. + distance(cameraPosition, vWPd) * gK.x * .02); return mix(textureLod(nT, a + fract(i * o), l).r, textureLod(nT, a + fract((i + 1.) * o), l).r, f); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     { float dst = length(vViewPosition), a1 = 0.5, a2 = 0.5;                       // the fine relief is only worked out where it can be seen
       if (dst < 110.0) { vec3 q = vWPd * gK.x; a1 = vN3(q); if (dst < 55.0) a2 = vN3(q * 2.13 + 17.3); }
@@ -168,6 +166,21 @@ export function rememberGlow() { if (X.ready) { X.win.userData.tod = X.win.emiss
 // knows how deep the water is): turquoise over the sand, foam running up the rocks, whitecaps, sky reflection by
 // Fresnel, sun glitter, and a haze that takes it into the horizon.
 let seaM = null;
+// A square of open water, seamless: many small waves around one wind direction with peaked crests. Red and green hold its
+// slopes, blue its height, alpha the net that foam leaves behind.
+function wavePic() {
+  const N = 256, H = new Float32Array(N * N), d = new Uint8Array(N * N * 4); let q = 4241; const R = () => (q = (q * 16807) % 2147483647) / 2147483647, W = [];
+  while (W.length < 34) { const k = 2 + Math.floor(R() ** 1.6 * 15), a = (R() + R() + R() - 1.5) * 1.25 + 0.5, i = Math.round(Math.cos(a) * k), j = Math.round(Math.sin(a) * k), l = Math.hypot(i, j); if (l > 1) W.push([i, j, R() * 6.283, l ** -1.05]); }
+  const T = new Float32Array(1024); for (let i = 0; i < 1024; i++) T[i] = Math.pow(0.5 + 0.5 * Math.sin(i / 1024 * 2 * Math.PI), 1.9);
+  let lo = 1e9, hi = -1e9; for (const [i, j, p, a] of W) { const p0 = p / 6.2832 * 1024; for (let y = 0; y < N; y++) { let u = p0 + y * j * 4; for (let x = 0; x < N; x++, u += i * 4) H[y * N + x] += T[u & 1023] * a; } }
+  for (const h of H) { lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  const C = Array.from({ length: 90 }, () => [R() * N, R() * N]), w = (v) => v - N * Math.round(v / N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = (y * N + x) * 4, h = (a, b) => (H[((b + N) % N) * N + (a + N) % N] - lo) / (hi - lo); let f1 = 1e9, f2 = 1e9; for (const c of C) { const e = w(x - c[0]) ** 2 + w(y - c[1]) ** 2; if (e < f1) { f2 = f1; f1 = e; } else if (e < f2) f2 = e; }
+    d[i] = 128 + Math.max(-127, Math.min(127, (h(x + 1, y) - h(x - 1, y)) * 640)); d[i + 1] = 128 + Math.max(-127, Math.min(127, (h(x, y + 1) - h(x, y - 1)) * 640)); d[i + 2] = h(x, y) * 255; d[i + 3] = 255 * (1 - Math.min(1, (Math.sqrt(f2) - Math.sqrt(f1)) / 11));
+  }
+  const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
 function seaMat() {
   if (seaM) return seaM;
   seaM = new THREE.ShaderMaterial({
@@ -176,36 +189,36 @@ function seaMat() {
       t: { value: 0 }, sun: { value: new THREE.Vector3(-0.5, 0.7, -0.4).normalize() }, sunC: { value: new THREE.Color(1, 0.95, 0.85) }, sunK: { value: 1 },
       deep: { value: new THREE.Color(0.01, 0.09, 0.17) }, mid: { value: new THREE.Color(0.015, 0.2, 0.28) }, shal: { value: new THREE.Color(0.12, 0.5, 0.48) },
       skyT: { value: new THREE.Color(0.12, 0.3, 0.62) }, skyH: { value: new THREE.Color(0.6, 0.75, 0.88) }, haze: { value: new THREE.Color(0.6, 0.72, 0.84) },
-      foamC: { value: new THREE.Color(0.95, 0.98, 1) }, hN: { value: 300 }, hF: { value: 5200 }, hMax: { value: 0.9 },
+      foamC: { value: new THREE.Color(0.95, 0.98, 1) }, hN: { value: 300 }, hF: { value: 5200 }, hMax: { value: 0.9 }, nT: NT, wT: { value: wavePic() },
     },
     vertexShader: `attribute float aD; varying float vD; varying vec3 vW; void main(){ vD = aD; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `varying float vD; varying vec3 vW; uniform float t, sunK, hN, hF, hMax; uniform vec3 sun, sunC, deep, mid, shal, skyT, skyH, haze, foamC;
-      float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
-      vec2 grad(vec2 p){ float e = .35, a = n2(p); return vec2(n2(p + vec2(e, 0.)) - a, n2(p + vec2(0., e)) - a) / e; }
+    fragmentShader: `varying float vD; varying vec3 vW; uniform float t, sunK, hN, hF, hMax; uniform vec3 sun, sunC, deep, mid, shal, skyT, skyH, haze, foamC; uniform sampler2D wT;
+      ${NOISEFN}
       void main(){
         vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
         vec2 p = mod(vW.xz, 4096.);
-        // three layers of ripples and a swell, fading with distance (far water is a sheet of light, not noise)
-        float f1 = 1. / (1. + dist * .012), f2 = 1. / (1. + dist * .0035), f3 = 1. / (1. + dist * .0012);
-        vec2 g = grad(p * 1.1 + vec2(t * .9, t * .5)) * .2 * f1 + grad(p * .31 - vec2(t * .35, -t * .22)) * .26 * f2 + grad(p * .075 + vec2(-t * .1, t * .13)) * .3 * f3;
+        // ripples, waves and a swell, each running its own way; the gusts of wind (a slow, large pattern) roughen or calm them
+        vec4 a = texture2D(wT, p * .115 + t * vec2(.052, .021)), b = texture2D(wT, mat2(.83, .56, -.56, .83) * p * .034 - t * vec2(.013, -.009)), s = texture2D(wT, mat2(.4, -.92, .92, .4) * p * .0085 + t * vec2(.0042, .0031));
+        vec4 gu = texture2D(nT, p * .00055 + t * vec2(.0008, .0005)), n1 = texture2D(nT, p * .0068 + t * .0022); float gust = smoothstep(.3, .75, gu.a);
+        vec2 g = (a.xy - .5) * (.18 + .2 * gust) + (b.xy - .5) * (.3 + .22 * gust) + (s.xy - .5) * .3;
         vec3 N = normalize(vec3(-g.x, 1., -g.y));
-        float nv = max(dot(N, V), 0.), F = .02 + .98 * pow(1. - nv, 5.); F *= mix(.85, .5, smoothstep(40., 700., dist));
+        float nv = max(dot(N, V), 0.), F = .02 + .98 * pow(1. - nv, 5.); F *= mix(.9, .56, smoothstep(30., 900., dist));      // from far off one sees the faces of the waves, not a mirror
         vec3 R = reflect(-V, N); R.y = abs(R.y);
-        vec3 sky = mix(skyH * .8, skyT, smoothstep(0.0, .4, R.y));
+        vec3 sky = mix(skyH * .85, skyT, smoothstep(.02, .55, R.y));
         float d = max(vD, 0.);
-        vec3 body = mix(mid, deep, smoothstep(9., 40., d)); body = mix(shal, body, smoothstep(0.4, 12., d + (n2(p * .12) - .5) * 2.5));
-        body *= .8 + .4 * n2(p * .018 + t * .01);                                // broad patches of darker and lighter water
+        vec3 body = mix(mid, deep, smoothstep(9., 40., d)); body = mix(shal, body, smoothstep(.4, 12., d + (n1.r - .5) * 2.5));
+        body *= (.82 + .3 * gu.b) * (.8 + .5 * mix(b.z, .4, smoothstep(200., 1500., dist)));      // light comes through the crests
         vec3 c = mix(body, sky, F);
-        float sp = max(dot(R, sun), 0.);
-        c += sunC * sunK * (pow(sp, 220.) * 5. + pow(sp, 24.) * .22);
+        // the sun: sparks near by, a broad shimmering path towards it far off
+        float sp = max(dot(R, sun), 0.), far = smoothstep(40., 700., dist);
+        c += sunC * sunK * (pow(sp, mix(420., 90., far)) * mix(7., 1.6, far) * (.4 + 1.2 * a.z) + pow(sp, 18.) * .1);
         // foam: a line that breathes on the shore, breakers rolling in over the shallows, a few whitecaps outside
-        float w = n2(p * .22 + t * .08), lace = n2(p * 1.9 + vec2(t * .3, -t * .2)) * .6 + n2(p * 4.3 - t * .25) * .4;
+        float w = n1.g, lace = mix(texture2D(wT, p * .21 + g * .06 + t * .006).a, texture2D(wT, p * .061 - t * .004).a, .45);
         float line = 1. - smoothstep(.0, .55 + .5 * sin(t * .8 + w * 7.), d);
-        float br = smoothstep(.72, 1., sin(d * 1.7 + t * .95 + w * 6.5)) * (1. - smoothstep(2.2, 5.2, d)) * smoothstep(.35, .7, n2(p * .1 + 3.));
-        float cap = smoothstep(.8, .9, n2(p * vec2(.09, .16) + vec2(t * .16, t * .07))) * smoothstep(.55, .8, n2(p * .6 + t * .4)) * .4 * step(6., d) * f3;
-        float foam = clamp(line * 1.1 + br, 0., 1.) * smoothstep(.28, .62, lace + line * .35) + cap * smoothstep(.4, .7, lace);
-        c = mix(c, foamC * (.62 + .38 * sunK), clamp(foam, 0., 1.) * .92);
+        float br = smoothstep(.72, 1., sin(d * 1.7 + t * .95 + w * 6.5)) * (1. - smoothstep(2.2, 5.2, d)) * smoothstep(.35, .7, n1.b);
+        float cap = smoothstep(.62, .82, b.z * .7 + s.z * .5) * gust * .75 * step(6., d) * (1. - smoothstep(120., 900., dist));
+        float foam = clamp(line * 1.1 + br, 0., 1.) * smoothstep(.28, .62, lace + line * .35) + cap * smoothstep(.45, .8, lace);
+        c = mix(c, foamC * (.62 + .38 * sunK), clamp(foam, 0., 1.) * .9);
         c = mix(c, haze, hMax * smoothstep(hN, hF, dist));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
@@ -236,11 +249,11 @@ function backMat() {
   if (bdM) return bdM;
   bdM = new THREE.ShaderMaterial({
     fog: false, transparent: true,
-    uniforms: { sun: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: new THREE.Color(1, 1, 1) }, amb: { value: new THREE.Color(0.4, 0.5, 0.6) }, haze: { value: new THREE.Color(0.6, 0.7, 0.8) }, k: { value: 0 }, hN: { value: 250 }, hF: { value: 2600 }, hMax: { value: 0.62 }, lit: { value: 0 } },
+    uniforms: { sun: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: new THREE.Color(1, 1, 1) }, amb: { value: new THREE.Color(0.4, 0.5, 0.6) }, haze: { value: new THREE.Color(0.6, 0.7, 0.8) }, k: { value: 0 }, hN: { value: 250 }, hF: { value: 2600 }, hMax: { value: 0.62 }, lit: { value: 0 }, nT: NT },
     vertexShader: `attribute vec4 aT; varying vec4 vT; varying vec3 vN, vW; void main(){ vT = aT; vN = normal; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`,
     fragmentShader: `varying vec4 vT; varying vec3 vN, vW; uniform vec3 sun, sunC, amb, haze; uniform float k, hN, hF, hMax, lit;
+      ${NOISEFN.replace('float vN(', 'float n2(')}
       float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
       void main(){
         vec3 N = normalize(vN); vec2 p = mod(vW.xz, 4096.);
         float a = n2(p * .02) * .6 + n2(p * .06) * .4, gully = n2(vec2((p.x + p.y) * .05, vW.y * .008)), strat = n2(vec2(a * 3., vW.y * .085)), fine = n2(vec2((p.x - p.y) * .16, vW.y * .3));

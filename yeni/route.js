@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plane, resample, onRoad } from './route-data.js';
 import { SEA, scenicMats, scenicGeos, seaMaterial, smooth } from './scenic.js';
-import { detail, SHADOW_ONLY } from './look.js';
+import { SHADOW_ONLY } from './look.js';
+import { groundMaterial, GU, setRegion } from './ground.js';
 import { medianGaps, layLines, judge, layHeights, sideCells, rise } from './sideroads.js';
 import { peelWide } from './peel.js';
 import { City } from './city.js';
@@ -49,6 +50,12 @@ export class Route {
     this.city = map?.city ? new City(this, map.city) : null; this._line(c); this._lanes(shape); this._ends(); this._kinds(shape); this.others = layLines(this, [...(map?.side || []), ...(map?.city?.lines || [])]); this._lg = null; this.gaps = medianGaps(this, map?.city?.lines || []); this._heights(); this._features(); this._stops(stops); layHeights(this); this._index();
     if (this.city) { this.city.finish(); this.city.raw.lines = this.city.raw.names = this.city.raw.buildings = null; }
     this.title = from.name + ' → ' + to.name;
+  }
+  // What the country is like at a place: humid north, Mediterranean or dry plateau, and four slowly changing numbers (-1..1)
+  // that decide which soil, which rock, how green and which plants. A long road leads through all of it.
+  clim(x, z) {
+    const m = this.toMap(x, z), X = x + this.ox, Z = z + this.oz; this.wet = ss(40.35, 41.05, m[1] + 0.06 * vn(X / 9000, Z / 9000)) * ss(30, 31.4, m[0]); this.med = (1 - this.wet) * Math.max(1 - ss(37.35, 37.95, m[1] + 0.1 * vn(X / 8000 + 5, Z / 8000)), (1 - ss(27.8, 28.8, m[0])));
+    this.g1 = Math.max(-1, Math.min(1, 1.35 * vn(X / 7400 + this.seed % 7, Z / 7400))); this.g2 = Math.max(-1, Math.min(1, 1.35 * vn(X / 5300 + 11, Z / 5300 + this.seed % 5))); this.g3 = Math.max(-1, Math.min(1, 1.3 * vn(X / 4100 + 23, Z / 4100))); this.g4 = Math.max(-1, Math.min(1, 1.3 * vn(X / 2700 + 41, Z / 2700))); return this;
   }
   toMap(x, z) { return this.pl.from([-(x + this.ox), z + this.oz]); }                                // world -> [lon, lat]
   toWorld(ll) { const p = this.pl.to(ll); return [-p[0] - this.ox, p[1] - this.oz]; }
@@ -269,7 +276,7 @@ export class Route {
       this.villages.push({ kind: 'stone', s0: best.a - 120, s1: best.b + 120, style, snow: false, id: this.seed * 0.17 + this.villages.length * 1.37 + 5, name: p.name });
     }
     // what grows here: the wet north, the Mediterranean coast lands, the dry plateau
-    const [lon, lat] = this.toMap(...this.pos(L / 2)); this.wet = ss(40.4, 41, lat) * ss(30, 31.4, lon); this.med = (1 - this.wet) * Math.max(1 - ss(37.4, 37.9, lat), (1 - ss(27.8, 28.8, lon)));
+    { const p = this.pos(L / 2); this.clim(p[0], p[1]); }
   }
   // ---------------------------------------------------------------- toll plazas, rest areas, filling stations
   _stops(found) {
@@ -420,33 +427,17 @@ function treeGeo(kind, far) {
 const GEO = {};
 function protos() { if (!GEO.pine) for (const k of ['pine', 'broad', 'cyp', 'pop']) { GEO[k] = [treeGeo(k, false), treeGeo(k, true)]; } return GEO; }
 
+// what stands on the fields of each climate: stubble, fallow earth, young and ripe corn, beet, sunflower, meadow, orchard floor
+const FIELDS = {
+  med: [[0.5, 0.43, 0.2], [0.24, 0.35, 0.1], [0.4, 0.25, 0.15], [0.3, 0.38, 0.12], [0.56, 0.47, 0.25], [0.2, 0.31, 0.09], [0.46, 0.33, 0.21], [0.35, 0.36, 0.15]],
+  wet: [[0.2, 0.36, 0.09], [0.26, 0.4, 0.11], [0.3, 0.23, 0.15], [0.18, 0.32, 0.08], [0.42, 0.42, 0.18], [0.23, 0.36, 0.12], [0.3, 0.39, 0.12], [0.36, 0.29, 0.18]],
+  dry: [[0.62, 0.53, 0.27], [0.44, 0.32, 0.2], [0.55, 0.49, 0.27], [0.27, 0.37, 0.12], [0.67, 0.57, 0.31], [0.5, 0.39, 0.25], [0.36, 0.4, 0.16], [0.58, 0.45, 0.22]],
+};
 // the patchwork of the plains: which field a point lies in, and how far (m) it is from that field's edge
 function field(x, z) { const u = (x * 0.9 + z * 0.43) / 64, v = (z * 0.9 - x * 0.43) / 46, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; field.id = h2(i, j); return Math.min(a, 1 - a) * 64 < Math.min(b, 1 - b) * 46 ? Math.min(a, 1 - a) * 64 : Math.min(b, 1 - b) * 46; }
 // The ground: soil and grass on what lies flat, rock wherever it is steep. One material for all of it.
-// a square of grass seen from above: thousands of short blades, seamless, mostly light and shade so the ground keeps its own colour
-let grassTex = null;
-function grassMap() {
-  if (grassTex) return grassTex; const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); let k = 7; const R = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
-  g.fillStyle = 'rgb(150,148,120)'; g.fillRect(0, 0, N, N); for (let i = 0; i < 260; i++) { const x = R() * N, y = R() * N, r = 14 + R() * 46, d = R() < 0.5; for (const a of [-N, 0, N]) for (const b of [-N, 0, N]) { if (x + a < -r || x + a > N + r || y + b < -r || y + b > N + r) continue; const q = g.createRadialGradient(x + a, y + b, 0, x + a, y + b, r); q.addColorStop(0, d ? 'rgba(84,92,58,.28)' : 'rgba(214,204,166,.2)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(x + a - r, y + b - r, 2 * r, 2 * r); } }
-  g.lineCap = 'round'; for (let i = 0; i < 11000; i++) { const x = R() * N, y = R() * N, a = R() * 6.283, l = 5 + R() * 12, v = i / 11000, s = 70 + 150 * v * (0.55 + 0.45 * R()), dry = R() < 0.16; g.strokeStyle = dry ? `rgba(${s * 1.16 | 0},${s | 0},${s * 0.66 | 0},.7)` : `rgba(${s * 0.86 | 0},${s | 0},${s * 0.66 | 0},.75)`; g.lineWidth = 0.8 + R() * 1.1; for (const p of [-N, 0, N]) for (const q of [-N, 0, N]) { const X = x + p, Y = y + q; if (X < -20 || X > N + 20 || Y < -20 || Y > N + 20) continue; g.beginPath(); g.moveTo(X, Y); g.quadraticCurveTo(X + Math.cos(a) * l * 0.5 + 2, Y + Math.sin(a) * l * 0.5, X + Math.cos(a) * l, Y + Math.sin(a) * l + 2); g.stroke(); } }
-  const t = grassTex = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
 let landM = null;
-export function landMat(cy) {
-  if (landM) return landM; landM = new THREE.MeshStandardMaterial({ map: cy.mats.gravel.map, roughness: 1, vertexColors: true });
-  detail(landM, { wet: 0.3, macro: 0.22, macroScale: 1 / 31, fine: 0.12, fineScale: 1 / 2.3, rough: 0.05, tint: [0.86, 0.95, 0.74], tintAmt: 0.45 });
-  const prev = landM.onBeforeCompile, U = { rockT: { value: cy.mats.rock.map }, grassT: { value: grassMap() } }, key = landM.customProgramCacheKey();
-  landM.onBeforeCompile = (sh, r) => {
-    prev.call(landM, sh, r); Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vNw = normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nvarying vec3 vNw; uniform sampler2D rockT, grassT;').replace('#include <map_fragment>', `
-  { vec3 g = texture2D(map, vMapUv).rgb; float gr = smoothstep(-0.02, 0.06, vColor.g - vColor.r), st = smoothstep(0.92, 0.74, vNw.y);
-    if (gr > 0.01) { float gvd = distance(cameraPosition, vWPd), gfd = smoothstep(140., 20., gvd); g = mix(g, max(vec3(.06), vec3(.53, .54, .42) + (texture2D(grassT, vWPd.xz / 3.4).rgb - vec3(.27, .28, .16)) * 2.4 * gfd + (texture2D(grassT, vWPd.zx / 21.).rgb - vec3(.27, .28, .16)) * 2. * smoothstep(420., 60., gvd)), gr); }
-    if (st > 0.01) { vec2 w = abs(vNw.xz); w = w * w; w /= w.x + w.y + 1e-4; vec3 k = texture2D(rockT, vWPd.zy / 10.0).rgb * w.x + texture2D(rockT, vWPd.xy / 10.0).rgb * w.y; k *= 0.62 + 0.76 * texture2D(rockT, vec2(vWPd.x + vWPd.z, vWPd.y * 1.6) / 37.0).g; g = mix(g, k * 1.1, st); }
-    diffuseColor.rgb *= g; }`);
-  };
-  landM.customProgramCacheKey = () => key + '|land'; return landM;
-}
+export function landMat() { return landM ??= groundMaterial(); }
 export class RouteLand {
   constructor(cy, route) {
     this.cy = cy; this.r = route; this.g = new THREE.Group(); cy.group.add(this.g); this.nodes = new Map(); this.cells = new Map(); this.jobs = []; this.X = scenicMats(cy); this.first = true;
@@ -482,19 +473,19 @@ export class RouteLand {
       for (let i = 0; i < n; i++) { const q = j * n + i, x = x0 + i * st, z = z0 + j * st; H[q] = r.ground(x, z, st); S[q] = r.hit.sea; A[q] = r.hit.a; hole[q] = r.hit.hole ? 1 : r.hit.roof ? 2 : 0; lo = Math.min(lo, H[q]); if (r.hit.sea > 0.05 && H[q] < SEA + 0.4) wet = true; C.set([r.o[1], r.o[2], r.o[3] + r.o[4] * 2], q * 3); if (r.o[5] > 0.25) { K[q] = r.o[5]; const k = 2.4 * ss(0.35, 0.72, r.o[5]) * ss(11, 19, A[q]); if (k > 0) { H[q] -= k; lake = true; } if (r.o[5] > 0.5 && A[q] > 14) C[q * 3] = -1; } }
       if (j % 5 === 4) yield;
     }
-    const m = Q + 1, pos = new Float32Array((m * m + 4 * m) * 3), nor = new Float32Array(pos.length), col = new Float32Array(pos.length), uv = new Float32Array(pos.length / 3 * 2), idx = [], c = [0, 0, 0];
+    const m = Q + 1, pos = new Float32Array((m * m + 4 * m) * 3), nor = new Float32Array(pos.length), col = new Float32Array(pos.length / 3 * 4), idx = [], c = [0, 0, 0, 0];
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
       const q = (j + 1) * n + i + 1, v = j * m + i, x = x0 + (i + 1) * st, z = z0 + (j + 1) * st, nx = (H[q - 1] - H[q + 1]) / (2 * st), nz = (H[q - n] - H[q + n]) / (2 * st), l = Math.hypot(nx, 1, nz);
-      pos.set([x, H[q], z], v * 3); nor.set([nx / l, 1 / l, nz / l], v * 3); this._tint(x, z, H[q], 1 / l, S[q], C[q * 3], C[q * 3 + 1], C[q * 3 + 2], A[q], c); col.set(c, v * 3); uv.set([x / 6, z / 6], v * 2);
+      pos.set([x, H[q], z], v * 3); nor.set([nx / l, 1 / l, nz / l], v * 3); this._tint(x, z, H[q], 1 / l, S[q], C[q * 3], C[q * 3 + 1], C[q * 3 + 2], A[q], c); col.set(c, v * 4);
     }
     for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) {
       const v = j * m + i, q = (j + 1) * n + i + 1; if (hole[q] === 1 || hole[q + 1] === 1 || hole[q + n] === 1 || hole[q + n + 1] === 1) continue;
       if ((i + j) & 1) idx.push(v, v + m, v + 1, v + 1, v + m, v + m + 1); else idx.push(v, v + m, v + m + 1, v, v + m + 1, v + 1);
     }
     // a skirt hides the seam to a neighbour of another size
-    let k = m * m; const at = (v) => hole[(Math.floor(v / m) + 1) * n + v % m + 1], open = (v) => at(v) === 1, edge = (f) => { for (let i = 0; i < m; i++) { const v = f(i), w = k + i; for (let e = 0; e < 3; e++) { pos[w * 3 + e] = pos[v * 3 + e]; nor[w * 3 + e] = nor[v * 3 + e]; col[w * 3 + e] = col[v * 3 + e]; } pos[w * 3 + 1] -= at(v) === 2 ? 0.7 : st * 0.55 + 0.5; uv.set([uv[v * 2], uv[v * 2 + 1]], w * 2); if (i && !open(v) && !open(f(i - 1))) { const a = f(i - 1); idx.push(a, w - 1, v, v, w - 1, w, a, v, w - 1, v, w, w - 1); } } k += m; };
+    let k = m * m; const at = (v) => hole[(Math.floor(v / m) + 1) * n + v % m + 1], open = (v) => at(v) === 1, edge = (f) => { for (let i = 0; i < m; i++) { const v = f(i), w = k + i; for (let e = 0; e < 3; e++) { pos[w * 3 + e] = pos[v * 3 + e]; nor[w * 3 + e] = nor[v * 3 + e]; } for (let e = 0; e < 4; e++) col[w * 4 + e] = col[v * 4 + e]; pos[w * 3 + 1] -= at(v) === 2 ? 0.7 : st * 0.55 + 0.5; if (i && !open(v) && !open(f(i - 1))) { const a = f(i - 1); idx.push(a, w - 1, v, v, w - 1, w, a, v, w - 1, v, w, w - 1); } } k += m; };
     edge((i) => i); edge((i) => Q * m + i); edge((i) => i * m); edge((i) => i * m + Q);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeBoundingSphere();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setIndex(idx); g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, this.mat); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = 3; const out = { mesh, water: null };
     if (wet || lake) {     // shallow water that knows how deep it is
       const P = [], D = [], I = []; if (wet) for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const v = j * m + i; P.push(pos[v * 3], SEA, pos[v * 3 + 2]); D.push((SEA - pos[v * 3 + 1]) * 1.15); if (i && j) I.push(v - m - 1, v - 1, v - m, v - m, v - 1, v); }
@@ -506,26 +497,34 @@ export class RouteLand {
     }
     return out;
   }
-  // colour of the ground from what the map says, how steep it is and how high
+  // colour of the ground from what the map says, how steep it is and how high. The fourth number tells the material how much
+  // of it is under grass (0..1); above 1 it is a field, with rows.
   _tint(x, z, y, up, sea, wood, town, farm, a, c) {
-    const r = this.r; x += r.ox; z += r.oz; const n = vn(x / 60, z / 60) * 0.5 + 0.5, n2 = vn(x / 17, z / 17) * 0.5 + 0.5, real = y - SEA, med = r.med, wet = r.wet, dry = 1 - Math.min(1, med + wet), mix = (R, G, B, t) => { c[0] += (R - c[0]) * t; c[1] += (G - c[1]) * t; c[2] += (B - c[2]) * t; };
-    c[0] = 0.42 * med + 0.27 * wet + 0.56 * dry; c[1] = 0.42 * med + 0.38 * wet + 0.49 * dry; c[2] = 0.2 * med + 0.13 * wet + 0.27 * dry;
-    mix(0.25 * med + 0.18 * wet + 0.46 * dry, 0.34 * med + 0.34 * wet + 0.44 * dry, 0.12 * med + 0.09 * wet + 0.2 * dry, n);
-    if (wood < 0) { c[0] = 0.09; c[1] = 0.19; c[2] = 0.2; return; }                // a river or lake seen from the road
-    mix(0.22, 0.25, 0.11, wood * 0.8); mix(0.5, 0.47, 0.38, town * 0.45);
-    if (farm > 0.05 || (up > 0.985 && real < 900 && wood < 0.2 && town < 0.3 && a > 20)) { field(x, z); const q = field.id, F = [[0.5, 0.45, 0.2], [0.22, 0.36, 0.1], [0.4, 0.28, 0.17], [0.62, 0.54, 0.26], [0.32, 0.42, 0.14], [0.28, 0.33, 0.13]][Math.floor(q * 6)]; mix(...F, Math.max(farm, ss(0.985, 0.996, up) * 0.85)); }
-    const rock = ss(0.9, 0.72, up) + 0.35 * ss(0.62, 0.9, n2) * (1 - farm) * (1 - town); { const b = 0.8 + 0.3 * (vn(y / 2.1 + n * 3, (x + z) / 90) * 0.5 + 0.5) + 0.1 * n2; mix((0.6 * med + 0.42 * wet + 0.58 * dry) * b, (0.57 * med + 0.41 * wet + 0.5 * dry) * b, (0.51 * med + 0.37 * wet + 0.4 * dry) * b, Math.min(1, rock)); }
-    if (r.city) { const w = r.city.w(x - r.ox, z - r.oz); if (w > 0.03) { const lawn = r.city.land(x, z, 0) > 0.5, g = lawn ? 1 : ss(0.36, 0.5, n2 * 0.55 + n * 0.45), dry = 1 - Math.min(1, r.med * 0.4 + r.wet); mix(lerp(0.5, 0.25 + 0.06 * dry, g), lerp(0.47, 0.345 + 0.02 * n2, g), lerp(0.41, 0.14, g), w * 0.85); } }
-    mix(0.62, 0.62, 0.62, ss(1500, 2100, real) * 0.7);
-    if (a < 16) mix(0.46, 0.42, 0.35, (1 - ss(6, 13, a)) * 0.55);                  // earth moved for the road
-    if (sea > 0.01 && real < 5) { const w = (1 - ss(1.6, 5, real + n2 * 2)); if (real < 0.4) mix(0.34, 0.31, 0.24, w); else mix(0.76, 0.69, 0.55, w); }
+    const r = this.r.clim(x, z); x += r.ox; z += r.oz; const n = vn(x / 60, z / 60) * 0.5 + 0.5, n2 = vn(x / 17, z / 17) * 0.5 + 0.5, real = y - SEA, med = r.med, wet = r.wet, dry = 1 - Math.min(1, med + wet), green = Math.max(-1, Math.min(1, r.g3 + 0.7 * vn(x / 900, z / 900))), mix = (R, G, B, t) => { c[0] += (R - c[0]) * t; c[1] += (G - c[1]) * t; c[2] += (B - c[2]) * t; };
+    c[0] = 0.42 * med + 0.27 * wet + 0.56 * dry; c[1] = 0.41 * med + 0.38 * wet + 0.49 * dry; c[2] = 0.2 * med + 0.13 * wet + 0.27 * dry;
+    mix(0.25 * med + 0.18 * wet + 0.45 * dry, 0.33 * med + 0.34 * wet + 0.43 * dry, 0.12 * med + 0.09 * wet + 0.2 * dry, n);
+    if (green > 0) mix(c[0] * 0.72, c[1] * 0.98, c[2] * 0.7, green * 0.75); else mix(c[0] * 1.2 + 0.05, c[1] * 1.04 + 0.02, c[2] * 0.95, -green * 0.75);      // fresh green or dried to straw
+    let cov = Math.min(1, 0.6 * med + 0.98 * wet + 0.56 * dry + 0.22 * green + 0.2 * (n - 0.5)); c[3] = cov;
+    if (wood < 0) { c[0] = 0.09; c[1] = 0.19; c[2] = 0.2; c[3] = 0; return; }                // a river or lake seen from the road
+    mix(0.22, 0.25, 0.11, wood * 0.8); mix(0.5, 0.47, 0.38, town * 0.45); cov += (0.9 - cov) * wood * 0.6 - cov * town * 0.4;
+    const wild = Math.max(farm, ss(0.985, 0.996, up) * 0.85 * ss(-0.75, -0.2, r.g4 + 0.45 * green)); let fl = 0;
+    if (farm > 0.05 || (up > 0.985 && real < 900 && wood < 0.2 && town < 0.3 && a > 20)) {
+      field(x, z); const q = field.id, F = FIELDS, k = Math.floor(q * 97) % 8, A = F.med[k], B = F.wet[k], D = F.dry[k]; fl = wild; const v = 0.88 + 0.24 * ((q * 731) % 1);
+      mix((A[0] * med + B[0] * wet + D[0] * dry) * v, (A[1] * med + B[1] * wet + D[1] * dry) * v, (A[2] * med + B[2] * wet + D[2] * dry) * v, wild);
+    }
+    const rock = ss(0.9, 0.72, up) + 0.35 * ss(0.62, 0.9, n2) * (1 - farm) * (1 - town); { const b = 0.8 + 0.3 * (vn(y / 2.1 + n * 3, (x + z) / 90) * 0.5 + 0.5) + 0.1 * n2; mix((0.6 * med + 0.42 * wet + 0.58 * dry) * b, (0.57 * med + 0.41 * wet + 0.5 * dry) * b, (0.51 * med + 0.37 * wet + 0.4 * dry) * b, Math.min(1, rock)); cov *= 1 - 0.8 * Math.min(1, rock); }
+    if (r.city) { const w = r.city.w(x - r.ox, z - r.oz); if (w > 0.03) { const lawn = r.city.land(x, z, 0) > 0.5, g = lawn ? 1 : ss(0.36, 0.5, n2 * 0.55 + n * 0.45), dry = 1 - Math.min(1, r.med * 0.4 + r.wet); mix(lerp(0.5, 0.25 + 0.06 * dry, g), lerp(0.47, 0.345 + 0.02 * n2, g), lerp(0.41, 0.14, g), w * 0.85); cov = lerp(cov, lawn ? 1 : 0.15 + 0.7 * g, w * 0.9); fl *= 1 - w; } }
+    { const k = ss(1500, 2100, real) * 0.7; mix(0.62, 0.62, 0.62, k); cov *= 1 - k; }
+    if (a < 16) { const k = (1 - ss(6, 13, a)) * 0.55; mix(0.46, 0.42, 0.35, k); cov *= 1 - k * 1.1; fl *= 1 - k; }                  // earth moved for the road
+    if (sea > 0.01 && real < 5) { const w = (1 - ss(1.6, 5, real + n2 * 2)); if (real < 0.4) mix(0.34, 0.31, 0.24, w); else mix(0.76, 0.69, 0.55, w); cov *= 1 - w; fl *= 1 - w; }
+    cov = Math.min(1, Math.max(0, cov)); c[3] = fl > 0.02 ? cov + (1 + fl - cov) * ss(0.02, 0.5, fl) : cov;
   }
 
   // ---------------------------------------------------------------- trees, scrub, rocks and houses in 200 m squares
   *_plants(ix, iz) {
     const S = 200, r = this.r, ax = ix + r.ox / S, az = iz + r.oz / S, L = { pine: [], broad: [], cyp: [], pop: [], bush: [[], [], [], []], rock: [[], [], [], [], []] }, wall = [], roof = [], dens = this.cy.opt.dens ?? 1, N = Math.round(620 * dens), o = r.o, ct = r.city && r.city.inside((ax + 0.5) * S, (az + 0.5) * S) ? r.city : null, city = r.city ? yield* r.city.build(this.cy, Math.round(ax), Math.round(az), L) : null; let town = 0;
     for (let i = 0; i < N; i++) {
-      if (i % 24 === 23) yield; const q = ax * 91.7 + az * 13.3 + i * 1.618 + r.seed, x = (ix + hash(q)) * S, z = (iz + hash(q + 0.37)) * S, y = r.ground(x, z), a = r.hit.a, sea = r.hit.sea, wood = o[1], tw = o[2], farm = o[3], h = hash(q + 0.71), real = y - SEA;
+      if (i % 24 === 23) yield; const q = ax * 91.7 + az * 13.3 + i * 1.618 + r.seed, x = (ix + hash(q)) * S, z = (iz + hash(q + 0.37)) * S, y = r.ground(x, z), a = r.hit.a, sea = r.hit.sea, wood = o[1], tw = o[2], farm = o[3], h = hash(q + 0.71), real = y - SEA; r.clim(x, z);
       if (real < 1.2 || sea > 0.3 || o[5] > 0.35) continue; const near = r.hit.w; if (a < near + 3.2) continue; if (a < near + 26 && r.village(r.hit.s) > 0.02) continue; if (r.inTunnel(r.hit.s, 12) && a < near + 8) continue;
       if (r.city) { const cw = r.city.w(x, z); const lawn = cw > 0.1 && r.city.land(x + r.ox, z + r.oz, 0) > 0.5; if (cw > 0.1 && (hash(q + 0.83) < cw * (lawn ? 0.55 : 0.88) || r.city.blocked(x + r.ox, z + r.oz, 2.6))) continue; if (cw > 0.4) { if (h < 0.5) L.broad.push([x, y - 0.2, z, (0.8 + 0.5 * hash(q + 0.9)) * 0.72, h * 40, 0.82 + 0.36 * hash(q + 0.13)]); else if (h < 0.72) L.bush[Math.floor(hash(q + 0.21) * 4)].push([x, y - 0.1, z, 0.7, h * 40, 0.2, 0.28, 0.1]); continue; } }
       const e = 5, up = 1 / Math.hypot((r.ground(x + e, z) - y) / e, 1, (r.ground(x, z + e) - y) / e); town += tw / N;

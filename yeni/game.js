@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Net, P2PNet, MAX_PLAYERS, clean } from './net.js';
 import { Car, CAR } from './physics.js';
 import { makeSky } from './world.js';
-import { envGround, shadowOnlyHooks } from './look.js';
+import { envGround, shadowOnlyHooks, shadowTarget } from './look.js';
 import { makeTrafficCar, MODERN, streetPick } from './trafficcars.js';
 import { CARS, COLORS, LIVERIES, STAGES, tune, buildCar, loadCarModel, carModelReady, loadRoadModel, roadModelReady, setGloss, CUSTOM } from './cars.js';
 import { parseModel, modSave, modDelete, modLoadAll } from './mods.js';
@@ -23,6 +23,8 @@ import { album, sharePhoto } from './album.js';
 import { Journey, Voice, pilot, NEON, NEONTL, JOBS } from './journey.js';
 import { Tuner } from './tuner.js';
 import { WX } from './look.js';
+import { bake, rebake } from './bake.js';
+import { setRegion, GU } from './ground.js';
 import { wholeMap, STOPNAME } from './routemap.js';
 import { Birds } from './life.js';
 import { Snowfall, seaUniforms, backUniforms, setVillageGlow, rememberGlow } from './scenic.js';
@@ -52,6 +54,7 @@ renderer.localClippingEnabled = true;   // the in-car view cuts the car's own ca
 renderer.toneMapping = THREE.AgXToneMapping;      // filmic roll-off without ACES's oversaturated, cartoonish highlights
 renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+bake(renderer, quality !== 'low'); canvas.addEventListener('webglcontextrestored', () => setTimeout(rebake, 0));      // the close-up pictures of the ground
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x3f2c42, 150, 500);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2000);
@@ -189,7 +192,12 @@ function setTod(mode, force) {
   applyMood(Math.max(0, mood.c), Math.max(0, mood.v), true);
 }
 const _mw = [0, 0, 0];
-let snowK = 0;
+let snowK = 0, regT = 9;
+// the colours of earth and rock belong to the country one drives through
+function region() {
+  const r = canyon.route; if (r) { r.clim(sim.x, sim.z); setRegion(r.med, r.wet, r.g1 * 0.5 + 0.5, r.g2 * 0.5 + 0.5); GU.uO.value.set(r.ox, r.oz); }
+  else { const s = canyon.sAt(canyon.ni); setRegion(0.4, 0.35, 0.5 + 0.5 * Math.sin(s / 2300), 0.5 + 0.5 * Math.sin(s / 1700 + 2), 0); GU.uO.value.set(0, 0); }
+}
 function moodStep(dt) {
   if (loc !== 'canyon') { if (mood.c || mood.v) applyMood(0, 0); snowK = atm.now.snow; snowfall.update(dt, camera, snowK * 0.75, renderer.domElement.height); return; }
   const s = canyon.sAt(canyon.ni), g = scenicNear(s, 0); scenicW(s, 260, _mw);
@@ -316,7 +324,7 @@ function applyQuality() {
   canyon.opt.shadows = !lo; canyon.opt.dens = hi ? 1 : lo ? 0.4 : 0.7;
   renderer.shadowMap.enabled = !lo; sun.castShadow = !lo;
   if (car) car.flash.visible = !lo;
-  { const sz = hi ? 2048 : 1536; if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); sun.shadow.map?.dispose(); sun.shadow.map = null; } }
+  { const sz = hi ? 2048 : 1536; if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); shadowTarget(sun); } }
   { const n = hi && devicePixelRatio < 2 ? 4 : 2; for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== n) { t.samples = n; t.dispose(); } }   // dense phone screens need less smoothing
   bloom.strength = hi ? 0.55 : 0.5;
   applyFog(); if (canyon.route && (quality === 'low') === !!extras.grass) setGrass();
@@ -1017,6 +1025,7 @@ function around(dt, inCar) {
     if (on > 0.02) { for (const c of canyon.traffic) if (c.obj && !c.dyn && c.obj.root.visible) { const y = c.obj.root.position.y, sl = (canyon.yAt(c.s + c.dir * 6) - canyon.yAt(c.s - c.dir * 6)) / 12; lamps.car(c.x, y, c.z, c.psi, c.len, c.wid, sl, cam, on, wet); }
       if (canyon.far2) { const M = canyon.far2.mesh.instanceMatrix.array; for (let i = 0; i < canyon.far2.mesh.count; i++) { const e = i * 16; lamps.car(M[e + 12], M[e + 13], M[e + 14], Math.atan2(M[e + 8], M[e + 10]), 4.4, 1.8, 0, cam, on, 0, 1, false); } } }
     if (car && !inCar && (on > 0.02 || wet > 0.3)) lamps.car(sim.x, carY, sim.z, sim.psi, 4.3, 1.75, -tiltP, cam, Math.max(on, 0.2) * (lightsOn || myBrake ? 1 : 0), wet * 0.4 * (0.3 + 0.7 * on), myBrake ? 2.2 : 0.8, false);
+    if ((regT += dt) > 0.4) { regT = 0; region(); }
     const x = extras; if (x.far) x.far.update(sim.x, sim.z, !x.far.at); if (x.town) x.town.update(on * (0.4 + 0.6 * atm.n), 7000 * (1 - 0.9 * Math.min(1, atm.now.fog)), renderer.getPixelRatio() * 1.5); if (x.wind) x.wind.update(sim.x, sim.z, dt, WX.wxB.value.y, lamps, dark);
     if (x.life) x.life.update(canyon.sAt(canyon.ni), dt, { hour: atm.live ? atm.hour : { day: 13, dusk: 18.6, night: 1 }[atm.time] ?? 13, wind: WX.wxB.value.y, rain: atm.now.rain, dark, fog: atm.now.fog, cloud: atm.now.cloud }, scene.fog.color, lamps);
     if (x.grass) { gLight.sun.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI * 0.85 * (1 - 0.9 * tunF)); gLight.amb.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.1); x.grass.update(walk.on ? walk.x : sim.x, walk.on ? walk.z : sim.z, dt, x.grass.i0 === null ? 60 : 0.8, { wind: WX.wxB.value.y, snow: atm.white }, gLight); }
