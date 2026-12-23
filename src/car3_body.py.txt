@@ -73,7 +73,7 @@ class Body:
             xi = W['track'] - W['w'] / 2 - 0.075
             b.cuts.append(lambda x, y, z, zw=zw: np.maximum(np.sqrt((z - zw) ** 2 + (y - b.R) ** 2) - b.Ra, xi - x))
     def cabin(b):
-        S = b.S; z1 = b.g_ws(np.array(b.G['ws'][0][1])) - 0.04; z0 = S.get('cab0', float(b.g_rs(np.array(b.G['rs'][0][1])) + 0.12)); fl = S.get('floor', 0.27)
+        S = b.S; z1 = S.get('cab1', b.g_ws(np.array(b.G['ws'][0][1])) - 0.04); z0 = S.get('cab0', float(b.g_rs(np.array(b.G['rs'][0][1])) + 0.12)); fl = S.get('floor', 0.27)
         b.cab = (z0, float(z1), fl)
         b.cuts.append(lambda x, y, z: smax(b.skin(x, y, z) + 0.032, np.maximum(np.maximum(z - z1, z0 - z), fl - y), 0.03))
     def ws_poly(b, front=True, m=0.045, top=0.04, bot=0.0, r=0.035):
