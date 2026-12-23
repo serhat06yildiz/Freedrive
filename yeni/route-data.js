@@ -4,7 +4,7 @@
 //   features   OpenFreeMap vector tiles  tunnels, bridges, places, woods, water (Overpass if they fail)
 // Coordinates are [lon, lat]; distances in metres.
 import { readTile } from './mvt.js';
-import { tradeOf, tidy } from './signs.js';
+import { tradeOf, tidy, roadside } from './signs.js';
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
 const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const FREEMAP = 'https://tiles.openfreemap.org/planet';
@@ -307,22 +307,24 @@ async function cityTile(out, x, y) {
     if (out.lines.length > n0) out.tiles.add(x + '/' + y);      // a tile without a single road is no better than none
 }
 // ---------------------------------------------------------------- businesses along the open road
-// Between the towns only the rough map is loaded. Where restaurants, hotels and shops stand right on the road there, the detailed tile
-// under them is fetched as well: with it come their names, their buildings and the lanes that lead to them. Returns the city data, larger.
-const ROADTILES = 24;
+// Between the towns only the rough map is loaded. The detailed tiles under the road are looked through there for restaurants, hotels and
+// shops standing right on it; a tile that has some is taken in full: with it come their names, their buildings and the lanes that lead
+// to them. Returns the city data, larger.
+const ROADTILES = 28, LOOK = 180;
 export async function fetchRoadside(coords, city, onStep) {
-  if (city && tilesAlong(coords, 14, 60).every(([x, y]) => city.tiles.has(x + '/' + y))) return city;
-  const line = roughLine(coords), z = 14, key = (at) => Math.floor(TX(at[0], z)) + '/' + Math.floor(TY(at[1], z));
-  const q = `[out:json][timeout:20];(nwr(around:70,${line})[amenity~"^(restaurant|cafe|fast_food)$"][name];nwr(around:90,${line})[tourism~"^(hotel|motel)$"][name];nwr(around:50,${line})[shop][name];);out tags center 1400;`, slot = slotOf('yolustu', q); let S = null;
-  try { const c = await caches.open(STORE), h = await c.match(slot); if (h) S = await h.json(); } catch { /* no storage */ }
-  if (!S) for (const url of OVERPASS.slice(0, 2)) {
-    try { const d = await getJson(url, { timeout: 9000, method: 'POST', body: new URLSearchParams({ data: q }) }); if (!Array.isArray(d.elements)) continue; S = d.elements.map((e) => [e.lon ?? e.center?.lon, e.lat ?? e.center?.lat]).filter((p) => p[0] !== undefined); try { await (await caches.open(STORE)).put(slot, new Response(JSON.stringify(S))); } catch { /* no storage */ } break; } catch { /* the next one */ }
-  }
-  if (!S?.length) return city; const n = new Map(); for (const p of S) { const k = key(p); if (!city?.tiles.has(k)) n.set(k, (n.get(k) || 0) + 1); }
-  // spread along the whole way: from each stretch the tile with most of them
-  const all = [...n].sort((a, b) => b[1] - a[1]), want = all.slice(0, ROADTILES); if (!want.length) return city;
+  const z = 14, tpl = JSON.parse(localStorage.getItem('fd-freemap') || 'null')?.[0]; if (!tpl) return city; let W = tilesAlong(coords, z, 70).filter(([x, y]) => !city?.tiles.has(x + '/' + y)); if (!W.length) return city;
+  if (W.length > LOOK) { const f = W.length / LOOK; W = Array.from({ length: LOOK }, (_, i) => W[Math.floor(i * f)]); }
+  // the road as points 25 m apart, by tile, in tiles
+  const at = new Map(), m = 40075016.7 * Math.cos(coords[0][1] * Math.PI / 180) / 2 ** z; for (let i = 1; i < coords.length; i++) { const ax = TX(coords[i - 1][0], z), ay = TY(coords[i - 1][1], z), bx = TX(coords[i][0], z), by = TY(coords[i][1], z), n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * m / 25)); for (let k = 0; k < n; k++) { const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n; for (const q of new Set([-0.05, 0.05].flatMap((u) => [-0.05, 0.05].map((v) => Math.floor(x + u) + '/' + Math.floor(y + v))))) { const l = at.get(q); if (l) l.push([x, y]); else at.set(q, [[x, y]]); } } }
+  const found = [], far = 85 / m; let stop = false; const over = setTimeout(() => { stop = true; }, 14000);
+  await pool(W, 7, async ([x, y]) => {
+    const P = at.get(x + '/' + y); if (!P || stop) return; let buf; try { buf = await kept(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), 'arrayBuffer', { timeout: 8000 }); } catch { return; } let n = 0;
+    for (const L of readTile(buf, ['poi'])) for (const f of L.features) { const p = f.props, c = tradeOf(p.class, p.subclass), g = f.rings[0]?.[0]; if (!c || !roadside(c) || !g || !(p['name:tr'] || p.name)) continue; const u = x + g[0] / L.extent, v = y + g[1] / L.extent; if (u < x || v < y || u >= x + 1 || v >= y + 1) continue; if (P.some((q) => Math.hypot(q[0] - u, q[1] - v) < far)) n++; }
+    if (n) found.push([x, y, n]);
+  }, onStep); clearTimeout(over);
+  if (!found.length) return city; found.sort((a, b) => b[2] - a[2]);
   const out = city || { z, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], biz: [], fuel: [], ground: new Map(), bytes: 0, cut: 0 };
-  await pool(want, 5, ([k]) => cityTile(out, ...k.split('/').map(Number)), onStep); return out.tiles.size ? out : null;
+  await pool(found.slice(0, ROADTILES), 5, ([x, y]) => cityTile(out, x, y)); return out.tiles.size ? out : null;
 }
 // ---------------------------------------------------------------- how high the houses are, seen from space
 // The Copernicus surface model (radar satellites, 2011-2014, 30 m) lies on the roofs, not on the ground. It is too coarse to measure one house,
