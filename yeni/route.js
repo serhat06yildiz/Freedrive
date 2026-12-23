@@ -490,7 +490,7 @@ export class RouteLand {
     let cov = Math.min(1, 0.76 * med + 0.98 * wet + 0.6 * dry + 0.24 * green + 0.3 * (n - 0.5)); c[3] = cov;
     if (wood < 0) { c[0] = 0.09; c[1] = 0.19; c[2] = 0.2; c[3] = 0; return; }                // a river or lake seen from the road
     mix(0.22, 0.25, 0.11, wood * 0.8); mix(0.5, 0.47, 0.38, town * 0.45); cov += (0.9 - cov) * wood * 0.6 - cov * town * 0.4;
-    const wild = Math.max(farm, ss(0.985, 0.996, up) * 0.85 * ss(-0.75, -0.2, r.g4 + 0.45 * green)); let fl = 0;
+    const wild = Math.max(farm, ss(0.985, 0.996, up) * 0.9 * ss(-1.15, -0.55, r.g4 + 0.45 * green)); let fl = 0;
     if (farm > 0.05 || (up > 0.985 && real < 900 && wood < 0.2 && town < 0.3 && a > 20)) {
       field(x, z); const q = field.id, F = FIELDS, k = Math.floor(q * 97) % 8, A = F.med[k], B = F.wet[k], D = F.dry[k]; fl = wild; const v = 0.88 + 0.24 * ((q * 731) % 1);
       mix((A[0] * med + B[0] * wet + D[0] * dry) * v, (A[1] * med + B[1] * wet + D[1] * dry) * v, (A[2] * med + B[2] * wet + D[2] * dry) * v, wild);
@@ -523,7 +523,7 @@ export class RouteLand {
     // groves planted in rows, and poplars along the edge of a field: the hand of man is a straight line
     { const D1 = 0.9023, D2 = 0.4311, U0 = 64, V0 = 46, cx = (ax + 0.5) * S, cz = (az + 0.5) * S, cu = (cx * 0.9 + cz * 0.43) / U0, cv = (cz * 0.9 - cx * 0.43) / V0; r.clim(cx - r.ox, cz - r.oz); const med = r.med, wet = r.wet, dry = Math.max(0, 1 - med - wet);
       for (let fi = Math.floor(cu - 2.4); fi <= cu + 2.4; fi++) for (let fj = Math.floor(cv - 3.2); fj <= cv + 3.2; fj++) {
-        const id = h2(fi, fj), k = (id * 5381) % 1, gr = 0.3 * med + 0.1 * wet + 0.07 * dry, po = 0.05 * med + 0.09 * wet + 0.16 * dry; if (k > gr + po) continue; const row = k < gr, kind = (id * 977) % 1, st = row ? 8.5 : 3.6; yield;
+        const id = h2(fi, fj), k = (id * 5381) % 1, gr = 0.3 * med + 0.1 * wet + 0.07 * dry, po = (0.04 * med + 0.06 * wet + 0.1 * dry) * ss(-0.5, 0.7, r.g4); if (k > gr + po) continue; const row = k < gr, kind = (id * 977) % 1, st = row ? 8.5 : 3.6; yield;
         for (let a = 4; a < U0 - 3; a += st) for (let b = row ? 5 : 1.2; b < (row ? V0 - 3 : 2); b += st) {
           const u = (fi * U0 + a) / 0.9949, v = (fj * V0 + b) / 0.9949, X = u * 0.9 - v * 0.43, Z = u * 0.43 + v * 0.9; if (X < ax * S || X >= (ax + 1) * S || Z < az * S || Z >= (az + 1) * S) continue; const x = X - r.ox + (hash(X + Z) - 0.5) * 0.8, z = Z - r.oz + (hash(X - Z) - 0.5) * 0.8, y = r.ground(x, z);
           if (r.hit.a < r.hit.w + 5 || r.hit.sea > 0.2 || o[1] > 0.3 || o[2] > 0.3 || o[5] > 0.3 || y - SEA < 1.5 || y - SEA > (row ? 950 : 1500) || Math.abs(r.ground(x + 5, z) - y) > 1.1 || Math.abs(r.ground(x, z + 5) - y) > 1.1 || (r.city && r.city.w(x, z) > 0.1)) continue;

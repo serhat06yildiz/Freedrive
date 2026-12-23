@@ -3,7 +3,9 @@
 // Everything is placed through the Canyon's centre line (cy.at / cy.yAt) and the shared layout() of canyon.js.
 import * as THREE from 'three';
 import { sprout, settle } from './flora.js';
+import { Kit, canopy, looks, shop } from './station.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { scenicMats } from './scenic.js';
 
 const GREEN = '#0d6b3c', BLUE = '#1c4f9e';
 // The pictures of signs are kept for the next sign of the same kind, but only the last few dozen: a long road has hundreds.
@@ -317,7 +319,7 @@ function tickPlaza(cy, P, dt, me, meL) {
 export function tree(B, m, x, y, z, s = 1) {
   void m; const q = (B.seed ?? 0) + x * 3.1 + z * 1.7 + s * 97; sprout(B, ['mese', 'cinar', 'servi', 'cinar'][Math.floor(q * 7.3) & 3], x, y - 0.1, z, 5.6 * s, q);
 }
-export function buildRest(cy, grp, sR) {
+export function buildRest(cy, grp, sR, name = '') {
   const m = mats(cy), statics = grp.userData.statics || (grp.userData.statics = []), ticks = [];
   const lyC = cy.layout(sR), din = -(lyC.eR + 0.6), dout = -(lyC.rR - 0.6);
   const place = (o, s, d, yaw = 0) => { const p = cy.at(s, d); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3] + yaw; return p; };
@@ -328,25 +330,17 @@ export function buildRest(cy, grp, sR) {
     for (let x = -w / 2; x <= w / 2; x += 1.6) for (const a of [-l / 2, l / 2]) { const p = cy.at(s + a, d + x); statics.push({ x: p[0], z: p[2], r, name: 'Tesis' }); }
   };
   // fuel station: canopy, columns, two pump islands
-  const sF = sR - 50, dF = din - 15;
-  add(sF, dF, 0, (b) => {
-    b.box(m.canopy, 13, 0.9, 24, 0, 5.4, 0); b.box(m.green, 13.1, 0.35, 24.1, 0, 5.05, 0); b.box(m.under, 12, 0.04, 22, 0, 4.88, 0);
-    for (const x of [-4.5, 4.5]) for (const z of [-8, 8]) b.box(m.steel, 0.4, 5, 0.4, x, 2.5, z);
-    for (const x of [-3, 3]) { b.box(m.white, 1.3, 0.2, 9, x, 0.1, 0); for (const z of [-2.5, 2.5]) { b.box(m.pump, 0.7, 1.7, 1.0, x, 1.05, z); b.box(m.green, 0.72, 0.3, 1.02, x, 1.75, z); } }
-  });
+  const sF = sR - 50, dF = din - 15, LK = looks(name, sR), at = (s, d) => { const o = new THREE.Group(); place(o, s, d); grp.add(o); o.userData.c = [o.position.x, o.position.z]; return o; };
+  canopy(cy, at(sF, dF), LK, 6.5, 12, [-3, 3], [-2.5, 2.5], 4.95);
   for (const x of [-3, 3]) for (const z of [-2.5, 2.5]) { const p = cy.at(sF + z, dF + x); statics.push({ x: p[0], z: p[2], r: 0.7, name: 'Pompa' }); }
   for (const x of [-4.5, 4.5]) for (const z of [-8, 8]) { const p = cy.at(sF + z, dF + x); statics.push({ x: p[0], z: p[2], r: 0.35, name: 'Kolon' }); }
   // market + tea house: glass front facing the road
   const sM = sR + 28, dM = dout + 6;
-  add(sM, dM, 0, (b) => {
-    b.box(m.wall, 10, 4.4, 28, 0, 2.2, 0); b.box(m.canopy, 11.5, 0.5, 29, 0.6, 4.6, 0);
-    b.box(m.glassLit, 0.1, 2.8, 22, 5.02, 1.5, 0);
-    for (let z = -11; z <= 11; z += 2.75) b.box(m.steel, 0.14, 2.9, 0.12, 5.08, 1.5, z);
-    b.box(m.green, 0.2, 0.9, 16, 5.85, 4.3, 0);
-  });
+  shop(cy, at(sM, dM), LK, 10, 28, 4.5, ['MARKET  ·  ÇAY OCAĞI  ·  RESTORAN  ·  WC', 'LOKANTA  ·  MARKET  ·  ÇAY BAHÇESİ', 'RESTORAN  ·  HEDİYELİK  ·  WC'][LK.h % 3]);
   ring(sM, dM, 10, 28, 0.9);
-  const mt = canvasTex('market', 1024, 64, (g, w, h) => { g.fillStyle = '#0d6b3c'; g.fillRect(0, 0, w, h); text(g, 'MARKET  ·  ÇAY OCAĞI  ·  RESTORAN  ·  WC', w / 2, 34, 36); });
-  { const o = new THREE.Group(); place(o, sM, dM + 5.97, Math.PI / 2); const f = new THREE.Mesh(new THREE.PlaneGeometry(15.6, 0.86), signMat(mt)); f.position.set(0, 4.3, 0); o.add(f); grp.add(o); }
+  // tables under parasols in front of it, playground at the end
+  { const o = at(sM, dM + 9.4), k = new Kit(cy, o), wood = [0.42, 0.26, 0.15]; for (let i = 0; i < 5; i++) { const z = -11 + i * 5.2, x = (i % 2) * 1.4 - 0.4; k.box(wood, 1.0, 0.06, 1.0, x, 0.74, z); k.box([0.2, 0.2, 0.21], 0.1, 0.72, 0.1, x, 0.36, z); for (const [e, f] of [[-0.85, 0], [0.85, 0], [0, -0.85], [0, 0.85]]) { k.box(LK.cb, 0.4, 0.05, 0.4, x + e, 0.45, z + f); k.box([0.2, 0.2, 0.21], 0.06, 0.44, 0.06, x + e, 0.22, z + f); } k.post([0.7, 0.7, 0.68], 0.035, 2.5, x, 0, z, 6); const g = new THREE.ConeGeometry(1.5, 0.55, 8, 1, true); g.translate(x, 2.45, z); k.B.add(scenicMats(cy).plain, g, i % 2 ? LK.ca : [0.86, 0.83, 0.75]); }
+    k.box([0.75, 0.2, 0.15], 0.1, 2.2, 0.1, 0, 1.1, 17); k.box([0.75, 0.2, 0.15], 0.1, 2.2, 0.1, 0, 1.1, 20); k.box([0.2, 0.4, 0.65], 0.1, 0.1, 3.1, 0, 2.2, 18.5); for (const z of [17.8, 19.2]) { k.box([0.15, 0.15, 0.16], 0.03, 1.5, 0.03, 0, 1.45, z - 0.2); k.box([0.15, 0.15, 0.16], 0.03, 1.5, 0.03, 0, 1.45, z + 0.2); k.box([0.85, 0.65, 0.1], 0.25, 0.05, 0.5, 0, 0.7, z); } k.done(); }
   // a small mosque (mescit) with a dome and a slim minaret
   const sQ = sR + 72, dQ = dout + 6;
   add(sQ, dQ, 0, (b) => {

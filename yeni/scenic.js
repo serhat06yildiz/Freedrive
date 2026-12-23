@@ -27,7 +27,7 @@ function fuse(list) {
   out.computeBoundingSphere(); return out;
 }
 // geometry buckets per material, with a flat colour per piece
-class Bucket {
+export class Bucket {
   constructor() { this.m = new Map(); }
   add(mat, g, col = [1, 1, 1]) {
     g = g.index ? g.toNonIndexed() : g;

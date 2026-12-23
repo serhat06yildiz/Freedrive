@@ -10,7 +10,8 @@ import { buildGore, partedAt, peelWide } from './peel.js';
 import { mats as houseMats } from './houses.js';
 import { powerLine, radarIn } from './scenery.js';
 import { buildView, viewSigns, viewWarm } from './views.js';
-import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, Bucket, SIGNS, buildPlaza, buildRest, canvasTex, fuelIcon, tree } from './highway.js';
+import { Kit, bandTex, canopy, extras, looks, shop, totemTex } from './station.js';
+import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, Bucket, SIGNS, buildPlaza, buildRest, canvasTex, fuelIcon } from './highway.js';
 
 const CH = 50, DS = 2, BLUE = '#1c4f9e', GREEN = '#0d6b3c', WHITE = '#f4f4f0';
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -94,7 +95,7 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
   powerLine(cy, rt, s0, s1, grp, add); radarIn(cy, rt, s0, s1, grp); yield 'poles';
   yield* buildSide(cy, rt, Math.round(s0 / 100), add);
   { const R = [], W = []; for (const c of closures(rt, s0, s1)) for (const sg of [1, -1]) for (let d = -c.w, i = 0; d < c.w; d += 1.5, i++) cy._box(i % 2 ? R : W, c.s + d + 0.7, sg * (cy.railS(c.s + d, sg) + 0.35), 0.5, 0.85, 1.42, 0); if (W.length) { add(merge(W), signMats(cy).white); add(merge(R), signMats(cy).red); } }
-  for (const q of rt.stops) if (q.s >= s0 && q.s < s1) { if (q.kind === 'view') { yield* buildView(cy, grp, q, rt); continue; } if (q.kind === 'toll') buildPlaza(cy, grp, q.s); else if (q.kind === 'rest') { buildRest(cy, grp, q.s); totem(cy, grp, q.s - 82, q.name); fascia(cy, grp, q.s - 50, -(cy.layout(q.s).eR + 15.6), 6.5, 12, 5.42, 0.92, q.name); } else if (q.kind === 'fuel') filling(cy, grp, q); else gantry(cy, grp, q.s, SIGNS.hgsFree()); yield q.kind; }
+  for (const q of rt.stops) if (q.s >= s0 && q.s < s1) { if (q.kind === 'view') { yield* buildView(cy, grp, q, rt); continue; } if (q.kind === 'toll') buildPlaza(cy, grp, q.s); else if (q.kind === 'rest') { buildRest(cy, grp, q.s, q.name); totem(cy, grp, q.s - 82, q.name, looks(q.name, q.s)); { const L = looks(q.name, q.s), p = cy.at(q.s - 50, -(cy.layout(q.s).eR + 15.6)), o = new THREE.Group(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3]; o.userData.c = [p[0], p[2]]; fascia(o, L, 6.5, 12, BAND[L.k] + 0.2, L.k === 1 ? 0.62 : 0.84, q.name); grp.add(o); } } else if (q.kind === 'fuel') filling(cy, grp, q); else gantry(cy, grp, q.s, SIGNS.hgsFree()); yield q.kind; }
   yield* buildScenic(cy, grp, k0, s0, s1, {}); yield 'village';
 }
 
@@ -147,26 +148,27 @@ function* trench(cy, rt, k0, runs, add) {
 
 // ---------------------------------------------------------------- filling stations
 // the tall sign at the way in, readable from far off
-function totem(cy, grp, s, name) {
-  const m = signMats(cy), o = new THREE.Group(), p = cy.at(s, -(cy.layout(s).eR + 2.6)), B = new Bucket(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3] + Math.PI; B.box(m.steel, 0.3, 9, 0.3, -0.85, 4.5, 0); B.box(m.steel, 0.3, 9, 0.3, 0.85, 4.5, 0); B.box(m.canopy, 2.5, 5.2, 0.34, 0, 6.6, 0); B.flush(o);
-  const t = canvasTex('totem' + name, 256, 532, (g, w, h) => { g.fillStyle = GREEN; g.fillRect(0, 0, w, h); fuelIcon(g, w / 2, 90, 1.9); g.fillStyle = '#fff'; g.fillRect(16, 185, w - 32, 4); const L = (name || 'AKARYAKIT').split(/\s+/).reduce((a, x) => { if (a.length && (a[a.length - 1] + ' ' + x).length < 12) a[a.length - 1] += ' ' + x; else a.push(x); return a; }, []).slice(0, 3); L.forEach((x, i) => fitText(g, up(x), w / 2, 232 + i * 46, 42, w - 30)); fitText(g, 'BENZİN', 22, 404, 34, 200, 'left'); fitText(g, 'MOTORİN', 22, 448, 34, 200, 'left'); fitText(g, 'LPG', 22, 492, 34, 200, 'left'); });
-  for (const r of [0, Math.PI]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 5), signMat(t)); f.position.set(0, 6.6, r ? -0.18 : 0.18); f.rotation.y = r; o.add(f); } o.userData.c = [p[0], p[2]]; grp.add(o); (grp.userData.statics ||= []).push({ x: p[0], z: p[2], r: 1, name: 'Tabela' });
+function totem(cy, grp, s, name, L = looks(name, s)) {
+  const o = new THREE.Group(), p = cy.at(s, -(cy.layout(s).eR + 2.6)), k = new Kit(cy, o), D = [0.13, 0.135, 0.14]; o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3] + Math.PI;
+  if (L.k === 1) { k.box(D, 0.5, 9.2, 0.36, -1.5, 4.6, 0); k.box(L.ca, 0.16, 9.3, 0.4, -1.8, 4.65, 0); } else for (const x of [-0.85, 0.85]) k.box(D, 0.3, 9, 0.3, x, 4.5, 0); k.box(D, 2.62, 5.3, 0.32, 0, 6.6, 0); if (L.k !== 1) k.box(L.cb, 2.7, 0.16, 0.42, 0, 9.3, 0); k.box([0.5, 0.49, 0.47], 2.9, 0.3, 1.1, 0, 0.12, 0); k.done();
+  const ls = (name || 'AKARYAKIT').split(/\s+/).reduce((a, x) => { if (a.length && (a[a.length - 1] + ' ' + x).length < 12) a[a.length - 1] += ' ' + x; else a.push(x); return a; }, []).slice(0, 3).map(up), t = totemTex(L, name, fitText, ls);
+  for (const r of [0, Math.PI]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 5), signMat(t)); f.position.set(0, 6.6, r ? -0.17 : 0.17); f.rotation.y = r; o.add(f); } o.userData.c = [p[0], p[2]]; grp.add(o); (grp.userData.statics ||= []).push({ x: p[0], z: p[2], r: 1, name: 'Tabela' });
 }
 // the station's name round the roof over the pumps: on the side to the road and on both ends, where one drives up. hx, hz: half its size, y: middle of the band
-function fascia(cy, grp, s, d, hx, hz, y, h, name) {
-  if (!name) return; const p = cy.at(s, d), o = new THREE.Group(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3]; o.userData.c = [p[0], p[2]]; const t = canvasTex('sacak' + name, 1024, 96, (g, w, k) => { g.fillStyle = GREEN; g.fillRect(0, 0, w, k); g.fillStyle = '#f2c84b'; g.fillRect(0, k - 9, w, 9); fuelIcon(g, 60, 42, 0.72); fitText(g, name, w / 2 + 40, 45, 62, w - 190); }), m = signMat(t);
-  for (const [w, x, z, r] of [[Math.min(hz * 1.7, h * 10.6), hx + 0.06, 0, Math.PI / 2], [Math.min(hx * 1.9, h * 10.6), 0, hz + 0.06, 0], [Math.min(hx * 1.9, h * 10.6), 0, -hz - 0.06, Math.PI]]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 10.67), m); f.position.set(x, y, z); f.rotation.y = r; o.add(f); } grp.add(o);
+export function fascia(o, L, hx, hz, y, h, name) {
+  if (!name) return; const m = signMat(bandTex(L, name, fitText));
+  for (const [w, x, z, r] of [[Math.min(hz * 1.7, h * 10.6), hx + 0.16, 0, Math.PI / 2], [Math.min(hx * 1.9, h * 10.6), 0, hz + 0.16, 0], [Math.min(hx * 1.9, h * 10.6), 0, -hz - 0.16, Math.PI]]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 10.67), m); f.position.set(x, y, z); f.rotation.y = r; o.add(f); }
 }
+const BAND = [5.22, 5.41, 5.82];      // where that band lies on the three shapes of roof
 function filling(cy, grp, q) {
-  const m = signMats(cy), S = grp.userData.statics || (grp.userData.statics = []), s = q.s, l = cy.layout(s), din = -(l.eR + 0.6), sm = q.small, dF = din - (sm ? 7.4 : 9), dM = -(l.rR - (sm ? 3.6 : 4.2)), sS = s + (sm ? 21 : 2);
-  const put = (s1, d, f) => { const o = new THREE.Group(), p = cy.at(s1, d), b = new Bucket(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3]; f(b); b.flush(o); o.userData.c = [p[0], p[2]]; grp.add(o); return o; }, stop = (s1, d, r, name) => { const p = cy.at(s1, d); S.push({ x: p[0], z: p[2], r, name }); };
-  put(s, dF, (b) => { b.box(m.canopy, 11, 0.8, 19, 0, 5.2, 0); b.box(m.green, 11.1, 0.32, 19.1, 0, 4.92, 0); b.box(m.under, 10, 0.04, 17, 0, 4.74, 0); for (const z of [-6.5, 6.5]) b.box(m.steel, 0.42, 4.9, 0.42, 0, 2.45, z); b.box(m.white, 1.3, 0.2, 15, 0, 0.1, 0); for (const z of [-4, 0, 4]) { b.box(m.pump, 0.7, 1.7, 1.0, 0, 1.05, z); b.box(m.green, 0.72, 0.3, 1.02, 0, 1.75, z); } });
+  const S = grp.userData.statics || (grp.userData.statics = []), s = q.s, l = cy.layout(s), din = -(l.eR + 0.6), sm = q.small, dF = din - (sm ? 7.4 : 9), dM = -(l.rR - (sm ? 3.6 : 4.2)), sS = s + (sm ? 21 : 2), L = looks(q.name, s);
+  const at = (s1, d) => { const o = new THREE.Group(), p = cy.at(s1, d); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3]; o.userData.c = [p[0], p[2]]; grp.add(o); return o; }, stop = (s1, d, r, name) => { const p = cy.at(s1, d); S.push({ x: p[0], z: p[2], r, name }); };
+  const o = at(s, dF); canopy(cy, o, L, 5.5, 9.5, [0], [-4, 0, 4]); fascia(o, L, 5.5, 9.5, BAND[L.k], L.k === 1 ? 0.62 : 0.84, q.name);
   for (const z of [-7, -5.5, -4, -2, 0, 2, 4, 5.5, 7]) stop(s + z, dF, 0.7, 'Pompa');
-  const sh = put(sS, dM, (b) => { b.box(m.wall, 6, 3.8, 15, 0, 1.9, 0); b.box(m.canopy, 7.2, 0.4, 16, 0.4, 4, 0); b.box(m.glassLit, 0.1, 2.5, 12, 3.02, 1.4, 0); for (let z = -6; z <= 6; z += 2.4) b.box(m.steel, 0.12, 2.6, 0.1, 3.07, 1.4, z); });
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.7), signMat(canvasTex('fuelshop', 768, 60, (g, w, h) => { g.fillStyle = GREEN; g.fillRect(0, 0, w, h); text(g, 'MARKET  ·  ÇAY  ·  WC', w / 2, 32, 36); }))); f.position.set(4.02, 4.0, 0); f.rotation.y = Math.PI / 2; sh.add(f);
+  shop(cy, at(sS, dM), L, 6, 15, 3.8, ['MARKET  ·  ÇAY  ·  WC', 'MARKET  ·  KAFE', 'MARKET  ·  OTO YIKAMA'][L.h % 3]);
   for (let z = -7; z <= 7; z += 1.6) stop(sS + z, dM + 2.6, 0.9, 'Market');
-  for (const z of sm ? [-20] : [-26, 27]) { put(s + z, dM + 1, (b) => tree(b, m, 0, 0, 0, 0.85)); stop(s + z, dM + 1, 0.4, 'Ağaç'); put(s + z * 0.8, din - 3.5, (b) => { b.box(m.steel, 0.14, 7, 0.14, 0, 3.5, 0); b.box(m.steel, 1.6, 0.1, 0.1, -0.7, 7, 0); b.box(cy.mats.lampHead, 0.6, 0.12, 0.3, -1.3, 6.92, 0); }); }
-  totem(cy, grp, s - (sm ? 27 : 38), q.name); fascia(cy, grp, s, dF, 5.5, 9.5, 5.22, 0.84, q.name);
+  const X = []; for (const z of sm ? [-20] : [-26, 27]) { X.push(['agac', dM + 1 - dF, z], ['lamba', din - 3.5 - dF, z * 0.8]); stop(s + z, dM + 1, 0.4, 'Ağaç'); } if (!sm) { X.push(['hava', dM + 1.6 - dF, 13.5], ['saksi', dM + 2 - dF, -14]); stop(s + 13.5, dM + 1.6, 0.6, 'Hava'); stop(s - 14, dM + 2, 1, 'Saksı'); }
+  extras(cy, at(s, dF), L, X); totem(cy, grp, s - (sm ? 27 : 38), q.name, L);
 }
 
 // ---------------------------------------------------------------- signs
