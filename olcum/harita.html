@@ -2,7 +2,7 @@
 <script>const oo=document.getElementById("o"),say=s=>{oo.textContent+="\n"+s};addEventListener("error",e=>say("HATA "+e.message+" "+(e.filename||"").split("/").pop()+":"+e.lineno));addEventListener("unhandledrejection",e=>say("RED "+(e.reason&&e.reason.stack||e.reason)))</script>
 <script type="module">
 const cw=console.warn;console.warn=(...a)=>{say('uyari '+a.map(x=>x&&x.message||x).join(' ').slice(0,160));cw(...a)};
-import * as T from './oyun/trip.js'; import { risen, told } from './oyun/houses.js';
+import * as T from './oyun1798055707/trip.js'; import { risen, told } from './oyun1798055707/houses.js';
 const q=new URLSearchParams(location.search),A=(q.get('a')||'39.886,32.66').split(',').map(Number),B=(q.get('b')||'39.905,32.755').split(',').map(Number);
 const W=880,H=520,cv=(t)=>{const c=document.createElement('canvas');c.width=W;c.height=H;c.style.display='block';document.body.prepend(c);const g=c.getContext('2d');g.fillStyle='#cfd6bd';g.fillRect(0,0,W,H);return g};oo.textContent='';
 const at=(q.get('c')||q.get('a')).split(',').map(Number),SC=+(q.get('s')||0.75);
