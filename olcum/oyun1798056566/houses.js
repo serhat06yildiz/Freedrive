@@ -53,8 +53,10 @@ export function read(b, q) {
     const n = T0.fl || T0.m / 3.05; b.why = told(b.h) ? 'harita' : 'ikiz'; if (t === 'depo' && n >= 4) t = 'ofis'; if (t === 'avm' && b.kind !== 'avm' && n >= 6) t = trade ? 'ofis' : 'apt'; if ((t === 'villa' || t === 'sira') && n > 4) t = 'apt';
     const h = FH[t] || 3.05; f = T0.fl ? T0.fl : Math.max(1, Math.round(T0.m / h)); if (t === 'avm') f = Math.min(f, T0.fl ? 5 : 6); if (t === 'depo') f = Math.min(f, 2); if (t === 'okul') f = Math.min(f, 10); if (t === 'sundurma' || t === 'kulube') f = Math.min(f, 2);
   } else if (q.guess > 0) {
-    // the satellites' guess, a little of what the shape suggests, and the houses near by that are known to the map
-    let n = Math.exp(0.8 * Math.log(risen(q.guess)) + 0.2 * Math.log(Math.max(1, f))); if (q.known.length > 1) n = Math.exp(0.45 * Math.log(n) + 0.55 * Math.log(q.known.slice().sort((x, y) => x - y)[q.known.length >> 1])); if (q.other) n = Math.exp(0.65 * Math.log(n) + 0.35 * Math.log(q.other)); b.why = 'uydu2';
+    // the satellites' guess, a little of what the shape suggests, what the older way says, and the houses of that size near by that are known
+    // to the map: the more of them there are and the less they differ, the more they count
+    const v = q.known.slice().sort((x, y) => x - y), m = v.length, L = Math.log; let n = 0.8 * L(risen(q.guess)) + 0.2 * L(Math.max(1, f)); if (m > 1) n = 0.45 * n + 0.55 * L(v[m >> 1]); if (q.other) n = 0.65 * n + 0.35 * L(q.other);
+    if (m > 2) { const u = 0.85 * Math.max(0, 1 - L((v[(m * 3) >> 2] + 0.5) / (v[m >> 2] + 0.5)) / 0.6) * Math.min(1, m / 8); n = (1 - u) * n + u * L(v[m >> 1]); } n = Math.exp(n); b.why = 'uydu2';
     if (t === 'depo' && n >= 5 && !say) t = 'ofis'; if (t === 'avm' && !b.kind && !say && q.guess > 24) t = trade ? 'ofis' : 'apt';
     if (t === 'avm') f = b.kind === 'market' ? Math.min(2, Math.max(1, Math.round(q.guess / 7))) : Math.max(1, Math.min(5, Math.round(q.guess / FH.avm))); else if (t === 'depo') f = q.guess > 10.5 ? 2 : 1; else if (t === 'okul') f = Math.max(1, Math.min(b.kind === 'hastane' ? 12 : 7, Math.round(n * 3.05 / FH.okul))); else if (t === 'dukkan') f = n > 2.7 ? 2 : 1; else if (t === 'kulube' || t === 'sundurma') f = 1;
     else {
