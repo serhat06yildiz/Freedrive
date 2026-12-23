@@ -158,9 +158,11 @@ export function bakeFar(R) {
   FM.customProgramCacheKey = () => near.customProgramCacheKey() + 'far';
   const bm = new THREE.MeshBasicMaterial({ map: near.map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.4, toneMapped: false });
   shoot = () => {
-    const sc = new THREE.Scene(), m = new THREE.Mesh(undefined, bm), old = R.getRenderTarget(), au = R.autoClear, cc = R.getClearColor(new THREE.Color()), ca = R.getClearAlpha(), cam = new THREE.OrthographicCamera(-1, 1, 1, 0, -20, 20); sc.add(m); R.autoClear = false; R.setClearColor(new THREE.Color(0.075, 0.1, 0.035), 0); rt.viewport.set(0, 0, N, N); R.setRenderTarget(rt); R.clear();
-    SHOTS.forEach(([k, v], i) => { const p = plant(k, v), b = box(p); m.geometry = p.g; cam.left = -b[0]; cam.right = b[0]; cam.top = b[1]; cam.bottom = 0; cam.updateProjectionMatrix(); rt.viewport.set((i % 8) * 128 + 2, (i >> 3) * 256 + 2, 124, 252); R.setRenderTarget(rt); R.render(sc, cam); });
-    rt.viewport.set(0, 0, N, N); R.setRenderTarget(old); R.autoClear = au; R.setClearColor(cc, ca);
+    // all of them in one go, each drawn into its own field of the sheet
+    const sc = new THREE.Scene(), gl = R.getContext(), old = R.getRenderTarget(), au = R.autoClear, cc = R.getClearColor(new THREE.Color()), ca = R.getClearAlpha(), cam = new THREE.OrthographicCamera(-1, 1, 1, 0, -20, 20); R.autoClear = true; R.setClearColor(new THREE.Color(0.075, 0.1, 0.035), 0);
+    SHOTS.forEach(([k, v], i) => { const p = plant(k, v), b = box(p), m = new THREE.Mesh(p.g, bm); m.scale.set(1 / b[0], 1 / b[1], 1); m.frustumCulled = false; m.onBeforeRender = () => gl.viewport((i % 8) * 128 + 2, (i >> 3) * 256 + 2, 124, 252); sc.add(m); });
+    R.setRenderTarget(rt); R.render(sc, cam); gl.viewport(0, 0, N, N);
+    R.setRenderTarget(old); R.autoClear = au; R.setClearColor(cc, ca);
   };
   shoot(); return FM;
 }

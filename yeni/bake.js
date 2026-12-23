@@ -49,6 +49,9 @@ const CLOUDS = `float puff(vec2 u, float n, float s){ return 1. - min(1., pow(wo
 void main(){ vec2 u = vUv, w = u + (vec2(fbm(u, 8., 61.), fbm(u, 8., 62.)) - .5) * .1; float big = fbm(u, 4., 63.); big = clamp((big - .5) * 1.7 + .5, 0., 1.);
   gl_FragColor = vec4(clamp(big * .6 + puff(w, 9., 64.) * .2 + puff(w, 19., 65.) * .12 + puff(w, 43., 66.) * .08, 0., 1.), puff(w, 11., 67.) * .5 + puff(w, 23., 68.) * .3 + puff(w, 51., 69.) * .2, clamp((fbm(vec2(u.x + big * .15, u.y), 5., 70.) - .5) * 1.6 + .5, 0., 1.), 1.); }`;
 const MAIN = (k) => `void main(){ vec4 a = S(vUv), b = S(vUv + vec2(px, 0.)), c = S(vUv + vec2(0., px)); vec2 g = clamp(vec2(b.w - a.w, c.w - a.w) / px * ${k}, -1., 1.); gl_FragColor = vec4(g * .5 + .5, clamp(a.x, 0., 1.), clamp(a.y, 0., 1.)); }`;
+// the same in two steps where the chip can hold exact heights: every point is worked out once instead of three times
+const ONCE = 'void main(){ gl_FragColor = S(vUv); }';
+const SLOPE = `precision highp float; uniform float px, k; uniform highp sampler2D t; void main(){ ivec2 n = textureSize(t, 0), i = ivec2(gl_FragCoord.xy); vec4 a = texelFetch(t, i, 0); vec2 g = vec2(texelFetch(t, ivec2((i.x + 1) % n.x, i.y), 0).w, texelFetch(t, ivec2(i.x, (i.y + 1) % n.y), 0).w) - a.w; gl_FragColor = vec4(clamp(g / px * k, -1., 1.) * .5 + .5, clamp(a.x, 0., 1.), clamp(a.y, 0., 1.)); }`;
 
 let done = null;
 export function bake(renderer, big) {
@@ -61,7 +64,16 @@ function paint() {
   const { renderer: R, big, T } = done, N = big ? 1024 : 512, cam = new THREE.OrthographicCamera(0, 1, 1, 0, -2, 2), sc = new THREE.Scene(), old = R.getRenderTarget(), au = R.autoClear; R.autoClear = true;
   const q = new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0), quad = new THREE.Mesh(q); quad.frustumCulled = false; sc.add(quad);
   const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
-  [[SOILS, 2.2], [ROCKS, 1.5], [ASPHS, 2.6]].forEach(([S, k], i) => { const m = new THREE.ShaderMaterial({ uniforms: { px: { value: 1 / N } }, vertexShader: vs, fragmentShader: COMMON + S + MAIN(k), depthTest: false, depthWrite: false }); quad.material = m; R.setRenderTarget(T[i][1]); R.render(sc, cam); m.dispose(); });
+  const draw = (to, fragmentShader, uniforms) => { const m = new THREE.ShaderMaterial({ uniforms: { px: { value: 1 / N }, ...uniforms }, vertexShader: vs, fragmentShader, depthTest: false, depthWrite: false }); quad.material = m; R.setRenderTarget(to); R.render(sc, cam); m.dispose(); };
+  let mid = null; const gl = R.getContext();
+  if (R.extensions.has('EXT_color_buffer_float')) {
+    mid = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, colorSpace: THREE.NoColorSpace }); R.setRenderTarget(mid);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { mid.dispose(); mid = null; }
+  }
+  [[SOILS, 2.2], [ROCKS, 1.5], [ASPHS, 2.6]].forEach(([S, k], i) => {
+    if (mid) { draw(mid, COMMON + S + ONCE); draw(T[i][1], SLOPE, { t: { value: mid.texture }, k: { value: k } }); } else draw(T[i][1], COMMON + S + MAIN(k));
+  });
+  if (mid) mid.dispose();
   { const m = new THREE.ShaderMaterial({ uniforms: { px: { value: 1 / 512 } }, vertexShader: vs, fragmentShader: COMMON + CLOUDS, depthTest: false, depthWrite: false }); quad.material = m; R.setRenderTarget(T[4][1]); R.render(sc, cam); m.dispose(); }
   // grass: the blades themselves, thousands of them, seen from above; every one is drawn again across the edges so the picture repeats
   const bg = new THREE.ShaderMaterial({ uniforms: { px: { value: 1 / N } }, vertexShader: vs, fragmentShader: COMMON + `void main(){ float m = fbm(vUv, 6., 3.), f = fbm(vUv, 60., 4.); gl_FragColor = vec4(.5, .5, .08 + .16 * m + .12 * f, .5); }`, depthTest: false, depthWrite: false }); quad.material = bg; quad.renderOrder = -1;
