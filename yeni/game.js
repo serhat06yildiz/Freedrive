@@ -501,7 +501,7 @@ async function setCar(i, ci = colorIdx, lv = livery) {
   if (cockpit) cockpit.dispose();
   cockpit = new Cockpit(d, car); cockpit.active = camMode === 2 && running;
   flames = car.tips.map((p) => new Flame(car.body, p));
-  carEnvMats = []; car.root.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m.envMap && !carEnvMats.some((q) => q[0] === m)) carEnvMats.push([m, m.envMapIntensity]); });
+  carEnvMats = []; car.root.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m.envMap && !m.userData.cab && !carEnvMats.some((q) => q[0] === m)) carEnvMats.push([m, m.envMapIntensity]); });
   sim.setParams(tuned.phys);
   audio?.send({ prof: tuned.sound, p: { limit: tuned.phys.rpmLimit } });
   applyShadowFlags(); setGloss(car.paint, quality === 'high'); car.flash.visible = quality !== 'low';
@@ -831,7 +831,7 @@ function updateHud(dt = 1 / 60) {
   if (loc === 'canyon' && canyon.route) tripHud();
   if (loc === 'track') setText('lap', 'Tur ' + (lap.start === null ? '–' : fmtT((performance.now() - lap.start) / 1000)) + '  ·  En iyi ' + fmtT(lap.best));
   if (!(hudN & 3)) miniHud();
-  drawTach(); if (hudN & 1) drawMap();
+  if (!hudCache.incar) drawTach(); if (hudN & 1) drawMap();
 }
 
 // ------------------------------------------------------------ camera + visuals
@@ -905,7 +905,8 @@ function visuals(dt, t) {
 
   // camera
   const foot = walk.on, inCar = running && camMode === 2 && cockpit && !photo.on && !foot;
-  if (cockpit) { cockpit.active = !!inCar; cockpit.update(dt, sim, wheelRange); }
+  if (cockpit) { cockpit.active = !!inCar; if (inCar) cockpit.update(dt, sim, wheelRange, dashInfo()); }
+  if (hudCache.incar !== !!inCar) { hudCache.incar = !!inCar; document.body.classList.toggle('incar', !!inCar); }
   const velAng = Math.atan2(sim.vx, sim.vz);
   const target = sim.speed > 3 && sim.u > 0 ? lerpAng(sim.psi, velAng, 0.55) : sim.psi;
   if (running) camYaw = lerpAng(camYaw, target, 1 - Math.exp(-dt * 3.5)); else camYaw += dt * 0.22;
@@ -931,7 +932,7 @@ function visuals(dt, t) {
     const beta = sim.speed > 3 ? Math.atan2(Math.sin(velAng - sim.psi), Math.cos(velAng - sim.psi)) : 0;
     headYaw += (Math.max(-0.5, Math.min(0.5, beta * 0.35 + (sim.delta || 0) * 0.25)) - headYaw) * Math.min(1, dt * 4);
     const fw = tmpV.set(Math.sin(sim.psi + headYaw), 0, Math.cos(sim.psi + headYaw));
-    look.copy(camera.position).addScaledVector(fw, 10); look.y -= 0.55;
+    look.copy(camera.position).addScaledVector(fw, 10); look.y -= 0.85;
     camPrev.ok = false;
   }
   if (camMode === 3 && running && !foot) cinema(dt); if (photo.on) photoCam(); else if (foot) { walk.cam(dt, camera, look); camPrev.ok = false; }
@@ -945,7 +946,7 @@ function visuals(dt, t) {
   if (!inCar && !photo.on && !foot && !(camMode === 3 && running)) { if (running) look.set(sim.x + Math.sin(sim.psi) * 1.3, 0.85 + carY, sim.z + Math.cos(sim.psi) * 1.3); else look.set(sim.x, 0.55 + carY, sim.z); }
   camera.lookAt(look);
   if (inCar) camera.rotateZ(-(car.body.rotation.z || 0) * 0.6);      // the cabin rolls with the body
-  fov += ((inCar ? 70 : 60) + Math.min(7, sim.speed * 0.14) - fov) * Math.min(1, dt * 3);
+  fov += ((inCar ? (camera.aspect > 1.4 ? 58 : 68) : 60) + Math.min(inCar ? 4 : 7, sim.speed * 0.14) - fov) * Math.min(1, dt * 3);
   const near = inCar ? 0.04 : 0.1;
   if (camera.near !== near) camera.near = near;
   camera.fov = photo.on ? photo.fov : foot ? (camera.aspect < 1 ? 72 : 58) : camMode === 3 && running ? cine.fov : fov; camera.updateProjectionMatrix();
@@ -1046,6 +1047,16 @@ function journeyStep(dt) {
 function miniHud() {
   if (loc !== 'canyon') return; const j = journey, h = atm.hour, t = atm.live ? String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') : TODNAME[atm.time]; setText('jlim', String(j.limit ?? '')); $('jlim').classList.toggle('over', !!j.over); setText('jinfo', t + (atm.pick !== 'acik' || atm.live ? '\n' + (atm.name() || WXNAME[atm.pick]) : '')); setText('jcash', '₺' + fmt(j.j.money)); { const q = canyon.route ? j.jobText() : null; $('jjob').hidden = !q; if (q) { setText('jjob', q[0]); $('jjob').classList.toggle('low', !!q[1]); } }
   const f = canyon.route && j.useFuel; $('jfuel').hidden = !f; if (f) { $('jfuel').firstElementChild.style.width = Math.round(j.j.fuel * 100) + '%'; $('jfuel').classList.toggle('low', j.j.fuel < 0.15); $('jfuel').classList.toggle('fill', !!j.pumping); } const sos = !!(f && j.empty && sim.speed < 1.5); if ($('sos').hidden === sos) $('sos').hidden = !sos;
+}
+
+// what the instruments of the car show besides the engine (cockpit.js)
+const two = (v) => String(Math.floor(v)).padStart(2, '0'), DI = { map: (g, w, h) => {
+  if (loc !== 'canyon') { g.fillStyle = '#10161d'; g.fillRect(0, 0, w, h); g.drawImage(map, 0, 0, map.width, map.height, (w - h) / 2, 0, h, h); return; }
+  canyon.drawMap(g, w, h, { x: sim.x, z: sim.z }, canyon.route ? (canyon.route.city && (canyon.off || canyon.route.urb(canyon.sAt(canyon.ni)) > 0.4) ? 300 : 800) : 300, true); g.save(); g.translate(w / 2, h / 2); g.rotate((canyon.route ? 0 : Math.PI) - sim.psi); g.fillStyle = '#ff4338'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -17); g.lineTo(12, 14); g.lineTo(0, 7); g.lineTo(-12, 14); g.closePath(); g.fill(); g.stroke(); g.restore();
+} };
+function dashInfo() {
+  const n = new Date(), live = loc === 'canyon' && atm.live, h = atm.hour; DI.dark = atm.dark; DI.tunnel = tunF > 0.4; DI.fuel = loc === 'canyon' && canyon.route && journey.useFuel ? journey.j.fuel : 0.78; DI.clock = live ? two(h) + ':' + two(h % 1 * 60) : two(n.getHours()) + ':' + two(n.getMinutes()); DI.out = atm.name?.() || WXNAME[atm.pick] || ''; DI.brake = inp.hand; DI.lights = lightsOn; DI.high = flashT > 0;
+  DI.radio = tuner.s.mode === 'live' ? tuner.s.name : tuner.s.mode === 'made' ? 'Gece radyosu' : tuner.s.mode === 'own' ? 'Telefondan' : ''; if (loc === 'canyon' && canyon.route) { const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), p = r.places.find((q) => q.s > s + 250 && q.kind !== 'hamlet') || { name: r.to.name, s: r.len }, m = Math.max(0, p.s - s); DI.next = p.name + '\n' + (m < 9950 ? (m / 1000).toFixed(1).replace('.', ',') : Math.round(m / 1000)) + ' km'; } else DI.next = ''; return DI;
 }
 
 // ------------------------------------------------------------ cinema: the camera looks for its own places
@@ -1214,7 +1225,13 @@ function update(dt) {
     boardT += dt; if (boardT > 0.5) { boardT = 0; renderBoard(); }
   }
 }
-function render() { if (quality !== 'low') composer.render(); else renderer.render(scene, camera); }
+// the driver's mirror shows what is behind: drawn small, every third picture, on the high quality level only
+let rearRT = null, rearN = 0; const rearCam = new THREE.PerspectiveCamera(18, 3.47, 2.7, 700);
+function rearView() {
+  const on = hudCache.incar && quality === 'high' && cockpit?.g; if (!on) { if (cockpit?.g) cockpit.rear(null); return; } if (rearRT && ++rearN % 3) return;
+  rearRT ||= new THREE.WebGLRenderTarget(416, 120, { type: THREE.HalfFloatType }); cockpit.rear(rearRT.texture); cockpit.rearCam(rearCam); const m = renderer.shadowMap, a = m.autoUpdate, n = m.needsUpdate, t = renderer.getRenderTarget(); m.autoUpdate = m.needsUpdate = false; cockpit.g.visible = false; renderer.setRenderTarget(rearRT); renderer.clear(); renderer.render(scene, rearCam); renderer.setRenderTarget(t); cockpit.g.visible = true; m.autoUpdate = a; m.needsUpdate = n;
+}
+function render() { rearView(); if (quality !== 'low') composer.render(); else renderer.render(scene, camera); }
 // Frame-rate governor. Too slow: draw fewer pixels first, then (automatic quality only) step the quality down. Fast for a
 // while: go back up. If fewer pixels do not help, the limit is elsewhere (or the phone caps the rate itself, as in
 // battery saver), so it puts the sharp picture back and leaves it alone.
