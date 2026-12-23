@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>olcum</title><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script><pre id="o">basliyor</pre>
+<script>const oo=document.getElementById("o"),say=s=>{oo.textContent+="\n"+s};addEventListener("error",e=>say("HATA "+e.message+" "+(e.filename||"").split("/").pop()+":"+e.lineno));addEventListener("unhandledrejection",e=>say("RED "+(e.reason&&e.reason.stack||e.reason)))</script>
+<script type="module">
+const cw=console.warn;console.warn=(...a)=>{say('uyari '+a.map(x=>x&&x.message||x).join(' ').slice(0,160));cw(...a)};
+import * as T from './oyun/trip.js'; import { risen, told } from './oyun/houses.js';
+const q=new URLSearchParams(location.search),A=(q.get('a')||'39.886,32.66').split(',').map(Number),B=(q.get('b')||'39.905,32.755').split(',').map(Number);
+const W=880,H=520,cv=(t)=>{const c=document.createElement('canvas');c.width=W;c.height=H;c.style.display='block';document.body.prepend(c);const g=c.getContext('2d');g.fillStyle='#cfd6bd';g.fillRect(0,0,W,H);return g};oo.textContent='';
+const at=(q.get('c')||q.get('a')).split(',').map(Number),SC=+(q.get('s')||0.75);
+for(const old of [1,0]){window.__old=!!old;const rt=await T.makeRoute({name:'A',at:[A[1],A[0]]},{name:'B',at:[B[1],B[0]]},()=>{}),c=rt.city,g=cv(),p0=rt.toWorld([at[1],at[0]]),cx=p0[0]+rt.ox,cz=p0[1]+rt.oz;
+const pr=(X,Z,h=0)=>{const x=-(X-cx)*SC,z=-(Z-cz)*SC;return [W/2+(x-z*-0)*1+0,H/2+z*0.62-h*SC*0.95]};
+const line=(pts,w,col)=>{g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.stroke()};
+for(const pass of [0,1])for(const r of c.R){if(!r.x)continue;const P=[];for(let i=0;i<r.x.length;i++)P.push(pr(r.x[i]+rt.ox,r.z[i]+rt.oz));line(P,(r.hw*2+(pass?0:3.4))*SC,pass?(r.cls==='service'?'#8d8d8c':'#6b6d70'):'#bdb8ac')}
+{const P=[];for(let s=0;s<rt.len;s+=10){const p=rt.pos(s);P.push(pr(p[0]+rt.ox,p[1]+rt.oz))}line(P,(rt.half(100,1)+rt.half(100,-1))*SC,'#4c4f55');line(P,1.2,'#ffb52e')}
+for(const m of [...c.signals.marks.values()].flat())if(m.zebra){const o=m.zebra,p=o.r?c.signals._at(o.r,o.f):rt.pos(o.s),th=o.r?p[3]:rt.heading(o.s),hw=o.r?o.r.hw:rt.half(o.s);const a=pr(p[0]+rt.ox+Math.cos(th)*hw,p[1]+rt.oz-Math.sin(th)*hw),b=pr(p[0]+rt.ox-Math.cos(th)*hw,p[1]+rt.oz+Math.sin(th)*hw);g.setLineDash([2,2]);g.lineCap='butt';g.strokeStyle='#fff';g.lineWidth=3*SC;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();g.setLineDash([])}
+const D=[];let n=0,made=0;for(const b of c.B){const [u,v]=pr(b.cx,b.cz);if(u<-60||u>W+60||v<-60||v>H+140)continue;if(!b.solid)c.kind(b);n++;if(b.made)made++;D.push([v,b])}D.sort((a,b)=>a[0]-b[0]);
+for(const [,b] of D){const h=b.solid?(b.top||18):b.H||b.fl*3.05||9,P=b.P,top=P.map(p=>pr(p[0],p[1],h)),bot=P.map(p=>pr(p[0],p[1],0)),col=b.solid||['saat','muze','gar'].includes(b.kind)?[196,120,60]:b.made?[216,90,80]:b.ml?[240,176,72]:b.kind==='cami'?[120,160,150]:[226,222,212],f=(k)=>`rgb(${col.map(v=>v*k|0)})`;
+for(let i=0;i<P.length;i++){const j=(i+1)%P.length;if((bot[j][0]-bot[i][0])>0===false&&0)continue;g.fillStyle=f(0.55+0.2*Math.abs((bot[j][0]-bot[i][0])/(Math.hypot(bot[j][0]-bot[i][0],bot[j][1]-bot[i][1])||1)));g.beginPath();g.moveTo(...bot[i]);g.lineTo(...bot[j]);g.lineTo(...top[j]);g.lineTo(...top[i]);g.fill()}
+g.fillStyle=f(1);g.beginPath();top.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fill();g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=.6;g.stroke()}
+for(const h of c.signals.heads){const [u,v]=pr(h.X,h.Z,5);g.fillStyle='#111';g.fillRect(u-2.4,v-6,4.8,11);['#ff3b30','#ffcc00','#34c759'].forEach((q,i)=>{g.fillStyle=q;g.beginPath();g.arc(u,v-4+i*3.4,1.5,0,7);g.fill()})}
+g.fillStyle='rgba(0,0,0,.75)';g.fillRect(0,0,330,30);g.fillStyle='#fff';g.font='600 16px sans-serif';g.fillText((old?'ONCE':'SONRA')+': '+n+' bina'+(made?', '+made+' tanesi uydurma':'')+(old?'':', '+c.signals.heads.length+' isik'),10,21)}
+say('BITTI');
+</script>

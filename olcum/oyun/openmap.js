@@ -99,6 +99,7 @@ async function heights(W, H, live, onStep) {
 // guesses), and city.lights, city.cross, city.walls. ms: how long it may take. Never throws.
 const known = (h) => h && Math.abs(h - 5) > 0.01, storeys = (n) => Math.ceil(n * 3.66 - 1e-6);      // (written down the way the map tiles do it)
 export async function fetchOpen(city, onStep, ms = 16000) {
+  if (globalThis.__old) { city.lights = []; city.cross = []; city.walls = []; city.sights = []; return city; }
   let on = true; const live = () => on, z = Z, W = [...city.tiles].map((k) => k.split('/').map(Number)), T = new Map(W.map(([x, y]) => [x + '/' + y, { x, y, B: [] }])), now = performance.now(); city.lights = []; city.cross = []; city.walls = []; city.detail = new Set(); city.seen = new Set(); city.added = 0; city.gba = 0; let a = 0, b = 0, c = 0; const step = () => on && onStep?.((a * 0.4 + b * 0.15 + c * 0.45));
   for (const o of city.buildings) { let u = 0, v = 0; for (const p of o.ring) { u += p[0]; v += p[1]; } u = TX(u / o.ring.length, z); v = TY(v / o.ring.length, z); const t = T.get(Math.floor(u) + '/' + Math.floor(v)); if (!t) continue; o.c = [(u % 1) * 4096, (v % 1) * 4096]; t.B.push(o); }
   const px = (t) => 40075016.7 * Math.cos(unY(t.y + 0.5, z) * Math.PI / 180) / 2 ** z / 4096, C = 64;      // metres to a step
