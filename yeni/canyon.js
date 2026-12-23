@@ -7,7 +7,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { knockable, slide } from './vehicles.js';
 import { signsIn, buildPlaza, buildRest, warm as warmHighway } from './highway.js';
 import { buildTown, warm as warmUrban } from './urban.js';
-import { detail, asphaltTex, crackTex } from './look.js';
+import { detail, asphaltTex, crackTex, SHADOW_ONLY } from './look.js';
+import { Flora, floraMat, floraFar, ID } from './flora.js';
 import { groundMaterial, roadSurface } from './ground.js';
 import { Stub, STUB_LEN, Interchange, warm as warmJunction } from './junction.js';
 import { warm as warmScenic, SEA, scenicWork, buildScenic, Backdrop, Sea, grit, smooth } from './scenic.js';
@@ -420,15 +421,6 @@ const RIVER = [-RAIL - 22, -62], RIVER_L = [RAIL + 34, RAIL + 85];
 // water surface relative to the road, per scene (below the ground where there is no river)
 const WL = { canyon: -33, plains: -60, town: -60, bridge: -42, viaduct: -36, city: -60, coast: -90, stone: -60 };
 
-const PLANTS = new Map();
-// quick merge for pieces without an index that carry the same attributes
-function fuse(list) {
-  const names = Object.keys(list[0].attributes); if (list.some((g) => g.index || names.some((k) => !g.attributes[k]))) return mergeGeometries(list);
-  let n = 0; for (const g of list) n += g.attributes.position.count;
-  const out = new THREE.BufferGeometry();
-  for (const k of names) { const w = list[0].attributes[k].itemSize, a = new Float32Array(n * w); let o = 0; for (const g of list) { const q = g.attributes[k].array; a.set(q, o); o += q.length; } out.setAttribute(k, new THREE.BufferAttribute(a, w)); }
-  return out;
-}
 export class Canyon {
   constructor(scene, env, opt = {}) {
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group);
@@ -470,6 +462,7 @@ export class Canyon {
     this.traffic = [];
     this.obs = [];
     this.crowd = new Crowd(this.group, 200);
+    this.flora = new Flora(this.group, SHADOW_ONLY);      // everything that grows
     this.sea = new Sea(this.group);          // drawn only near a coast stretch
     this.backdrop = null;                    // the mountains behind it
   }
@@ -604,95 +597,14 @@ export class Canyon {
   }
   // plants: scattered over the slopes that are flat enough, by the biome mix of each spot
   *_plants(k0, geos, fr) {
-    const parts = [], W = new Float32Array(BIOMES.length), tmp = new THREE.Vector3();
-    const cone = (r, h, seg = 7) => new THREE.ConeGeometry(r, h, seg, 1);
-    const place = (g, x, y, z, rot, sc) => { g.scale(sc, sc, sc); g.rotateY(rot); g.translate(x, y, z); parts.push(g); };
-    // per-vertex light: darker low down and in the core of a crown (cheap ambient occlusion), a little colour jitter
-    const shade = (g, c, y0, y1, cx = 0, cz = 0, rr = 1, seed = 0) => {
-      g = g.index ? g.toNonIndexed() : g;
-      const P = g.attributes.position, n = P.count, a = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        const y = (P.getY(i) - y0) / Math.max(0.01, y1 - y0), out = Math.min(1, Math.hypot(P.getX(i) - cx, P.getZ(i) - cz) / rr);
-        const k = (0.45 + 0.4 * Math.min(1, Math.max(0, y)) + 0.22 * out) * (0.92 + 0.16 * hash(seed + i * 0.37));
-        a[i * 3] = c[0] * k; a[i * 3 + 1] = c[1] * k; a[i * 3 + 2] = c[2] * k;
-      }
-      g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g;
-    };
-    const put = (g, x, y, z, rot, sc) => { g.scale(sc, sc, sc); g.rotateY(rot); g.translate(x, y, z); parts.push(g); };
-    // a crown of a few lumpy blobs (a single sphere reads as a toy)
-    const crown = (r, n, flat, seed) => {
-      const list = [];
-      for (let i = 0; i < n; i++) {
-        const a = hash(seed + i * 3.1) * 6.283, d = i ? r * (0.35 + 0.35 * hash(seed + i * 5.3)) : 0, rb = r * (i ? 0.55 + 0.25 * hash(seed + i) : 0.75);
-        const g = new THREE.IcosahedronGeometry(rb, 1);
-        const P = g.attributes.position; for (let k = 0; k < P.count; k++) { const j = 0.85 + 0.3 * hash(seed + k * 0.71 + i); P.setXYZ(k, P.getX(k) * j, P.getY(k) * j * flat, P.getZ(k) * j); }
-        smooth(g);
-        g.translate(Math.cos(a) * d, (hash(seed + i * 7.7) - 0.3) * r * 0.5 * flat, Math.sin(a) * d); list.push(g);
-      }
-      return mergeGeometries(list);
-    };
+    const list = [], W = new Float32Array(BIOMES.length), tmp = new THREE.Vector3(), one = (k, q) => { const L = ID[k]; return L[Math.floor(hash(q + 5.1) * L.length) % L.length]; };
+    const put = (k, x, y, z, s, h, t = [1, 1, 1], sy = 1) => { const v = 0.88 + 0.24 * hash(h * 71); list.push([one(k, h * 13), x, y, z, s, sy * (0.88 + 0.24 * hash(h * 37)), h * 97, t[0] * v, t[1] * v, t[2] * v]); };
+    // which trees stand here changes slowly along the road; in the snow they are frosted
     const MAKE = {
-      pine: (x, y, z, h, snowy) => {
-        const sc = 0.8 + h * 0.6, g0 = [0.1 + h * 0.04, 0.22, 0.12], green = g0.map((v, i) => v + ([0.86, 0.9, 0.94][i] - v) * Math.min(0.55, snowy * 0.55));
-        put(shade(new THREE.CylinderGeometry(0.1, 0.2, 2.2, 5), [0.28, 0.2, 0.13], 0, 2.2, 0, 0, 1, h), x, y + 1.1 * sc, z, h * 6, sc);
-        // drooping tiers that get smaller up the trunk, each a little off-centre and turned
-        const nt = 5;
-        for (let t = 0; t < nt; t++) {
-          const r = 1.75 - t * 0.3, hh = 1.6 - t * 0.12, yb = 1.3 + t * 0.95, g = new THREE.ConeGeometry(r, hh, 9, 2, true);
-          const P = g.attributes.position; for (let k = 0; k < P.count; k++) { const j = 0.82 + 0.36 * hash(h * 31 + t * 7 + k * 0.9); P.setX(k, P.getX(k) * j); P.setZ(k, P.getZ(k) * j); if (P.getY(k) < 0) P.setY(k, P.getY(k) - 0.18 * j); }
-          g.translate((hash(h + t) - 0.5) * 0.15, yb, (hash(h * 3 + t) - 0.5) * 0.15);
-          put(shade(g, t === nt - 1 && snowy > 0.2 ? [0.9, 0.93, 0.97] : green, yb - hh / 2, yb + hh / 2, 0, 0, r, h * 13 + t), x, y, z, h * 9 + t, sc);
-        }
-      },
-      // a broad-leaved tree of the village hills: green or turning, or bare and rimed under snow
-      // broad-leaved trees and shrubs come from a small stock of ready-made ones, copied and turned
-      wood: (x, y, z, h, snowy) => {
-        const key = 'w' + Math.floor(h * 14) + (snowy > 0.4 ? 's' : ''); let list = PLANTS.get(key);
-        if (!list) {
-          const h0 = (Math.floor(h * 14) + 0.5) / 14, sc = 0.9 + h0 * 0.8, seed = h0 * 53; list = [];
-          const leaf = snowy > 0.4 ? [0.4, 0.37, 0.38] : h0 < 0.16 ? [0.5, 0.3, 0.09] : h0 < 0.3 ? [0.44, 0.4, 0.12] : [0.17 + h0 * 0.1, 0.3 + h0 * 0.05, 0.1];
-          for (let i = 0; i < 3; i++) {
-            const g = new THREE.IcosahedronGeometry((i ? 1.7 : 2.2) * sc, 1), P = g.attributes.position, a = i * 2.4 + h0 * 6;
-            for (let k = 0; k < P.count; k++) { const j = 0.8 + 0.4 * hash(seed + i * 3 + Math.round(P.getX(k) * 9) * 1.3 + Math.round(P.getY(k) * 9) * 2.1 + Math.round(P.getZ(k) * 9) * 0.7); P.setXYZ(k, P.getX(k) * j, P.getY(k) * j * 1.1, P.getZ(k) * j); }
-            smooth(g); g.translate(Math.cos(a) * i * 0.8 * sc, (3.4 + (i === 2 ? 1.5 : i * 0.3)) * sc, Math.sin(a) * i * 0.8 * sc);
-            const q = shade(g, leaf, 1.2 * sc, 6.4 * sc, 0, 0, 2.6 * sc, seed + i);
-            if (snowy > 0.4) { const C = q.attributes.color.array, N = q.attributes.normal.array; for (let k = 0; k < C.length; k += 3) { const f = Math.max(0, N[k + 1]) * 0.7; for (let c = 0; c < 3; c++) C[k + c] += (0.96 - C[k + c]) * f; } }
-            list.push(q);
-          }
-          list = [mergeGeometries(list)]; PLANTS.set(key, list);
-        }
-        const q = list[0].clone(); q.rotateY(h * 97); q.translate(x, y - 0.3, z); parts.push(q);
-      },
-      shrub: (x, y, z, h) => {
-        const n = Math.floor(h * 12), h0 = (n + 0.5) / 12; let g = PLANTS.get('s' + n);
-        if (!g) { g = shade(crown(0.55 + h0 * 0.4, 3, 0.65, h0 * 17), [0.4, 0.4, 0.22], -0.4, 0.5, 0, 0, 0.9, h0); PLANTS.set('s' + n, g); }
-        put(g.clone(), x, y + 0.3, z, h * 97, 1);
-      },
-      maki: (x, y, z, h) => { const g = crown(0.75 + h * 0.6, 4, 0.7, h * 23); put(shade(g, [0.17 + h * 0.06, 0.29, 0.13], -0.5, 0.6, 0, 0, 1.2, h), x, y + 0.45, z, h * 5, 1); },
-      olive: (x, y, z, h) => {
-        const t = new THREE.CylinderGeometry(0.13, 0.26, 1.9, 6); t.rotateZ((h - 0.5) * 0.25);
-        put(shade(t, [0.33, 0.27, 0.2], 0, 1.9, 0, 0, 1, h), x, y + 0.95, z, h * 4, 1);
-        const c = crown(1.5, 5, 0.72, h * 29); put(shade(c, [0.4, 0.46, 0.29], -0.9, 1.1, 0, 0, 2, h), x, y + 2.6, z, h * 7, 1);
-      },
-      // a clump of thin blades, both faces, base darker than the tips
-      grass: (x, y, z, h) => {
-        const nb = 12, pos = [], col = [], base = [0.3 + h * 0.15, 0.36 + h * 0.06, 0.16], tip = [0.72, 0.68, 0.38];
-        for (let i = 0; i < nb; i++) {
-          const a = hash(h * 41 + i) * 6.283, ln = 0.3 + 0.5 * hash(h * 13 + i * 2.3), w = 0.045, lean = 0.15 + 0.3 * hash(h + i * 5.1);
-          const bx = Math.cos(a) * 0.12, bz = Math.sin(a) * 0.12, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
-          const tx = bx + Math.cos(a) * lean * ln, tz = bz + Math.sin(a) * lean * ln;
-          const tri = [[bx - px, 0, bz - pz, base], [bx + px, 0, bz + pz, base], [tx, ln, tz, tip]];
-          for (const order of [[0, 1, 2], [0, 2, 1]]) for (const q of order) { const [vx, vy, vz, c] = tri[q]; pos.push(vx, vy, vz); col.push(...c); }
-        }
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-        // blades lit as if their normal pointed up: no black backsides
-        const N = g.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, N.getX(i) * 0.3, 0.95, N.getZ(i) * 0.3);
-        put(g, x, y, z, h * 3, 1);
-      },
-      lone: (x, y, z, h) => {
-        const t = new THREE.CylinderGeometry(0.18, 0.32, 3.2, 6); put(shade(t, [0.32, 0.24, 0.16], 0, 3.2, 0, 0, 1, h), x, y + 1.6, z, h * 4, 1);
-        const c = crown(2.3, 6, 0.78, h * 37); put(shade(c, [0.28, 0.34, 0.15], -1.4, 1.6, 0, 0, 2.6, h), x, y + 4.2, z, h * 7, 1);
-      },
+      pine: (x, y, z, h, snowy, s) => { const w = Math.sin(s / 610 + 1) * 0.5 + 0.5, f = Math.min(1, snowy * 1.1); put(h * 0.7 + 0.15 < w ? 'goknar' : 'karacam', x, y, z, 0.72 + h * 0.5, h, [1 + 0.75 * f, 1 + 1.0 * f, 1 + 1.5 * f]); },
+      wood: (x, y, z, h, snowy, s) => { if (snowy > 0.4) put('goknar', x, y, z, 0.8 + h * 0.45, h, [1.7, 2, 2.4]); else put(h < 0.18 ? 'ahlat' : h < 0.3 ? 'kavak' : Math.sin(s / 430) > h * 1.6 - 1 ? 'mese' : 'cinar', x, y, z, 1.0 + h * 0.7, h, h < 0.16 ? [1.5, 0.95, 0.5] : [1, 1, 1]); },
+      shrub: (x, y, z, h) => put(h < 0.6 ? 'diken' : 'mavi', x, y, z, 0.7 + h * 0.6, h), maki: (x, y, z, h) => put(h < 0.45 ? 'maki' : h < 0.7 ? 'kocayemis' : h < 0.85 ? 'katir' : 'mavi', x, y, z, 0.8 + h * 0.7, h),
+      olive: (x, y, z, h) => put('zeytin', x, y, z, 0.95 + h * 0.35, h), grass: (x, y, z, h) => put('ot', x, y, z, 0.9 + h * 0.8, h, [1.05, 1, 0.9]), lone: (x, y, z, h) => put(h < 0.5 ? 'mese' : 'ahlat', x, y, z, 1.25 + h * 0.4, h),
     };
     for (const geo of geos) {
       const P = geo.attributes.position.array, Nn = geo.attributes.normal.array, { cols, rows } = geo.userData;
@@ -718,14 +630,14 @@ export class Canyon {
             if (hash(s * 0.93 + c * 7.1 + kind.length * 3.3) < want) {
               const j = hash(s + c * 2.2 + kind.length), b = v + cols;
               tmp.set(P[v * 3] + (P[b * 3] - P[v * 3]) * j, P[v * 3 + 1] + (P[b * 3 + 1] - P[v * 3 + 1]) * j, P[v * 3 + 2] + (P[b * 3 + 2] - P[v * 3 + 2]) * j);
-              MAKE[kind](tmp.x, tmp.y - 0.1, tmp.z, h, snowy);
+              MAKE[kind](tmp.x + (hash(s * 1.3 + c * 5.7) - 0.5) * (kind === 'grass' ? 3.4 : 1.2), tmp.y - 0.15, tmp.z + (hash(s * 2.9 + c * 3.1) - 0.5) * (kind === 'grass' ? 3.4 : 1.2), h, snowy, s);
               break;
             }
           }
         }
       }
     }
-    yield 'plants'; return parts.length ? fuse(parts) : null;
+    yield 'plants'; return list;
   }
   _road(k0) {
     const rows = CH + 1, pos = [], uv = [], idx = [];
@@ -760,7 +672,7 @@ export class Canyon {
     if (this.warmed) return this.matHolder; this.warmed = true;
     warmUrban(this); warmLife(this); warmHighway(this); warmJunction(this); const w = warmScenic(this); this.registerMats([...routeWarm(this), landMat(this)]);
     const eg = new THREE.BufferGeometry(), col = new THREE.Color(1, 1, 1);
-    for (const m of w.inst) { const o = new THREE.InstancedMesh(eg, m, 1); o.setColorAt(0, col); o.frustumCulled = false; this.matHolder.add(o); }
+    for (const m of [...w.inst, floraMat(), floraFar()]) { const o = new THREE.InstancedMesh(eg, m, 1); o.setColorAt(0, col); o.frustumCulled = false; this.matHolder.add(o); }
     this.matHolder.visible = false;
     return this.matHolder;
   }
@@ -1048,7 +960,7 @@ export class Canyon {
     let fr = fieldRects(this, this.sAt(k0), this.sAt(k0 + CH));
     if (this.stub) { const st = this.stub; fr = fr.filter((r) => !(r.sg === st.side && r.s1 > st.sF - 60 && r.s0 < st.sF + STUB_LEN)); }
     if (this.ix) { const sX = this.ix.sX; fr = fr.filter((r) => r.s1 < sX - 320 || r.s0 > sX + 320); }
-    add(yield* this._plants(k0, [gl, gr, gf], fr), this.mats.veg); yield 'plants merged';
+    { const im = this.flora.group(yield* this._plants(k0, [gl, gr, gf], fr)); if (im) grp.add(im); } yield 'plants merged';
     farmland(this, grp, k0, this.sAt(k0), this.sAt(k0 + CH), [gr, gl, grg, glg, gf], fr);
     if (!scenicNear(this.sAt(k0) + CH, -60)) { add(this._river(k0, RIVER), this.mats.water, false); add(this._river(k0, RIVER_L), this.mats.water, false); }
     yield 'farm';
@@ -1123,6 +1035,7 @@ export class Canyon {
     }
     this._work(this.sliceMs ?? 3, s);
     if (this.land) this.land.update(x, z, (this.far || V) + 30, this.sliceMs ?? 3);
+    this.flora.update(x, z, this.opt.shadows ? this.shade : null, this.opt.dens > 0.9 ? 1 : this.opt.dens > 0.5 ? 0.8 : 0.6);
     // the branch the driver turned into keeps drawing the road until the rebuilt road under and ahead of him is there
     if (this._ghost && [cMe, cMe + 1, cMe + 2].every((c) => this.chunks.has(c) && this.chunks.get(c).userData.job.done)) { this._ghost.dispose(); this._ghost = null; }
     this.started = true;

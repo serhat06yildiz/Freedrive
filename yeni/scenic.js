@@ -2,6 +2,7 @@
 // cottages, some of them under snow. canyon.js decides where they are and shapes the ground; this file dresses them.
 import * as THREE from 'three';
 import { SHADOW_ONLY, NT, NOISEFN } from './look.js';
+import { ID, settle, sprout } from './flora.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detail } from './look.js';
 import { groundAt } from './life.js';
@@ -37,10 +38,10 @@ class Bucket {
     for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(a)) g.deleteAttribute(a);
     if (!this.m.has(mat)) this.m.set(mat, []); this.m.get(mat).push(g);
   }
-  jobs(grp, shadow) { return [...this.m].map(([mat, list]) => () => { const b = new Bucket(); b.m.set(mat, list); b.flush(grp, shadow); }); }
+  jobs(grp, shadow) { return [() => settle(this, grp), ...[...this.m].map(([mat, list]) => () => { const b = new Bucket(); b.m.set(mat, list); b.flush(grp, shadow); })]; }
   flush(grp, shadow) {
     for (const [mat, list] of this.m) { const mesh = new THREE.Mesh(fuse(list), mat); mesh.castShadow = shadow && !mat.userData.noShadow; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; grp.add(mesh); }
-    this.m.clear();
+    this.m.clear(); settle(this, grp);
   }
 }
 
@@ -137,8 +138,7 @@ function mats(cy) {
       float st = vN(vec2(vWPd.x + vWPd.z, vWPd.y * 3.0) * 0.8); diffuseColor.rgb *= 0.86 + 0.26 * st; }`); };
   X.granite.customProgramCacheKey = () => 'granite';
   detail(X.granite, { macro: 0.1, macroScale: 1 / 6, fine: 0.12, fineScale: 1 / 0.5 });
-  X.bush = new THREE.MeshLambertMaterial({ vertexColors: true });
-  detail(X.bush, { sway: 0.6, wet: 0.25, snow: 0.7, macro: 0.14, macroScale: 1 / 14, fine: 0.16, fineScale: 1 / 0.4 }); grit(X.bush, 8, 0.2, 1.1); grit(X.leaf, 11, 0.12, 0.8); grit(X.granite, 2.2, 0.5);
+  grit(X.leaf, 11, 0.12, 0.8); grit(X.granite, 2.2, 0.5);
   // slush on the village street: white shoulders and centre, wet dark wheel tracks
   X.slush = new THREE.MeshStandardMaterial({ map: tex(canvas(256, 512, (g, w, h) => {
     const im = g.createImageData(w, h), d = im.data, L = []; for (let i = 0; i < 64 * 64; i++) L.push(rnd());
@@ -154,7 +154,7 @@ function mats(cy) {
   X.roof.side = X.roofSnow.side = THREE.DoubleSide;
   X.pool = cy.mats.pool.clone(); X.pool.opacity = 0.5; X.pool.userData.noShadow = true; X.pool.side = THREE.DoubleSide;
   const extra = townMats({ X, tex, canvas, detail }); TOWN = townKit({ X, hsh, topiary });
-  cy.registerMats?.([...extra, X.wall, X.roof, X.roofSnow, X.timber, X.win, X.winDark, X.plain, X.snow, X.iron, X.lantern, X.fairy, X.leaf, X.granite, X.bush, X.slush, X.pool]);
+  cy.registerMats?.([...extra, X.wall, X.roof, X.roofSnow, X.timber, X.win, X.winDark, X.plain, X.snow, X.iron, X.lantern, X.fairy, X.leaf, X.granite, X.slush, X.pool]);
   return X;
 }
 // lit windows in the village's evening light even when the clock says day (game.js passes the strength)
@@ -339,15 +339,6 @@ function geos() {
     const m = smooth(g), n = m.attributes.position.count, c = new Float32Array(n * 3), Q = m.attributes.position; for (let i = 0; i < n; i++) { const a = 0.62 + 0.38 * ss(-0.7, 0.45, Q.getY(i)); c.fill(a, i * 3, i * 3 + 3); } m.setAttribute('color', new THREE.BufferAttribute(c, 3)); m.userData.shared = true; return m;
   };
   GEO.rock = [0, 1, 2, 3, 4].map((v) => rockG(v, 2)); GEO.rockFar = [0, 1, 2, 3, 4].map((v) => rockG(v, 1)); GEO.rockTiny = [0, 1, 2, 3, 4].map((v) => rockG(v, 0));
-  // coastal scrub: low, dense, wind-shaped cushions
-  GEO.bush = [0, 1, 2, 3].map((v) => {
-    const L = []; const nb = v === 3 ? 1 : v === 2 ? 2 : 3;
-    for (let i = 0; i < nb; i++) { const a = i * 2.2 + v, r = i ? 0.55 : 0, g = new THREE.IcosahedronGeometry(i ? 0.62 : 0.85, i ? 1 : 1), P = g.attributes.position; for (let q = 0; q < P.count; q++) { const x = P.getX(q), y = P.getY(q), z = P.getZ(q), k = 0.86 + 0.34 * hsh(Math.round(x * 40) * 1.7 + Math.round(y * 40) * 2.9 + Math.round(z * 40) * 0.7 + v); P.setXYZ(q, x * k, y * k * 0.72, z * k); } smooth(g); g.translate(Math.cos(a) * r, 0.25 - i * 0.06, Math.sin(a) * r); L.push(g); }
-    const m = mergeGeometries(L), n = m.attributes.position.count, c = new Float32Array(n * 3), P = m.attributes.position, N = m.attributes.normal;
-    for (let i = 0; i < n; i++) { const a = (0.34 + 0.66 * ss(-0.35, 0.75, P.getY(i))) * (0.82 + 0.36 * hsh(i * 0.37 + v)); c.fill(a, i * 3, i * 3 + 3); N.setY(i, N.getY(i) * 0.7 + 0.45); }
-    m.setAttribute('color', new THREE.BufferAttribute(c, 3)); m.userData.shared = true; return m;
-  });
-  const lump = (det) => GEO.bush.map((_, v) => { const g = new THREE.IcosahedronGeometry(1, det), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) * (v === 3 ? 0.88 : 1.15), P.getY(i) * 0.66 + 0.2, P.getZ(i) * (v === 3 ? 0.88 : 1.15)); smooth(g); const n = P.count, c = new Float32Array(n * 3), N = g.attributes.normal; for (let i = 0; i < n; i++) { c.fill((0.34 + 0.66 * ss(-0.35, 0.75, P.getY(i))) * 1.0, i * 3, i * 3 + 3); N.setY(i, N.getY(i) * 0.7 + 0.45); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.userData.shared = true; return g; }); GEO.bushFar = lump(1); GEO.bushTiny = lump(0);
   return GEO;
 }
 // average the normals of coincident vertices (icosahedra come unwelded)
@@ -472,10 +463,10 @@ function* coast(cy, grp, k0, s0, s1, G) {
   }
   yield 'parapet';
   // ---- boulders at the waterline, and outcrops on the slopes; scrub everywhere else
-  const R = [[], [], [], [], []], S = [[], [], [], []], A = G.gr, Ag = G.grg, P = A.attributes.position, Pg = Ag.attributes.position, ca = A.userData.cols, cb = Ag.userData.cols;
-  const HUE = [[0.17, 0.24, 0.09], [0.22, 0.28, 0.1], [0.13, 0.2, 0.08], [0.27, 0.31, 0.12], [0.16, 0.23, 0.09], [0.19, 0.26, 0.13], [0.2, 0.27, 0.09], [0.33, 0.29, 0.13]];
+  const R = [[], [], [], [], []], A = G.gr, Ag = G.grg, P = A.attributes.position, Pg = Ag.attributes.position, ca = A.userData.cols, cb = Ag.userData.cols;
+  const HUE = [[0.88, 0.92, 0.9], [1.05, 1.02, 1], [0.78, 0.84, 0.86], [1.18, 1.08, 0.98], [0.86, 0.9, 0.9], [0.95, 1, 1.12], [1, 1, 0.92], [1.3, 1.05, 1]], KINDS = ['maki', 'maki', 'mavi', 'kocayemis', 'maki', 'mavi', 'kocayemis', 'maki', 'katir', 'zakkum', 'diken', 'maki'], FL = [];
   const rock = (x, y, z, r, q) => { const v = Math.floor(hsh(q + 0.7) * 5) % 5, t = 0.34 + 0.2 * hsh(q + 1.1), w = hsh(q + 1.9); R[v].push([x, y, z, (hsh(q) - 0.5) * 0.7, hsh(q + 2) * 6.3, (hsh(q + 3) - 0.5) * 0.7, r * (0.85 + 0.4 * hsh(q + 4)), r * (0.75 + 0.35 * hsh(q + 5)), r * (0.85 + 0.35 * hsh(q + 6)), t * (1.04 + w * 0.06), t * 0.94, t * (0.82 - w * 0.08)]); };
-  const bush = (x, y, z, r, q) => { const v = r < 0.62 || hsh(q + 0.3) < 0.35 ? 3 : Math.floor(hsh(q + 0.31) * 3) % 3, h = HUE[Math.floor(hsh(q + 0.9) * HUE.length)], t = 0.66 + 0.46 * hsh(q + 1.7); S[v].push([x, y, z, 0, hsh(q + 2) * 6.3, 0, r * (0.9 + 0.4 * hsh(q + 4)), r * (0.75 + 0.4 * hsh(q + 5)), r * (0.9 + 0.4 * hsh(q + 6)), h[0] * t, h[1] * t, h[2] * t]); };
+  const bush = (x, y, z, r, q) => { const h = HUE[Math.floor(hsh(q + 0.9) * HUE.length)], t = 0.8 + 0.4 * hsh(q + 1.7), k = Math.floor(hsh(q + 0.31) * 0.999 * KINDS.length); FL.push([ID[KINDS[k]][0], x, y - 0.12, z, r * (0.95 + 0.4 * hsh(q + 4)), 0.85 + 0.4 * hsh(q + 5), hsh(q + 2) * 6.3, h[0] * t, h[1] * t, h[2] * t]); };
   const col = (r, c) => (c < ca ? [P, r * ca + c] : [Pg, r * cb + c - ca + 1]), nc = ca + cb - 1;
   for (let r = 0; r < CH; r++) {
     const s = cy.sAt(k0 + r), w = cw(s); if (w < 0.3) continue;
@@ -511,7 +502,7 @@ function* coast(cy, grp, k0, s0, s1, G) {
     }
   }
   yield 'hill';
-  instances(grp, geo.rock, m.granite, R, shadows, geo.rockFar, geo.rockTiny); instances(grp, geo.bush, m.bush, S, shadows, geo.bushFar, geo.bushTiny);
+  instances(grp, geo.rock, m.granite, R, shadows, geo.rockFar, geo.rockTiny); { const im = cy.flora.group(FL); if (im) grp.add(im); }
   yield 'instances';
   // ---- lay-by: cars whose people have stopped for the view
   const cL = Math.floor((s0 + s1) / 2 / 420), sL = (cL + 0.5) * 420;
@@ -555,6 +546,7 @@ class Frame {
     const p = cy.at(s, d), th = p[3]; this.B = B; this.m = new THREE.Matrix4().makeRotationY(Math.atan2(-sg * Math.cos(th), sg * Math.sin(th)) + yaw); this.m.setPosition(p[0], y ?? p[1], p[2]);
   }
   put(mat, g, col) { g.applyMatrix4(this.m); this.B.add(mat, g, col); }
+  grow(kind, x, y, z, h, q, tint) { sprout(this.B, kind, x, y, z, h, q, tint, this.m); }
   box(mat, w, h, d, x, y, z, col, tile = 3) {      // y: bottom
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
     for (let i = 0; i < P.count; i++) { const nx = Math.abs(N.getX(i)), ny = Math.abs(N.getY(i)); U.setXY(i, (nx > 0.5 ? P.getZ(i) + z : P.getX(i) + x) / tile, (ny > 0.5 ? P.getZ(i) : P.getY(i) + y + h / 2) / tile); }
@@ -638,24 +630,15 @@ function house(F, w, q, snow, o = {}) {
 }
 // clipped evergreen: ball (tall = 0) or cone, with snow on its shoulders
 function topiary(F, x, y, z, r, snow, tall = 0) {
-  const g = tall ? new THREE.ConeGeometry(r, tall, 12, 5) : new THREE.IcosahedronGeometry(r, 2), P = g.attributes.position, h = tall || 2 * r;
+  const g = tall ? new THREE.ConeGeometry(r, tall, 12, 5) : new THREE.IcosahedronGeometry(r, 1), P = g.attributes.position, h = tall || 2 * r;
   const G = g.index ? g.toNonIndexed() : g, Q = G.attributes.position; for (let i = 0; i < Q.count; i++) { const k = 0.94 + 0.12 * hsh(Math.round(Q.getX(i) * 60) + Math.round(Q.getY(i) * 60) * 1.7 + Math.round(Q.getZ(i) * 60) * 2.3); Q.setXYZ(i, Q.getX(i) * k, Q.getY(i), Q.getZ(i) * k); } void P;
   G.computeVertexNormals(); const N = G.attributes.normal, c = new Float32Array(Q.count * 3);
   for (let i = 0; i < Q.count; i++) { const a = 0.5 + 0.5 * ss(-h / 2, h / 2, Q.getY(i)), f = snow ? ss(0.25, 0.75, N.getY(i) + (hsh(i * 0.7) - 0.5) * 0.3) : 0; c[i * 3] = lerp(0.1 * a, 0.95, f); c[i * 3 + 1] = lerp(0.2 * a, 0.97, f); c[i * 3 + 2] = lerp(0.08 * a, 1, f); }
   G.setAttribute('color', new THREE.BufferAttribute(c, 3)); G.translate(x, y + (tall ? tall / 2 : 0), z); F.put(X.leaf, G);
 }
-function shrubby(F, x, y, z, r, q, snow, col = [0.16, 0.26, 0.1]) {
-  for (let i = 0; i < 3; i++) { const g = new THREE.IcosahedronGeometry(r * (i ? 0.62 : 0.85), 2), Q = g.attributes.position; for (let k = 0; k < Q.count; k++) { const j = 0.84 + 0.32 * hsh(Math.round(Q.getX(k) * 30) * 1.3 + Math.round(Q.getY(k) * 30) * 2.1 + Math.round(Q.getZ(k) * 30) * 0.7 + q); Q.setXYZ(k, Q.getX(k) * j, Q.getY(k) * j * 0.85, Q.getZ(k) * j); }
-    g.computeVertexNormals(); const N = g.attributes.normal, c = new Float32Array(Q.count * 3); for (let k = 0; k < Q.count; k++) { const a = 0.45 + 0.65 * ss(-r, r, Q.getY(k)), f = snow ? ss(0.1, 0.65, N.getY(k) + (hsh(k * 0.9 + q) - 0.5) * 0.5) * 0.95 : 0; for (let e = 0; e < 3; e++) c[k * 3 + e] = lerp(col[e] * a, [0.94, 0.96, 1][e], f); }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const a = q + i * 2.3; g.translate(x + (i ? Math.cos(a) * r * 0.6 : 0), y + r * 0.45, z + (i ? Math.sin(a) * r * 0.4 : 0)); F.put(X.leaf, g); }
-}
-// a garden tree: trunk, limbs and a loose crown (bare branches with rime under snow)
-function gtree(F, x, y, z, h, q, snow) {
-  const t = new THREE.CylinderGeometry(0.12, 0.24, h * 0.5, 7); t.translate(x, y + h * 0.25, z); F.put(X.plain, t, [0.26, 0.2, 0.15]);
-  for (let i = 0; i < 6; i++) { const a = i * 1.05 + q, l = h * (0.34 + 0.12 * hsh(q + i)), b = new THREE.CylinderGeometry(0.03, 0.09, l, 5); b.translate(0, l / 2, 0); b.rotateZ(0.5 + 0.35 * hsh(q + i * 2)); b.rotateY(a); b.translate(x, y + h * (0.42 + 0.06 * (i % 3)), z); F.put(X.plain, b, snow ? [0.5, 0.48, 0.48] : [0.26, 0.2, 0.15]); }
-  const col = snow ? [0.42, 0.4, 0.42] : hsh(q + 9) < 0.35 ? [0.5, 0.31, 0.08] : [0.2, 0.32, 0.1];
-  for (let i = 0; i < 5; i++) { const a = i * 1.26 + q, r = h * (snow ? 0.17 : 0.2); shrubby(F, x + Math.cos(a) * h * 0.2 * (i ? 1 : 0), y + h * (0.6 + 0.1 * (i % 2)) + (i ? 0 : h * 0.1), z + Math.sin(a) * h * 0.2 * (i ? 1 : 0), r, q + i, snow, col); }
-}
+function shrubby(F, x, y, z, r, q, snow) { F.grow(['maki', 'kocayemis', 'zakkum', 'katir'][Math.floor(hsh(q + 3.3) * (snow ? 2 : 4))], x, y - 0.1, z, r * 1.5, q, snow ? [1.9, 2.4, 3] : 1); }
+// a garden tree; in the snow a frosted fir
+function gtree(F, x, y, z, h, q, snow) { F.grow(snow ? 'goknar' : ['mese', 'cinar', 'ahlat', 'mese'][Math.floor(hsh(q + 9) * 4)], x, y - 0.1, z, h * (snow ? 1.05 : 0.9), q, snow ? [1.7, 2.0, 2.4] : 0.9 + 0.25 * hsh(q + 2)); }
 
 function village(cy, grp, k0, s0, s1, seg, G) {
   const st = seg.style | 0, build = (F, w, q, o) => (st ? TOWN.house[st](F, w, q, snow, o) : house(F, w, q, snow, o));
@@ -764,4 +747,4 @@ export class Snowfall {
   }
   update(dt, cam, k, h) { this.o.visible = k > 0.02; if (!this.o.visible) return; const u = this.m.uniforms; u.t.value += dt; u.k.value = k; u.c.value.copy(cam.position); u.px.value = h / (2 * Math.tan(cam.fov * Math.PI / 360)); }
 }
-export function warm(cy) { mats(cy); geos(); seaMat(); backMat(); return { inst: [X.granite, X.bush, X.leaf] }; }
+export function warm(cy) { mats(cy); geos(); seaMat(); backMat(); return { inst: [X.granite, X.leaf] }; }

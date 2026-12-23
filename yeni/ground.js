@@ -34,7 +34,7 @@ const GLSL = `
       if (gd < 170.) { vec4 s1 = texture2D(soT, P * .2326); l *= mix(1., .34 + 1.32 * s1.b, near); n = (s1.xy - .5) * near; sc = mix(sc, vec3(dot(sc, vec3(.34, .5, .16))) * 1.12, s1.a * .55 * near); }
       g = sc * l * .60;
       if (cov > .02) {
-        vec4 g2 = texture2D(grT, P.yx * .0873 + .17); float gl = g2.b, m = cov * 1.55 - .42 + (nF4.r - .5) * .8 + (nM - .5) * .6; vec2 gn = vec2(0.); vec3 hue = mix(vec3(.93, 1.02, .86), vec3(1.2, 1.03, .74), smoothstep(.3, .72, nF4.b + (g2.a - .5) * .3));
+        vec4 g2 = texture2D(grT, P.yx * .0873 + .17); float gl = g2.b, m = cov * 1.55 - .42 + (nF4.r - .5) * .8 + (nM - .5) * .6; vec2 gn = vec2(0.); vec3 hue = mix(vec3(.93, 1.01, .88), vec3(1.12, 1.02, .84), smoothstep(.3, .72, nF4.b + (g2.a - .5) * .3));
         if (gd < 170.) { vec4 g1 = texture2D(grT, P * .371); gl = mix(gl, g1.b, near * .8); gn = (g1.xy - .5) * near; m += (g1.b - .3) * 1.7 * near; hue *= mix(vec3(1.), mix(vec3(.86, 1., .8), vec3(1.22, 1.04, .66), g1.a), .55 * near); }
         m = clamp(m, 0., 1.); vec3 gc = vc * hue * (.13 + 1.28 * gl) * mix(1.0, .92, near);
         g = mix(g, gc, m); n = mix(n, gn * 1.1, m);
@@ -51,7 +51,7 @@ const GLSL = `
     if (st > .01) {
       vec3 w = abs(vNw); w = pow(w, vec3(3.)); w.y *= .55; vec2 pw = w.xz / (w.x + w.z + 1e-4); vec3 Q = vWPd; vec4 a = vec4(.5), b = vec4(.5);
       if (pw.x > .04) a = texture2D(roT, vec2(Q.z, Q.y) * .118); if (pw.y > .04) b = texture2D(roT, vec2(Q.x + 3.7, Q.y) * .118);
-      vec4 k = a * pw.x + b * pw.y; float big = texture2D(roT, vec2(Q.x + Q.z, Q.y * 1.3) * .0217 + .4).b; vec3 rc = mix(uRA, uRB, smoothstep(.35, .65, wide.g + (big - .5) * .5 + (nM - .5) * .3)); rc = mix(vc, rc, uK);
+      vec4 k = mix(vec4(.5, .5, .47, .3), a * pw.x + b * pw.y, smoothstep(620., 90., gd)); float big = texture2D(roT, vec2(Q.x + Q.z, Q.y * 1.3) * .0217 + .4).b; big = mix(big, .5 + (nM - .5) * .7 + (texture2D(nT, vec2(Q.x + Q.z, Q.y * 2.2) * .0009).a - .5) * .9, smoothstep(250., 900., gd)); vec3 rc = mix(uRA, uRB, smoothstep(.35, .65, wide.g + (big - .5) * .5 + (nM - .5) * .3)); rc = mix(vc, rc, uK);
       float l = (.2 + 1.5 * k.b) * (.66 + .7 * big); vec3 q = rc * l * .72; float ledge = smoothstep(.35, .9, k.a) * smoothstep(.45, .8, up + .15); q = mix(q, mix(sc * .55, vc * .5, .5), ledge * .75);
       vec3 rn = (vec3(0., a.y - .5, a.x - .5) * pw.x + vec3(b.x - .5, b.y - .5, 0.) * pw.y) * 1.5 * smoothstep(260., 20., gd);
       float s = clamp(st * 1.3 - .15 + (k.b - .5) * .5, 0., 1.); s = max(s, step(.99, st)); g = mix(g, q, s); gN = mix(gN, rn, s);

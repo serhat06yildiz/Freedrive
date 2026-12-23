@@ -2,6 +2,7 @@
 // plaza with booth screens and lifting barriers, and rest areas (fuel, market, small mosque, parked cars, people).
 // Everything is placed through the Canyon's centre line (cy.at / cy.yAt) and the shared layout() of canyon.js.
 import * as THREE from 'three';
+import { sprout, settle } from './flora.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const GREEN = '#0d6b3c', BLUE = '#1c4f9e';
@@ -137,7 +138,7 @@ export class Bucket {
       const norm = list.map((g) => { for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal' && a !== 'uv') g.deleteAttribute(a); if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; });
       const mesh = new THREE.Mesh(mergeGeometries(norm), mat); mesh.castShadow = shadow; mesh.receiveShadow = true; grp.add(mesh);
     }
-    this.m.clear();
+    this.m.clear(); settle(this, grp);
   }
 }
 
@@ -312,8 +313,7 @@ function tickPlaza(cy, P, dt, me, meL) {
 
 // ---------------------------------------------------------------- rest area
 export function tree(B, m, x, y, z, s = 1) {
-  const t = new THREE.CylinderGeometry(0.18 * s, 0.25 * s, 2.6 * s, 6); t.translate(x, y + 1.3 * s, z); B.add(m.trunk, t);
-  const c = new THREE.IcosahedronGeometry(1.9 * s, 1); c.scale(1, 1.15, 1); c.translate(x, y + 3.6 * s, z); B.add(m.leaf, c);
+  void m; const q = (B.seed ?? 0) + x * 3.1 + z * 1.7 + s * 97; sprout(B, ['mese', 'cinar', 'servi', 'cinar'][Math.floor(q * 7.3) & 3], x, y - 0.1, z, 5.6 * s, q);
 }
 export function buildRest(cy, grp, sR) {
   const m = mats(cy), statics = grp.userData.statics || (grp.userData.statics = []), ticks = [];
@@ -357,7 +357,7 @@ export function buildRest(cy, grp, sR) {
   ring(sQ, dQ, 8, 8, 0.9);
   // parking bays (lines) in the middle of the lot, trees along the back
   const bayD = din - 26;
-  for (let s = sR - 22; s <= sR + 52; s += 2.8) { const o = new THREE.Group(); place(o, s, bayD, 0); const b = new Bucket(); b.box(m.paint, 5.2, 0.02, 0.12, 0, 0.05, 0); b.flush(o, false); grp.add(o); }
+  { const b = new Bucket(), o = new THREE.Group(); place(o, sR + 15, bayD, 0); const c = Math.cos(-o.rotation.y), n = Math.sin(-o.rotation.y); for (let s = sR - 22; s <= sR + 52; s += 2.8) { const p = cy.at(s, bayD), dx = p[0] - o.position.x, dz = p[2] - o.position.z; b.box(m.paint, 5.2, 0.02, 0.12, dx * c + dz * n, 0.05 + p[1] - o.position.y, dz * c - dx * n, p[3] - o.rotation.y); } b.flush(o, false); grp.add(o); }      // all the lines of the bays in one piece
   for (const ds of [-95, -72, -20, 2, 52, 95]) { const o = new THREE.Group(); place(o, sR + ds, dout + 1.5, 0); const b = new Bucket(); tree(b, m, 0, 0, 0, 0.9 + ((ds * 7) % 5) * 0.05); b.flush(o); grp.add(o); const p = cy.at(sR + ds, dout + 1.5); statics.push({ x: p[0], z: p[2], r: 0.4, name: 'Ağaç' }); }
   // lamps over the aisle
   for (const ds of [-60, -15, 30, 75]) add(sR + ds, din - 20, 0, (b) => { b.box(m.steel, 0.16, 8, 0.16, 0, 4, 0); b.box(m.steel, 0.12, 0.12, 2.2, 0, 8, 0); b.box(cy.mats.lampHead, 0.3, 0.12, 0.6, 0, 7.92, 1.0); b.box(cy.mats.lampHead, 0.3, 0.12, 0.6, 0, 7.92, -1.0); });

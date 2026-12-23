@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CT } from './look.js';
+import { CT } from './bake.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // sky, crowd and skyline pieces shared by the road and the harbour track
@@ -72,7 +72,7 @@ export function makeSky() {
           float ci = texture2D(cT, uv * vec2(.05, .16)).b; ci = smoothstep(.5, .85, ci) * smoothstep(.02, .3, y) * (.1 + .22 * cloud);      // thin streaks, very high up
           c = mix(c, mix(cloudC, cHor, .25), ci);
           if (cloud > 0.01) {
-            float n = texture2D(cT, uv * .115).r + (texture2D(cT, uv * .43).g - .62) * .2, dn = texture2D(cT, (uv + to) * .115).r + (texture2D(cT, (uv + to) * .43).g - .62) * .2, th = .84 - .56 * cloud;
+            float n = texture2D(cT, uv * .115).r + (texture2D(cT, uv * .43).g - .62) * .2, dn = texture2D(cT, (uv + to) * .115).r + (texture2D(cT, (uv + to) * .43).g - .62) * .2, th = .88 - .56 * cloud;
             float cov = smoothstep(th, th + .13, n) * smoothstep(0.0, 0.16, y), thick = smoothstep(th + .02, th + .36, n);
             float lit = clamp(.74 + (n - dn) * 3.4 - thick * .3, .12, 1.15);
             vec3 cc = mix(cloudS, cloudC * 1.14, clamp((lit - .3) / .75, 0., 1.)) + cGlow * pow(s, 4.) * glow * (.75 - .4 * thick);

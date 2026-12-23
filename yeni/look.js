@@ -21,13 +21,6 @@ export const NOISEFN = `uniform sampler2D nT;
 float vN(vec2 p){ return texture2D(nT, p * ${1 / LAT}).r; }
 float fbm2(vec2 p){ return texture2D(nT, p * ${1 / LAT}).b; }
 `;
-// Clouds, seamless: heaped, cauliflower-edged shapes (red), finer puffs to break up their edges (green), thin high streaks (blue).
-export const CT = { value: null };
-{ const N = 256, d = new Uint8Array(N * N * 4), n = NT.value.image.data, tx = (x, y, c) => n[((((y % N) + N) % N) * N + (((x % N) + N) % N)) * 4 + c] / 255; let q = 5501; const R = () => (q = (q * 16807) % 2147483647) / 2147483647;
-  const puffs = (n) => { const P = new Float32Array(n * n * 2); for (let i = 0; i < P.length; i++) P[i] = R(); const k = n / N; return (x, y) => { const fx = x * k, fy = y * k, i = Math.floor(fx), j = Math.floor(fy); let m = 9; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const o = (((j + b + n) % n) * n + (i + a + n) % n) * 2, u = i + a + P[o] - fx, v = j + b + P[o + 1] - fy, e = u * u + v * v; if (e < m) m = e; } return 1 - Math.min(1, m); }; };
-  const A = puffs(7), B = puffs(15), D = puffs(31), E = puffs(20), F = puffs(43);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, wx = x + (tx(x, y, 3) - 0.5) * 22, wy = y + (tx(x + 90, y + 40, 3) - 0.5) * 22, big = tx(x, y, 3), X = (wx + N) % N, Y = (wy + N) % N; d[i] = 255 * Math.min(1, Math.max(0, big * 0.62 + A(X, Y) * 0.2 + B(X, Y) * 0.12 + D(X, Y) * 0.06)); d[i + 1] = 255 * (E(X, Y) * 0.6 + F(X, Y) * 0.4); d[i + 2] = 255 * tx(x * 2 + big * 40 | 0, y >> 1, 3); d[i + 3] = 255; }
-  const t = CT.value = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; }
 const NOISE = 'varying vec3 vWPd, vWNd;\n' + NOISEFN;
 
 // Weather, shared by every material below: wxA = wet, snow lying, shadows of clouds, time; wxB = how far trees are drawn, wind;

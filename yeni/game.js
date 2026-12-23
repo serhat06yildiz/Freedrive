@@ -24,6 +24,7 @@ import { Journey, Voice, pilot, NEON, NEONTL, JOBS } from './journey.js';
 import { Tuner } from './tuner.js';
 import { WX } from './look.js';
 import { bake, rebake } from './bake.js';
+import { bakeFar, reshoot } from './flora.js';
 import { setRegion, GU } from './ground.js';
 import { wholeMap, STOPNAME } from './routemap.js';
 import { Birds } from './life.js';
@@ -54,7 +55,7 @@ renderer.localClippingEnabled = true;   // the in-car view cuts the car's own ca
 renderer.toneMapping = THREE.AgXToneMapping;      // filmic roll-off without ACES's oversaturated, cartoonish highlights
 renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-bake(renderer, quality !== 'low'); canvas.addEventListener('webglcontextrestored', () => setTimeout(rebake, 0));      // the close-up pictures of the ground
+bake(renderer, quality !== 'low'); canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { rebake(); reshoot(); }, 0)); bakeFar(renderer);      // the close-up pictures of the ground
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x3f2c42, 150, 500);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2000);

@@ -9,7 +9,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plane, resample, onRoad } from './route-data.js';
 import { SEA, scenicMats, scenicGeos, seaMaterial, smooth } from './scenic.js';
 import { SHADOW_ONLY } from './look.js';
-import { groundMaterial, GU, setRegion } from './ground.js';
+import { groundMaterial } from './ground.js';
+import { Flora, choose, ID } from './flora.js';
 import { medianGaps, layLines, judge, layHeights, sideCells, rise } from './sideroads.js';
 import { peelWide } from './peel.js';
 import { City } from './city.js';
@@ -409,24 +410,6 @@ export class Route {
 
 // ================================================================= the land around the car
 const Q = 16;                    // squares per side of a piece
-function treeGeo(kind, far) {
-  const L = [], add = (g, c, y0, y1, jit = 0) => { g = g.index ? g.toNonIndexed() : g; const P = g.attributes.position, n = P.count, C = new Float32Array(n * 3); for (let i = 0; i < n; i++) { if (jit) { const j = 1 - jit / 2 + jit * hash(Math.round(P.getX(i) * 50) * 1.7 + Math.round(P.getY(i) * 50) * 2.3 + Math.round(P.getZ(i) * 50) * 3.1); P.setXYZ(i, P.getX(i) * j, P.getY(i), P.getZ(i) * j); } const k = 0.5 + 0.55 * ss(y0, y1, P.getY(i)); C.set([c[0] * k, c[1] * k, c[2] * k], i * 3); } g.computeVertexNormals(); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.deleteAttribute('uv'); L.push(g); };
-  const seg = far ? 5 : 9;
-  if (kind === 'pine') {         // Turkish red pine: a bare trunk under loose, rounded tiers
-    if (!far) add(new THREE.CylinderGeometry(0.11, 0.24, 3.6, 5).translate(0, 1.8, 0), [0.34, 0.22, 0.14], 0, 3);
-    for (const [r, h, y] of far ? [[1.95, 4.6, 3.9], [1.2, 3.2, 6.1]] : [[2.1, 2.3, 2.9], [1.9, 2.2, 4.1], [1.5, 2.1, 5.3], [0.95, 2.0, 6.5]]) add(new THREE.ConeGeometry(r, h, seg, far ? 1 : 2).translate(0, y, 0), [0.16, 0.25, 0.1], 1.6, 7.6, far ? 0.1 : 0.34);
-  } else if (kind === 'cyp' || kind === 'pop') {      // cypress and poplar: tall and slim
-    const w = kind === 'cyp' ? 0.75 : 1.15, H = kind === 'cyp' ? 7.6 : 9.6, c = kind === 'cyp' ? [0.11, 0.19, 0.09] : [0.24, 0.33, 0.13]; if (!far) add(new THREE.CylinderGeometry(0.1, 0.18, 1.6, 5).translate(0, 0.8, 0), [0.36, 0.31, 0.25], 0, 1.6);
-    const g = new THREE.SphereGeometry(1, far ? 5 : 8, far ? 4 : 8), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const t = (P.getY(i) + 1) / 2, k = w * Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.08))), 0.8) * (1 - 0.35 * t) * 1.5; const l = Math.hypot(P.getX(i), P.getZ(i)) || 1; P.setXYZ(i, P.getX(i) / l * k * Math.min(1, l * 9), 0.9 + t * H, P.getZ(i) / l * k * Math.min(1, l * 9)); } add(g, c, 0.5, H, far ? 0 : 0.42);
-  } else {                       // a broad crown: oak, olive, fruit trees
-    if (!far) add(new THREE.CylinderGeometry(0.13, 0.26, 2.0, 5).translate(0, 1, 0), [0.32, 0.26, 0.19], 0, 2);
-    for (const [r, x, y, z] of far ? [[1.9, 0, 3.0, 0]] : [[1.45, 0, 3.2, 0], [1.05, 1.0, 2.7, 0.3], [1.05, -0.7, 2.6, 0.75], [0.95, -0.2, 2.8, -1.0]]) add(new THREE.IcosahedronGeometry(r, far ? 0 : 1).scale(1, 0.8, 1).translate(x, y, z), [0.25, 0.31, 0.15], 1.6, 4.2, far ? 0 : 0.2);
-  }
-  const g = mergeGeometries(L); g.userData.shared = true; return g;
-}
-const GEO = {};
-function protos() { if (!GEO.pine) for (const k of ['pine', 'broad', 'cyp', 'pop']) { GEO[k] = [treeGeo(k, false), treeGeo(k, true)]; } return GEO; }
-
 // what stands on the fields of each climate: stubble, fallow earth, young and ripe corn, beet, sunflower, meadow, orchard floor
 const FIELDS = {
   med: [[0.5, 0.43, 0.2], [0.24, 0.35, 0.1], [0.4, 0.25, 0.15], [0.3, 0.38, 0.12], [0.56, 0.47, 0.25], [0.2, 0.31, 0.09], [0.46, 0.33, 0.21], [0.35, 0.36, 0.15]],
@@ -441,11 +424,11 @@ export function landMat() { return landM ??= groundMaterial(); }
 export class RouteLand {
   constructor(cy, route) {
     this.cy = cy; this.r = route; this.g = new THREE.Group(); cy.group.add(this.g); this.nodes = new Map(); this.cells = new Map(); this.jobs = []; this.X = scenicMats(cy); this.first = true;
-    this.mat = landMat(cy);
+    this.mat = landMat(cy); this.flora = cy.flora;
   }
   dispose() { for (const n of this.nodes.values()) this._drop(n); for (const c of this.cells.values()) this._dropCell(c); this.g.removeFromParent(); }
   _drop(n) { for (const m of [n.mesh, n.water]) if (m) { this.g.remove(m); m.geometry.dispose(); } }
-  _dropCell(c) { for (const m of c.meshes) { this.g.remove(m); dropSheet(m.material); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); } }
+  _dropCell(c) { for (const m of c.meshes) { this.g.remove(m); if (m.userData.flora) { this.flora.drop(m); continue; } dropSheet(m.material); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); } }
 
   // the zero point has moved: what is built moves with it
   shift(dx, dz) {
@@ -504,7 +487,7 @@ export class RouteLand {
     c[0] = 0.42 * med + 0.27 * wet + 0.56 * dry; c[1] = 0.41 * med + 0.38 * wet + 0.49 * dry; c[2] = 0.2 * med + 0.13 * wet + 0.27 * dry;
     mix(0.25 * med + 0.18 * wet + 0.45 * dry, 0.33 * med + 0.34 * wet + 0.43 * dry, 0.12 * med + 0.09 * wet + 0.2 * dry, n);
     if (green > 0) mix(c[0] * 0.72, c[1] * 0.98, c[2] * 0.7, green * 0.75); else mix(c[0] * 1.2 + 0.05, c[1] * 1.04 + 0.02, c[2] * 0.95, -green * 0.75);      // fresh green or dried to straw
-    let cov = Math.min(1, 0.6 * med + 0.98 * wet + 0.56 * dry + 0.22 * green + 0.2 * (n - 0.5)); c[3] = cov;
+    let cov = Math.min(1, 0.76 * med + 0.98 * wet + 0.6 * dry + 0.24 * green + 0.3 * (n - 0.5)); c[3] = cov;
     if (wood < 0) { c[0] = 0.09; c[1] = 0.19; c[2] = 0.2; c[3] = 0; return; }                // a river or lake seen from the road
     mix(0.22, 0.25, 0.11, wood * 0.8); mix(0.5, 0.47, 0.38, town * 0.45); cov += (0.9 - cov) * wood * 0.6 - cov * town * 0.4;
     const wild = Math.max(farm, ss(0.985, 0.996, up) * 0.85 * ss(-0.75, -0.2, r.g4 + 0.45 * green)); let fl = 0;
@@ -522,21 +505,31 @@ export class RouteLand {
 
   // ---------------------------------------------------------------- trees, scrub, rocks and houses in 200 m squares
   *_plants(ix, iz) {
-    const S = 200, r = this.r, ax = ix + r.ox / S, az = iz + r.oz / S, L = { pine: [], broad: [], cyp: [], pop: [], bush: [[], [], [], []], rock: [[], [], [], [], []] }, wall = [], roof = [], dens = this.cy.opt.dens ?? 1, N = Math.round(620 * dens), o = r.o, ct = r.city && r.city.inside((ax + 0.5) * S, (az + 0.5) * S) ? r.city : null, city = r.city ? yield* r.city.build(this.cy, Math.round(ax), Math.round(az), L) : null; let town = 0;
+    const S = 200, r = this.r, ax = ix + r.ox / S, az = iz + r.oz / S, L = { pine: [], broad: [], cyp: [], pop: [], bush: [[], [], [], []], rock: [[], [], [], [], []], street: [], flora: [] }, wall = [], roof = [], dens = this.cy.opt.dens ?? 1, N = Math.round(620 * dens), o = r.o, ct = r.city && r.city.inside((ax + 0.5) * S, (az + 0.5) * S) ? r.city : null, city = r.city ? yield* r.city.build(this.cy, Math.round(ax), Math.round(az), L) : null, rv = Math.floor(hash(ax * 3.1 + az * 7.7) * 5); let town = 0;
     for (let i = 0; i < N; i++) {
       if (i % 24 === 23) yield; const q = ax * 91.7 + az * 13.3 + i * 1.618 + r.seed, x = (ix + hash(q)) * S, z = (iz + hash(q + 0.37)) * S, y = r.ground(x, z), a = r.hit.a, sea = r.hit.sea, wood = o[1], tw = o[2], farm = o[3], h = hash(q + 0.71), real = y - SEA; r.clim(x, z);
       if (real < 1.2 || sea > 0.3 || o[5] > 0.35) continue; const near = r.hit.w; if (a < near + 3.2) continue; if (a < near + 26 && r.village(r.hit.s) > 0.02) continue; if (r.inTunnel(r.hit.s, 12) && a < near + 8) continue;
-      if (r.city) { const cw = r.city.w(x, z); const lawn = cw > 0.1 && r.city.land(x + r.ox, z + r.oz, 0) > 0.5; if (cw > 0.1 && (hash(q + 0.83) < cw * (lawn ? 0.55 : 0.88) || r.city.blocked(x + r.ox, z + r.oz, 2.6))) continue; if (cw > 0.4) { if (h < 0.5) L.broad.push([x, y - 0.2, z, (0.8 + 0.5 * hash(q + 0.9)) * 0.72, h * 40, 0.82 + 0.36 * hash(q + 0.13)]); else if (h < 0.72) L.bush[Math.floor(hash(q + 0.21) * 4)].push([x, y - 0.1, z, 0.7, h * 40, 0.2, 0.28, 0.1]); continue; } }
+      if (r.city) { const cw = r.city.w(x, z); const lawn = cw > 0.1 && r.city.land(x + r.ox, z + r.oz, 0) > 0.5; if (cw > 0.1 && (hash(q + 0.83) < cw * (lawn ? 0.55 : 0.88) || r.city.blocked(x + r.ox, z + r.oz, 2.6))) continue; if (cw > 0.4) { if (h < 0.5) L.street.push([x, y - 0.2, z, (0.8 + 0.5 * hash(q + 0.9)) * 0.72, h * 40, 0.82 + 0.36 * hash(q + 0.13)]); else if (h < 0.72) L.bush[Math.floor(hash(q + 0.21) * 4)].push([x, y - 0.1, z, 0.7, h * 40, 1.05, 1.05, 1]); continue; } }
       const e = 5, up = 1 / Math.hypot((r.ground(x + e, z) - y) / e, 1, (r.ground(x, z + e) - y) / e); town += tw / N;
       if (up < 0.62) continue; const g = 0.8 + 0.5 * hash(q + 0.9), t = 0.82 + 0.36 * hash(q + 0.13);
       if (h < wood * 0.82) { (hash(q + 0.55) < 0.14 + 0.5 * r.wet ? L.broad : L.pine).push([x, y - 0.25, z, g * (1.05 + 0.25 * r.wet), h * 40, t]); continue; }
       if (tw > 0.35) { if (h < 0.12) (hash(q + 0.77) < 0.45 * r.med ? L.cyp : L.broad).push([x, y - 0.2, z, g * 0.85, h * 40, t]); continue; }
       const patch = vn((x + r.ox) / 45, (z + r.oz) / 45) * 0.5 + 0.5, flat = up > 0.985 && real < 900;
-      if (farm > 0.4 || flat) { const ed = field(x + r.ox, z + r.oz); if (ed < 3.2) { if (h < 0.55) { if (hash(q + 0.31) < 0.3) (hash(field.id * 9 + 1) < 0.2 + 0.45 * (1 - r.med - r.wet) ? L.pop : hash(field.id * 5) < 0.3 * r.med ? L.cyp : L.broad).push([x, y - 0.2, z, g * 0.85, h * 40, t]); else L.bush[Math.floor(hash(q + 0.21) * 4)].push([x, y - 0.1, z, 0.9 + hash(q + 0.44), h * 40, 0.2 * t, 0.29 * t, 0.1 * t]); } continue; } if (h < 0.05 + 0.1 * r.med * (patch > 0.55 ? 1 : 0)) L.broad.push([x, y - 0.2, z, g * 0.9, h * 40, t]); continue; }
+      if (farm > 0.4 || flat) { const ed = field(x + r.ox, z + r.oz); if (ed < 3.2) { if (h < 0.55) { if (hash(q + 0.31) < 0.3) (hash(field.id * 9 + 1) < 0.2 + 0.45 * (1 - r.med - r.wet) ? L.pop : hash(field.id * 5) < 0.3 * r.med ? L.cyp : L.broad).push([x, y - 0.2, z, g * 0.85, h * 40, t]); else L.bush[Math.floor(hash(q + 0.21) * 4)].push([x, y - 0.1, z, 0.9 + hash(q + 0.44), h * 40, t, t, t]); } continue; } if (h < 0.05 + 0.1 * r.med * (patch > 0.55 ? 1 : 0)) L.broad.push([x, y - 0.2, z, g * 0.9, h * 40, t]); continue; }
       const scrub = (0.62 * r.med + 0.5 * r.wet + 0.1 * (1 - r.med - r.wet)) * (0.35 + patch) * (1 - ss(900, 1500, real));
-      if (h < scrub) { const v = Math.floor(hash(q + 0.21) * 4), k = (0.5 + 0.85 * hash(q + 0.44) ** 2) * (1 + 0.4 * r.med), c = [[0.17, 0.24, 0.09], [0.22, 0.28, 0.1], [0.27, 0.31, 0.12], [0.19, 0.26, 0.13]][v]; if (hash(q + 0.61) < 0.1) L.broad.push([x, y - 0.2, z, g * 0.7, h * 40, t]); else L.bush[v].push([x, y - 0.1, z, k, h * 40, c[0] * t * 1.1, c[1] * t * 1.1, c[2] * t * 1.1]); }
-      else if (h > 0.93 && up < 0.97) { const k = 0.6 + 2.0 * hash(q + 0.5) ** 3; L.rock[Math.floor(hash(q + 0.3) * 5)].push([x, y + k * 0.15, z, k, h * 40, 0.42 * t, 0.4 * t, 0.36 * t]); }
+      if (h < scrub) { const v = Math.floor(hash(q + 0.21) * 4), k = (0.5 + 0.85 * hash(q + 0.44) ** 2) * (1 + 0.4 * r.med), c = [[0.88, 0.9, 0.92], [1, 1, 1], [1.16, 1.08, 0.96], [0.94, 1, 1.1]][v]; if (hash(q + 0.61) < 0.1) L.broad.push([x, y - 0.2, z, g * 0.7, h * 40, t]); else L.bush[v].push([x, y - 0.1, z, k, h * 40, c[0] * t, c[1] * t, c[2] * t]); }
+      else if (h > 0.93 && up < 0.97) { const k = 0.6 + 2.0 * hash(q + 0.5) ** 3; L.rock[(Math.floor(hash(q + 0.3) * 2) + rv) % 5].push([x, y + k * 0.15, z, k, h * 40, 0.42 * t, 0.4 * t, 0.36 * t]); }
     }
+    // groves planted in rows, and poplars along the edge of a field: the hand of man is a straight line
+    { const D1 = 0.9023, D2 = 0.4311, U0 = 64, V0 = 46, cx = (ax + 0.5) * S, cz = (az + 0.5) * S, cu = (cx * 0.9 + cz * 0.43) / U0, cv = (cz * 0.9 - cx * 0.43) / V0; r.clim(cx - r.ox, cz - r.oz); const med = r.med, wet = r.wet, dry = Math.max(0, 1 - med - wet);
+      for (let fi = Math.floor(cu - 2.4); fi <= cu + 2.4; fi++) for (let fj = Math.floor(cv - 3.2); fj <= cv + 3.2; fj++) {
+        const id = h2(fi, fj), k = (id * 5381) % 1, gr = 0.3 * med + 0.1 * wet + 0.07 * dry, po = 0.05 * med + 0.09 * wet + 0.16 * dry; if (k > gr + po) continue; const row = k < gr, kind = (id * 977) % 1, st = row ? 8.5 : 3.6; yield;
+        for (let a = 4; a < U0 - 3; a += st) for (let b = row ? 5 : 1.2; b < (row ? V0 - 3 : 2); b += st) {
+          const u = (fi * U0 + a) / 0.9949, v = (fj * V0 + b) / 0.9949, X = u * 0.9 - v * 0.43, Z = u * 0.43 + v * 0.9; if (X < ax * S || X >= (ax + 1) * S || Z < az * S || Z >= (az + 1) * S) continue; const x = X - r.ox + (hash(X + Z) - 0.5) * 0.8, z = Z - r.oz + (hash(X - Z) - 0.5) * 0.8, y = r.ground(x, z);
+          if (r.hit.a < r.hit.w + 5 || r.hit.sea > 0.2 || o[1] > 0.3 || o[2] > 0.3 || o[5] > 0.3 || y - SEA < 1.5 || y - SEA > (row ? 950 : 1500) || Math.abs(r.ground(x + 5, z) - y) > 1.1 || Math.abs(r.ground(x, z + 5) - y) > 1.1 || (r.city && r.city.w(x, z) > 0.1)) continue;
+          const t = 0.88 + 0.24 * hash(X * 1.3 + Z), L1 = ID[!row ? 'kavak' : med > 0.4 ? (kind < 0.62 || y - SEA > 350 ? 'zeytin' : 'portakal') : 'ahlat']; L.flora.push([L1[Math.floor(hash(X * 0.7 - Z) * L1.length)], x, y - 0.15, z, (row ? 0.92 : 1.05) + 0.22 * hash(X + 0.3 * Z), 1, hash(Z) * 6.3, t, t, t]);
+        }
+      } void D1; void D2; }
     // houses where the map has built-up land (the rows right on the street come from towns.js)
     if (!ct && (town > 0.01 || this._townNear(ix, iz, S))) for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
       const q = ax * 31.7 + az * 71.3 + i * 3.1 + j * 17.9 + r.seed; if (hash(q) < 0.22) continue; if (j === 4) yield;
@@ -545,7 +538,11 @@ export class RouteLand {
       const e = Math.max(Math.abs(r.ground(x + 6, z) - y), Math.abs(r.ground(x, z + 6) - y)); if (e > 3.6) continue; const fl = big && hash(q + 0.7) < big * 0.75 ? 3 + Math.floor(hash(q + 0.8) * 4) : 1 + Math.floor(hash(q + 0.8) * 2.4), rot = a < 140 ? r.heading(s) : hash(ax * 3.3 + az) * 1.5;
       this._house(wall, roof, x, y, z, w, d, fl, rot, q);
     }
-    yield; return { L, wall, roof, city };
+    yield; r.clim((ix + 0.5) * S, (iz + 0.5) * S);
+    // every plant gets its kind: what the climate allows, with a taste of its own from district to district
+    { const G4 = r.g4, F = L.flora; for (const k of ['pine', 'broad', 'street', 'cyp', 'pop']) for (const e of L[k]) { const v = hash(e[4] * 3.7 + e[0]), t = e[5]; F.push([choose(k, r, G4 + 0.5 * (hash(ax * 1.7 + az) - 0.5), hash(e[4] * 1.9 + e[2] * 0.7), v), e[0], e[1], e[2], e[3], 0.86 + 0.28 * hash(e[4]), e[4], t * 1.04, t, t * 0.95]); }
+      for (const l of L.bush) for (const e of l) F.push([choose('bush', r, G4, hash(e[4] * 2.3 + e[0] * 0.3), 0), e[0], e[1], e[2], e[3], 0.85 + 0.4 * hash(e[4] + 0.2), e[4], e[5], e[6], e[7]]); }
+    return { L, wall, roof, city };
   }
   _townNear(ix, iz, S) { const o = this.r.o; for (const [i, j] of [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) if (this.r.cover((ix + i) * S, (iz + j) * S, o)[2] > 0.4) return true; return false; }
   _cityAt(x, z) { let v = 0; for (const p of this.r.places) if (p.kind === 'city' || p.kind === 'town') { const w = p.w ??= this.r.toWorld(p.at), R = p.kind === 'city' ? 5000 : 1300; v = Math.max(v, 1 - ss(R * 0.4, R, Math.hypot(w[0] - x, w[1] - z))); } return v; }
@@ -562,13 +559,11 @@ export class RouteLand {
   _instances(list, geo, mat, box, shadow, tall) {
     if (!list.length) return null; const im = new THREE.InstancedMesh(geo, mat, list.length), M = this._m ??= new THREE.Matrix4(), q = this._q ??= new THREE.Quaternion(), Y = this._y ??= new THREE.Vector3(0, 1, 0), p = this._p ??= new THREE.Vector3(), s = this._s ??= new THREE.Vector3(), c = this._c ??= new THREE.Color();
     list.forEach((e, i) => { im.setMatrixAt(i, M.compose(p.set(e[0], e[1], e[2]), q.setFromAxisAngle(Y, e[4]), s.set(e[3], e[3] * (tall ? 0.85 + 0.3 * hash(e[4]) : 1), e[3]))); if (e.length > 6) c.setRGB(e[5], e[6], e[7]); else c.setRGB(e[5] * 1.05, e[5], e[5] * 0.95); im.setColorAt(i, c); });
-    im.castShadow = false; im.receiveShadow = shadow; im.matrixAutoUpdate = false; im.computeBoundingSphere(); void box; return im;
+    im.castShadow = false; im.receiveShadow = shadow; im.matrixAutoUpdate = false; im.computeBoundingSphere(); void box; void tall; return im;
   }
   _finishCell(c, { L, wall, roof, city }) {
-    const X = this.X, G = protos(), S = scenicGeos(), put = (m, lod) => { if (!m) return; m.userData.lod = lod; c.meshes.push(m); this.g.add(m); };
-    for (const k of ['pine', 'broad', 'cyp', 'pop']) { const m = this._instances(L[k], G[k][1], X.leaf, null, true, true); put(m, m && [G[k][0], G[k][1], 130, m.count]);
-      if (m && this.cy.opt.shadows) { const q = new THREE.InstancedMesh(G[k][1], SHADOW_ONLY, 0); q.instanceMatrix = m.instanceMatrix; q.count = m.count; q.boundingSphere = m.boundingSphere; q.castShadow = true; q.matrixAutoUpdate = false; q.userData.sh = true; put(q); } }
-    L.bush.forEach((l, v) => { const m = this._instances(l, S.bushFar[v], X.bush, null, true); put(m, m && [S.bush[v], S.bushTiny[v], 85, m.count, 420]); });
+    const X = this.X, S = scenicGeos(), put = (m, lod) => { if (!m) return; m.userData.lod = lod; c.meshes.push(m); this.g.add(m); };
+    put(this.flora.group(L.flora));
     L.rock.forEach((l, v) => { const m = this._instances(l, S.rockFar[v], X.granite, null, true); put(m, m && [S.rockFar[v], S.rockTiny[v], 120, m.count, 420]); });
     for (const [l, m] of [[wall, this.cy.mats.house], [roof, X.tile]]) if (l.length) { const g = mergeGeometries(l), q = new THREE.Mesh(g, m); g.computeBoundingSphere(); q.receiveShadow = true; q.castShadow = false; q.matrixAutoUpdate = false; q.userData.house = true; put(q); }
     for (const [g, m, o] of city || []) { const q = new THREE.Mesh(g, m); q.receiveShadow = m !== this.cy.mats.pool; q.castShadow = false; q.matrixAutoUpdate = false; q.renderOrder = o.order || 0; q.userData.house = !!o.shadow; q.userData.near = o.near; put(q); }

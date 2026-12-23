@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { UB, USW, UA, UBK, UA0, UDEP, UROW } from './canyon.js';
 import { detail } from './look.js';
+import { settle, sprout } from './flora.js';
 
 const hsh = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 export const SHOPS = ['BAKKAL', 'FIRIN', 'BERBER', 'ECZANE', 'KASAP', 'MANAV', 'LOKANTA', 'KAHVEHANE', 'TERZİ', 'KUAFÖR', 'NALBUR', 'BÜFE',
@@ -114,7 +115,7 @@ class CB {
     for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(a)) g.deleteAttribute(a);
     if (!this.m.has(mat)) this.m.set(mat, []); this.m.get(mat).push(g);
   }
-  flush(grp, shadow = true) { for (const [mat, list] of this.m) { const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; grp.add(mesh); } this.m.clear(); }
+  flush(grp, shadow = true) { settle(this, grp); for (const [mat, list] of this.m) { const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; grp.add(mesh); } this.m.clear(); }
 }
 
 // a box in road coordinates: centre at (s, d) on the road surface, w along the road, dep across, h tall, from y0 up
@@ -253,14 +254,7 @@ function drawClock() {
 
 // ---------------------------------------------------------------- small props
 function tree(B, cy, s, d, sc = 1, yOff = 0) {
-  const p = cy.at(s, d), t = new THREE.CylinderGeometry(0.16 * sc, 0.22 * sc, 2.4 * sc, 6); t.translate(p[0], p[1] + yOff + 1.2 * sc, p[2]); B.add(X.trunk, t);
-  const tint = [0.8 + hsh(s + d) * 0.3, 0.9 + hsh(s * 2) * 0.2, 0.75];
-  for (let i = 0; i < 5; i++) {
-    const a = hsh(s * 3.1 + i) * 6.283, r = i ? 0.75 : 0, rb = (i ? 0.95 + 0.3 * hsh(s + i * 2.7) : 1.25) * sc;
-    const c = new THREE.IcosahedronGeometry(rb, 1); c.scale(1, 0.9, 1);
-    const yy = (i ? 0.1 + hsh(s * 5 + i) * 0.7 : 0.2) * sc, k = i ? 0.95 + 0.15 * (yy / sc) : 0.78;   // inner/lower lumps darker
-    c.translate(p[0] + Math.cos(a) * r * sc, p[1] + yOff + 3.1 * sc + yy, p[2] + Math.sin(a) * r * sc); B.add(X.leaf, c, tint.map((v) => v * k));
-  }
+  const p = cy.at(s, d), q = s * 0.37 + d; sprout(B, ['cinar', 'mese', 'cinar', 'portakal'][Math.floor(hsh(Math.floor(s / 90) + 3) * 4)], p[0], p[1] + yOff - 0.05, p[2], 5.4 * sc, q, 0.9 + 0.2 * hsh(q + 4));
 }
 function bench(B, cy, s, d, yaw) {
   const p = cy.at(s, d), g1 = new THREE.BoxGeometry(1.6, 0.06, 0.45), g2 = new THREE.BoxGeometry(1.6, 0.4, 0.06);

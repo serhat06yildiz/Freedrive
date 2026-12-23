@@ -4,7 +4,7 @@
 // from the place, so one picture serves red earth and pale marl alike. Nothing is downloaded and drawing them takes a blink.
 import * as THREE from 'three';
 
-export const SOIL = { value: null }, GRASS = { value: null }, ROCK = { value: null }, ASPH = { value: null };
+export const SOIL = { value: null }, GRASS = { value: null }, ROCK = { value: null }, ASPH = { value: null }, CT = { value: null };
 
 const COMMON = `precision highp float; varying vec2 vUv; uniform float px;
 float h1(vec2 p, float per, float s){ p = mod(p, per); vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973) + s * .1731); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -44,13 +44,17 @@ const ASPHS = `vec4 S(vec2 u){
   vec4 a = wor(u * 150., vec2(150.), 51.), c = wor(u * 260., vec2(260.), 52.); float m = fbm(u, 6., 53.), r = .3 + .22 * a.w, da = dome(a.x, r), dc = dome(c.x, .42);
   float l = .4 + (m - .5) * .22 + dc * (.02 + .16 * (c.w - .3)); if (da > 0. && a.z > .3) l = mix(l, .34 + .42 * a.w * a.w + .1 * da, .85); l *= 1. - .3 * smoothstep(.55, .75, a.x);
   l += (vn(u * 512., 512., 54.) - .5) * .1; return vec4(l + .06, m, 0., da * .0016 * step(.3, a.z) + dc * .0006); }`;
+// clouds: heaped, cauliflower-edged shapes (red), finer puffs to break up their edges (green), thin high streaks (blue)
+const CLOUDS = `float puff(vec2 u, float n, float s){ return 1. - min(1., pow(wor(u * n, vec2(n), s).x, 1.6) * 1.15); }
+void main(){ vec2 u = vUv, w = u + (vec2(fbm(u, 8., 61.), fbm(u, 8., 62.)) - .5) * .1; float big = fbm(u, 4., 63.); big = clamp((big - .5) * 1.7 + .5, 0., 1.);
+  gl_FragColor = vec4(clamp(big * .6 + puff(w, 9., 64.) * .2 + puff(w, 19., 65.) * .12 + puff(w, 43., 66.) * .08, 0., 1.), puff(w, 11., 67.) * .5 + puff(w, 23., 68.) * .3 + puff(w, 51., 69.) * .2, clamp((fbm(vec2(u.x + big * .15, u.y), 5., 70.) - .5) * 1.6 + .5, 0., 1.), 1.); }`;
 const MAIN = (k) => `void main(){ vec4 a = S(vUv), b = S(vUv + vec2(px, 0.)), c = S(vUv + vec2(0., px)); vec2 g = clamp(vec2(b.w - a.w, c.w - a.w) / px * ${k}, -1., 1.); gl_FragColor = vec4(g * .5 + .5, clamp(a.x, 0., 1.), clamp(a.y, 0., 1.)); }`;
 
 let done = null;
 export function bake(renderer, big) {
   const N = big ? 1024 : 512; if (done) return; done = { renderer, big };
-  const rt = (depth) => { const t = new THREE.WebGLRenderTarget(N, N, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: depth, anisotropy: big ? 8 : 4 }); return t; };
-  const T = done.T = [[SOIL, rt(false)], [ROCK, rt(false)], [ASPH, rt(false)], [GRASS, rt(true)]]; for (const [u, t] of T) u.value = t.texture;
+  const rt = (depth, n = N) => { const t = new THREE.WebGLRenderTarget(n, n, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: depth, anisotropy: big ? 8 : 4 }); return t; };
+  const T = done.T = [[SOIL, rt(false)], [ROCK, rt(false)], [ASPH, rt(false)], [GRASS, rt(true)], [CT, rt(false, 512)]]; for (const [u, t] of T) u.value = t.texture;
   paint();
 }
 function paint() {
@@ -58,6 +62,7 @@ function paint() {
   const q = new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0), quad = new THREE.Mesh(q); quad.frustumCulled = false; sc.add(quad);
   const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
   [[SOILS, 2.2], [ROCKS, 1.5], [ASPHS, 2.6]].forEach(([S, k], i) => { const m = new THREE.ShaderMaterial({ uniforms: { px: { value: 1 / N } }, vertexShader: vs, fragmentShader: COMMON + S + MAIN(k), depthTest: false, depthWrite: false }); quad.material = m; R.setRenderTarget(T[i][1]); R.render(sc, cam); m.dispose(); });
+  { const m = new THREE.ShaderMaterial({ uniforms: { px: { value: 1 / 512 } }, vertexShader: vs, fragmentShader: COMMON + CLOUDS, depthTest: false, depthWrite: false }); quad.material = m; R.setRenderTarget(T[4][1]); R.render(sc, cam); m.dispose(); }
   // grass: the blades themselves, thousands of them, seen from above; every one is drawn again across the edges so the picture repeats
   const bg = new THREE.ShaderMaterial({ uniforms: { px: { value: 1 / N } }, vertexShader: vs, fragmentShader: COMMON + `void main(){ float m = fbm(vUv, 6., 3.), f = fbm(vUv, 60., 4.); gl_FragColor = vec4(.5, .5, .08 + .16 * m + .12 * f, .5); }`, depthTest: false, depthWrite: false }); quad.material = bg; quad.renderOrder = -1;
   const g = new THREE.InstancedBufferGeometry(), P = [], n = 5; for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n; for (const [t, s] of i < n - 1 ? [[a, -1], [a, 1], [b, 1], [a, -1], [b, 1], [b, -1]] : [[a, -1], [a, 1], [1, 0]]) P.push(t, s, 0); }
