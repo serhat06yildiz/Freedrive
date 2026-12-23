@@ -1,5 +1,5 @@
 // "Rota": the player names a start and a destination, everything else is fetched and built on the spot.
-import { fetchShape, fetchLand, fetchMap, fetchCity, fetchSurface, outsideCity, fetchLanes, fetchStops, findPlace, tidyStore, tilesAlong, RouteError } from './route-data.js';
+import { fetchShape, fetchLand, fetchMap, fetchCity, fetchSurface, outsideCity, fetchLanes, fetchStops, keepToMain, findPlace, tidyStore, tilesAlong, RouteError } from './route-data.js';
 import { Route } from './route.js';
 import { PickMap } from './pickmap.js';
 
@@ -17,12 +17,13 @@ const seaAway = (a, b) => { const R = Math.PI / 180, c = Math.sin(a[1] * R) * Ma
 export async function makeRoute(from, to, onStep) {
   if (seaAway(from.at, to.at) < 1) throw new RouteError('near', 'Başlangıç ile varış aynı yer. İkisini farklı seç.');
   if (seaAway(from.at, to.at) > MAXKM) throw new RouteError('far', `Bu rota çok uzun. En fazla ${MAXKM} km kadar olabilir.`);
-  onStep('Yol bulunuyor…', 0.03); const shape = await fetchShape(from.at, to.at), km = shape.dist / 1000;
+  onStep('Yol bulunuyor…', 0.03); let shape = await fetchShape(from.at, to.at), km = shape.dist / 1000;
   if (km > MAXKM) throw new RouteError('far', `Bu rota ${Math.round(km)} km. En fazla ${MAXKM} km olabilir.`);
   if (km < 1.5) throw new RouteError('near', 'Bu iki yer birbirine çok yakın.');
   let a = 0, b = 0; const show = () => onStep(`Dağlar, deniz ve kasabalar indiriliyor… ${Math.round((a + b) * 50)}%`, 0.08 + (a + b) * 0.36);
   const n = tilesAlong(shape.coords, 12, 1500).length; void n;
   const [land, map] = await Promise.all([fetchLand(shape.coords, (p) => { a = p; show(); }, { pad: 1500 }), fetchMap(shape.coords, (p) => { b = p; show(); }, { areas: false, mainOnly: true }).catch((e) => { console.warn('harita', e); b = 1; return null; })]);
+  if (map) shape = await keepToMain(from.at, to.at, shape, map.side);
   // the towns on the way in full, street by street; without them it stays the road alone
   // (one question after the other: the service answers only so many of one phone at a time)
   let tell = false; const rough = fetchStops(shape.coords, (p) => tell && onStep(`Gişeler, tesisler ve benzinlikler aranıyor… ${Math.round(p * 100)}%`, 0.82 + 0.03 * p)).catch((e) => { console.warn('tesis', e); return null; }), lanes = rough.then(() => fetchLanes(shape.coords)).catch(() => null);

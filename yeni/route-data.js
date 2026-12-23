@@ -60,19 +60,49 @@ export function resample(P, step) {
   return out;
 }
 
-export async function fetchShape(from, to) {
-  const d = await kept(`${OSRM}${from.map((v) => v.toFixed(5)).join(',')};${to.map((v) => v.toFixed(5)).join(',')}?overview=full&geometries=geojson&steps=true`, 'json');
+// via: places to be passed on the way, [{ at, deg (heading) }] (keepToMain)
+export async function fetchShape(from, to, via = []) {
+  const at = (p) => p.map((v) => v.toFixed(5)).join(','), more = via.length ? `&continue_straight=true&bearings=;${via.map((v) => Math.round(v.deg) + ',30;').join('')}&radiuses=unlimited;${via.map(() => '35;').join('')}unlimited` : '';
+  const d = await kept(`${OSRM}${[from, ...via.map((v) => v.at), to].map(at).join(';')}?overview=full&geometries=geojson&steps=true${more}`, 'json');
   const r = d.routes && d.routes[0];
   if (!r || !r.geometry || r.geometry.coordinates.length < 2) throw new RouteError('empty', 'iki nokta arasında yol bulunamadı');
   // what kind of road it is, from where on: { d: metres from the start, at, mot, toll, tunnel, ramp }
-  const C = r.geometry.coordinates, kx = Math.cos(C[0][1] * Math.PI / 180), cum = new Float64Array(C.length), kinds = [], lanes = []; let i = 0, last = '';
+  const C = r.geometry.coordinates, kx = Math.cos(C[0][1] * Math.PI / 180), cum = new Float64Array(C.length), kinds = [], lanes = [], turns = []; let i = 0, last = '';
   for (let k = 1; k < C.length; k++) cum[k] = cum[k - 1] + Math.hypot((C[k][0] - C[k - 1][0]) * Math.cos(C[k][1] * Math.PI / 180), C[k][1] - C[k - 1][1]) * 111195; void kx;
-  for (const leg of r.legs || []) for (const st of leg.steps || []) { const ramp = /ramp/.test(st.maneuver?.type || ''); for (const q of st.intersections || []) {
-    let b = 1e9, bi = i; for (let k = i; k < Math.min(C.length, i + 4000); k++) { const e = Math.abs(C[k][0] - q.location[0]) + Math.abs(C[k][1] - q.location[1]); if (e < b) { b = e; bi = k; if (e < 3e-6) break; } } i = bi;
+  for (const leg of r.legs || []) for (const st of leg.steps || []) { const ramp = /ramp/.test(st.maneuver?.type || ''); let first = true; for (const q of st.intersections || []) {
+    let b = 1e9, bi = i; for (let k = i; k < Math.min(C.length, i + 4000); k++) { const e = Math.abs(C[k][0] - q.location[0]) + Math.abs(C[k][1] - q.location[1]); if (e < b) { b = e; bi = k; if (e < 3e-6) break; } } i = bi; if (first) { first = false; turns.push({ d: cum[i], type: st.maneuver?.type || '' }); }
     if (q.lanes && q.lanes.length) lanes.push({ d: cum[i], at: C[i], n: q.lanes.length });
     const c = q.classes || [], v = { mot: c.includes('motorway'), toll: c.includes('toll'), tunnel: c.includes('tunnel'), ramp }, key = JSON.stringify(v); if (key !== last) { last = key; kinds.push({ d: cum[i], at: C[i], ...v }); }
   } }
-  return { coords: C, dist: r.distance, dur: r.duration, kinds, lanes, total: cum[C.length - 1] };
+  return { coords: C, dist: r.distance, dur: r.duration, kinds, lanes, turns, total: cum[C.length - 1] };
+}
+// The router looks for the quickest way by the speeds it believes in, and so now and then sends one off a main road onto the side road beside it, round a
+// roundabout and back again a few hundred metres on. Nobody drives like that. Where the road one was on goes on between the two places, the way is asked for once
+// more, with a point on that road to be passed. side: the roads on the map, [{ cls, ramp, one, back, line }]
+export async function keepToMain(from, to, shape, side) {
+  let left = 5; for (let round = 0; round < 2 && left > 0; round++) {
+    const V = detours(shape, side); if (!V.length) break; const had = shape.via || [], ask = async (A) => { left--; const v = [...had, ...A].sort((a, b) => a.d - b.d); try { const s = await fetchShape(from, to, v); if (s.dist > shape.dist * 1.05 + 350) return null; s.via = v; return s; } catch (e) { console.warn('ana yol', e); return null; } };
+    const all = await ask(V); if (all) { shape = all; continue; } if (V.length === 1) break; const good = []; let best = null; for (const v of V) { if (left <= 0) break; const s = await ask([...good, v]); if (s) { good.push(v); best = s; } } if (!best) break; shape = best;
+  } return shape;
+}
+export function detours(shape, side) {
+  const RANK = { motorway: 0, trunk: 1, primary: 2, secondary: 3 }, C = 80, pl = plane(...shape.coords[Math.floor(shape.coords.length / 2)]), G = new Map(), H = new Map(), out = [], key = (x, y) => Math.floor(x / C) * 100003 + Math.floor(y / C), put = (M, k, v) => { const l = M.get(k); if (l) l.push(v); else M.set(k, [v]); };
+  for (const w of side || []) { if (w.ramp || RANK[w.cls] === undefined) continue; const L = (w.back ? w.line.slice().reverse() : w.line).map(pl.to), one = w.one || w.back; for (let i = 1; i < L.length; i++) { const [ax, ay] = L[i - 1], [bx, by] = L[i], l = Math.hypot(bx - ax, by - ay); if (l < 0.3) continue; const ux = (bx - ax) / l, uy = (by - ay) / l; for (let t = 0; t < l; t += 60) { const e = { x: ax + ux * t, y: ay + uy * t, ux, uy, l: Math.min(60, l - t), one, r: RANK[w.cls] }; put(G, key(e.x + ux * e.l / 2, e.y + uy * e.l / 2), e); } } }
+  const P = resample(shape.coords.map(pl.to), 10), n = P.length, k0 = shape.total / Math.max(1, (n - 1) * 10); P.forEach((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; p.ux = (b[0] - a[0]) / l; p.uy = (b[1] - a[1]) / l; put(H, key(p[0], p[1]), i); });
+  const near = (M, x, y, f) => { const cx = Math.floor(x / C), cy = Math.floor(y / C); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const e of M.get((cx + u) * 100003 + cy + v) || []) f(e); };
+  const mine = (x, y) => { let b = 1e9, at = -1; near(H, x, y, (i) => { const d = Math.hypot(P[i][0] - x, P[i][1] - y); if (d < b) { b = d; at = i; } }); return [b, at]; };
+  // the best piece of road at a point for someone heading (hx, hy): [distance, x, y, ux, uy, rank] or null
+  const road = (x, y, hx, hy, far, ok = null) => { let b = 1e9, o = null; near(G, x, y, (e) => { const f = Math.max(0, Math.min(e.l, (x - e.x) * e.ux + (y - e.y) * e.uy)), px = e.x + e.ux * f, py = e.y + e.uy * f, d = Math.hypot(px - x, py - y); let dot = hx * e.ux + hy * e.uy, s = 1; if (!e.one && dot < 0) { dot = -dot; s = -1; } if (d > far || dot < 0.86 || (ok && !ok(px, py, e))) return; const c = d + 40 * (1 - dot); if (c < b) { b = c; o = [d, px, py, e.ux * s, e.uy * s, e.r]; } }); return o; };
+  const T = shape.turns || [], end = (n - 1) * 10; let done = 0; for (const t of T) {
+    const dF = t.d / k0; if (dF < Math.max(done, 60) || dF > end - 120 || !/fork|ramp|turn|roundabout|rotary/.test(t.type)) continue; const a = P[Math.max(0, Math.floor(dF / 10) - 3)], was = road(a[0], a[1], a.ux, a.uy, 8); if (!was || was[5] > 2) continue; let seed = null;
+    for (const k of [50, 80, 120, 170]) { seed = road(a[0] + a.ux * (k + 30), a[1] + a.uy * (k + 30), a.ux, a.uy, 32, (x, y, e) => e.r === was[5] && mine(x, y)[0] > 7); if (seed) break; } if (!seed) continue;
+    // along that road, back to where it left ours, and on to where it meets it again
+    const walk = (dir, max, stop) => { let [, x, y, ux, uy] = seed; const L = [[x, y, ux, uy]]; for (let l = 0; l < max; l += 12) { const q = road(x + ux * dir * 12, y + uy * dir * 12, ux, uy, 11, (_, __, e) => e.r <= was[5]); if (!q) return null; [, x, y, ux, uy] = q; L.push([x, y, ux, uy]); const [d, i] = mine(x, y); if (d < 5 && i >= 0 && P[i].ux * ux + P[i].uy * uy > 0.9 && stop(i * 10)) { L.at = i * 10; return L; } } return null; };
+    if (!walk(-1, 260, (d) => d < dF + 60)) continue; const F = walk(1, 4200, (d) => d > dF + 70); if (!F) continue; const dM = F.at; if (dM > end - 50 || dM - dF < 90) continue;
+    let bend = 0, own = 0; for (let i = 1; i < F.length; i++) bend += Math.abs(Math.atan2(F[i - 1][2] * F[i][3] - F[i - 1][3] * F[i][2], F[i - 1][2] * F[i][2] + F[i - 1][3] * F[i][3])); for (let i = Math.floor(dF / 10); i < dM / 10; i++) own += Math.abs(Math.atan2(P[i].ux * P[i + 1].uy - P[i].uy * P[i + 1].ux, P[i].ux * P[i + 1].ux + P[i].uy * P[i + 1].uy));
+    const turned = T.some((q) => q.d / k0 >= dF - 1 && q.d / k0 < dM - 15 && /ramp|roundabout|rotary|turn/.test(q.type)); if (!turned && bend > own - 0.2) continue;
+    const m = F[Math.floor(F.length / 2)]; out.push({ at: pl.from([m[0], m[1]]), deg: (Math.atan2(m[2], m[3]) * 180 / Math.PI + 360) % 360, d: (dF + dM) / 2 * k0 }); done = dM;
+  } return out;
 }
 // ---------------------------------------------------------------- map tiles (web mercator)
 export const TX = (lon, z) => (lon + 180) / 360 * 2 ** z, TY = (lat, z) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;

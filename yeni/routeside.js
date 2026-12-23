@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildScenic, SEA } from './scenic.js';
-import { besideAt, buildSide, closures, openAt, covered, streetOpen } from './sideroads.js';
+import { besideAt, buildSide, closures, openAt, covered, rise, streetOpen } from './sideroads.js';
 import { mats as urbanMats } from './urban.js';
 import { WALK } from './city.js';
+import { buildGore, peelWide } from './peel.js';
 import { mats as houseMats } from './houses.js';
 import { powerLine, radarIn } from './scenery.js';
 import { buildView, viewSigns, viewWarm } from './views.js';
@@ -31,7 +32,7 @@ export function routeWarm(cy) { chevMat(); amber ??= new THREE.MeshBasicMaterial
 // where a guard rail is needed at a sample: the ground beside the road drops away, or there is water below
 function railAt(cy, rt, s, sg) {
   const M = (rt._rail ??= new Map()), i = Math.round(s / 6), key = i * 2 + (sg > 0 ? 1 : 0); let v = M.get(key); if (v !== undefined) return v;
-  const q = i * 6; if (rt.village(q) > 0.05 || rt.depth(q) > 0.2 || rt.inTunnel(q, 4) || rt.onBridge(q) || openAt(rt, q) || rt.soft(q) || streetOpen(rt, q, sg) || besideAt(rt, q, sg)) v = false;
+  const q = i * 6; if (rt.village(q) > 0.05 || rt.depth(q) > 0.2 || rt.inTunnel(q, 4) || rt.onBridge(q) || openAt(rt, q) || rt.soft(q) || streetOpen(rt, q, sg) || besideAt(rt, q, sg) || rise(rt, q) > 0.15) v = false;
   else { const p = cy.at(q, 0), y = p[1], w = rt.half(q, sg), a = cy.at(q, sg * (w + 4.5)), ya = rt.ground(a[0], a[2]); v = ya < y + 0.9; }
   M.set(key, v); return v;
 }
@@ -45,16 +46,17 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
   {
     const pos = [], col = [], uv = [], idx = [], N = 4; let n = 0, last = false;
     for (const sg of [1, -1]) { last = false; for (let r = 0; r <= CH; r++) {
-      const k = k0 + r, s = cy.sAt(k); if (rt.onBridge(s) || rt.inTunnel(s, -2) || rt.soft(s) || rt.depth(s) > 0.25 || besideAt(rt, s, sg)) { last = false; continue; }
+      const k = k0 + r, s = cy.sAt(k); if (rt.onBridge(s) || rt.inTunnel(s, -2) || rt.soft(s) || rt.depth(s) > 0.25 || besideAt(rt, s, sg) || rise(rt, s) > 0.15) { last = false; continue; }
       const L = cy.lyK(k), v = L.stone, e = sg < 0 && (L.lot > 0.05 || L.vr > 0.05) ? L.rR - 0.25 : sg > 0 && L.vl > 0.05 ? L.rL - 0.25 : L.eL, th = cy.th[k], nx = Math.cos(th), nz = -Math.sin(th);
-      for (const [d, h, c] of [[e - 0.05, 0.02, 0.8], [e + 0.6 + 3.2 * v, 0.0 - 0.06 * (1 - v), 1], [e + 1.7 + 4 * v, -0.2 + 0.1 * v, 1], [e + 4.2 + 4 * v, -1.5, 0.8]]) { pos.push(cy.px[k] + nx * d * sg, cy.y[k] + h, cy.pz[k] + nz * d * sg); col.push(0.42 * c, 0.385 * c, 0.32 * c); uv.push(d / 5, s / 5); }
+      let m = 1; if (rt.others.length && v < 0.01) for (const o of [0.7, 1.6, 2.6, 3.6, 4.6]) if (covered(rt, cy.px[k] + nx * (e + o) * sg, cy.pz[k] + nz * (e + o) * sg, cy.y[k], -1, true, 3.4)) { m = Math.max(0.05, (o - 1) / 4.2); break; }      // no further than the edge of a road beside it
+      for (const [d, h, c] of [[e - 0.05, 0.02, 0.8], [e + 0.6 * m + 3.2 * v, 0.0 - 0.06 * (1 - v), 1], [e + 1.7 * m + 4 * v, -0.2 + 0.1 * v, 1], [e + 4.2 * m + 4 * v, -1.5, 0.8]]) { pos.push(cy.px[k] + nx * d * sg, cy.y[k] + h, cy.pz[k] + nz * d * sg); col.push(0.42 * c, 0.385 * c, 0.32 * c); uv.push(d / 5, s / 5); }
       if (last && !cy.seam(k - 1)) for (let i = 0; i < N - 1; i++) { const a = (n - 1) * N + i, b = a + N; if (sg > 0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b); }
       last = true; n++;
     } }
     if (idx.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); add(g, M.gravel, false, 2); }
   }
   yield 'shoulder';
-  if (rt.city) yield* kerbs(cy, rt, k0, add);
+  if (rt.city) yield* kerbs(cy, rt, k0, add); if (rt.upS) yield* retain(cy, rt, k0, add);
   const L = { steel: [], post: [], refl: [], concrete: [], white: [], yellow: [] }, wbeam = [[0.48, 0], [0.62, 0.06], [0.76, 0]];
   for (const sg of [1, -1]) {
     for (const [r0, r1] of runs((s) => railed(cy, rt, s, sg))) {
@@ -85,7 +87,7 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
     }
   }
   yield 'bridge';
-  cy._marks(k0, L); yield 'marks';
+  cy._marks(k0, L); yield 'marks'; yield* buildGore(cy, rt, s0, s1, L, add);
   add(merge(L.steel), M.rail); add(merge(L.post), M.post, false); add(merge(L.refl), M.refl, false); add(merge(L.concrete), M.concrete); add(merge(L.white), M.paintW, false, 1); add(merge(L.yellow), M.paintY, false, 1); yield 'merge';
   yield* tunnel(cy, rt, grp, k0, s0, s1, runs, add); if (rt.snk) yield* trench(cy, rt, k0, runs, add);
   signs(cy, rt, grp, k0, s0, s1, add); yield 'signs';
@@ -134,7 +136,7 @@ function* trench(cy, rt, k0, runs, add) {
   for (let r = 0; r <= CH; r++) {
     const k = k0 + r, s = cy.sAt(k), m = near(s), th = cy.th[k], c = Math.cos(th), sn = Math.sin(th), dp = rt.depth(s), y = cy.y[k] + dp;
     [1, -1, 0].forEach((sg, q) => {
-      const go = sg ? m > 0 : m === 2; if (!go) { last[q] = false; return; } const w = cy.railK(k, sg || 1) + 0.42, P = sg ? [w, w + 3.2, w + 12].map((d) => d * sg) : [-w, 0, w], v = P.map((d, i) => { const x = cy.px[k] + c * d, z = cy.pz[k] - sn * d, far = sg && i === 2; return [x, far ? rt.ground(x, z, 4) - 0.1 : y + 0.03, z, d]; });
+      const go = sg ? m > 0 : m === 2; if (!go) { last[q] = false; return; } const w = cy.railK(k, sg || 1) + 0.42; let a = 3.2; if (sg) for (const o of [0.4, 1.2, 2, 2.8, 3.6]) { const q = [cy.px[k] + c * (w + o) * sg, cy.pz[k] - sn * (w + o) * sg]; if (covered(rt, q[0], q[1], y, -1, true, 3)) { a = Math.max(0.05, o - 1); break; } } const P = sg ? [w, w + a, w + (a < 3.2 ? a + 0.5 : 12)].map((d) => d * sg) : [-w, 0, w], v = P.map((d, i) => { const x = cy.px[k] + c * d, z = cy.pz[k] - sn * d, far = sg && i === 2; return [x, far ? (a < 3.2 ? y - 0.5 : rt.ground(x, z, 4) - 0.1) : y + 0.03, z, d]; });      // the paved strip along the parapet, as far as the next street
       for (const [x, h, z, d] of v) { B.p.push(x, h, z); B.u.push(d / 5, s / 5); }
       if (last[q] && r) { const a = last[q] - 1; for (let i = 0; i < 2; i++) { const [e, f, g, h] = [a + i, a + i + 1, n + i, n + i + 1]; if (sg === 1 || !sg) B.i.push(e, g, f, f, g, h); else B.i.push(e, f, g, f, h, g); } } last[q] = n + 1; n += 3;
     });
@@ -200,6 +202,16 @@ function signs(cy, rt, grp, k0, s0, s1, add) {
 }
 
 // ---------------------------------------------------------------- in town: a pavement along the road, broken where streets join, with lamps
+// his road climbs to a bridge in a town: walls with a parapet on both sides instead of banks of earth, one across where the bridge begins
+function* retain(cy, rt, k0, add) {
+  const p = [], uv = [], ix = []; let n = 0; const quad = (a, b, c, d) => { for (const v of [a, b, c, d]) { p.push(...v); uv.push((v[0] + v[2]) / 5, v[1] / 5); } ix.push(n, n + 1, n + 2, n, n + 2, n + 3, n, n + 2, n + 1, n, n + 3, n + 2); n += 4; };
+  for (const sg of [1, -1]) { let a = null; for (let r = 0; r <= CH; r++) {
+    const s = cy.sAt(k0 + r); if (rise(rt, s) < 0.15 || rt.onBridge(s) || besideAt(rt, s, sg)) { a = null; continue; } const l = cy.lyK(k0 + r), e = sg > 0 ? l.eL : l.eR, soft = rt.soft(s), d = soft ? e + WALK : cy.railK(k0 + r, sg), q = cy.at(s, sg * (d + 0.55)).slice(), H = q[1] - rt.ground(q[0], q[2], 4); if (H < 0.35 || covered(rt, q[0], q[2], q[1], -1, true, 1.1, 1.3)) { a = null; continue; }
+    const top = H > 0.9 ? 0.95 : 0.28, at = (o, h) => { const v = cy.at(s, sg * o); return [v[0], v[1] + h, v[2]]; }, b = [at(soft ? d : e - 0.05, 0.02), at(d, 0.04), at(d, top), at(d + 0.25, top), at(d + 0.25, -H - 0.8)]; if (a && !cy.seam(k0 + r - 1)) for (let i = 0; i < 4; i++) quad(a[i], b[i], b[i + 1], a[i + 1]); a = b; if (r % 16 === 15) yield 'wall';
+  } }
+  for (const [a, b] of rt.bridges) for (const s of [a, b]) if (s >= cy.sAt(k0) && s < cy.sAt(k0 + CH) && rise(rt, s + (s === a ? -12 : 12)) > 0.5) { const t = s + (s === a ? -3.5 : 3.5), w = rt.asph(t) + 1.4, c = cy.at(t, 0).slice(), H = c[1] - rt.ground(c[0], c[2], 4) + 0.8, f = (d, h) => { const v = cy.at(t, d); return [v[0], v[1] + h, v[2]]; }; if (H > 1.4) quad(f(-w, -0.15), f(w, -0.15), f(w, -H), f(-w, -H)); }
+  if (n) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); const m = g.toNonIndexed(); m.computeVertexNormals(); add(m, cy.mats.concrete); } yield 'wall';
+}
 function* kerbs(cy, rt, k0, add) {
   const B = { p: [], u: [], i: [] }, L = { post: [], head: [], pool: [] }; let n = 0;
   for (const sg of [1, -1]) for (let r = 0; r < CH; r++) {
