@@ -2,11 +2,11 @@
 <script>const oo=document.getElementById("o"),say=s=>{oo.textContent+="\n"+s};addEventListener("error",e=>say("HATA "+e.message+" "+(e.filename||"").split("/").pop()+":"+e.lineno));addEventListener("unhandledrejection",e=>say("RED "+(e.reason&&e.reason.stack||e.reason)))</script>
 <script type="module">
 const cw=console.warn;console.warn=(...a)=>{say('uyari '+a.map(x=>x&&x.message||x).join(' ').slice(0,160));cw(...a)};
-import * as T from './oyun1798055707/trip.js'; import { risen, told } from './oyun1798055707/houses.js';
+import * as T from './oyun1798055946/trip.js'; import { risen, told } from './oyun1798055946/houses.js';
 const q=new URLSearchParams(location.search),A=(q.get('a')||'39.886,32.66').split(',').map(Number),B=(q.get('b')||'39.905,32.755').split(',').map(Number);
-const W=880,H=520,cv=(t)=>{const c=document.createElement('canvas');c.width=W;c.height=H;c.style.display='block';document.body.prepend(c);const g=c.getContext('2d');g.fillStyle='#cfd6bd';g.fillRect(0,0,W,H);return g};oo.textContent='';
+const W=884,H=478,cv=(t)=>{const c=document.createElement('canvas');c.width=W;c.height=H;c.style.cssText='display:block;margin:0 0 4px';document.body.prepend(c);const g=c.getContext('2d');g.fillStyle='#cfd6bd';g.fillRect(0,0,W,H);return g};oo.textContent='';
 const at=(q.get('c')||q.get('a')).split(',').map(Number),SC=+(q.get('s')||0.75);
-for(const old of [1,0]){window.__old=!!old;const rt=await T.makeRoute({name:'A',at:[A[1],A[0]]},{name:'B',at:[B[1],B[0]]},()=>{}),c=rt.city,g=cv(),p0=rt.toWorld([at[1],at[0]]),cx=p0[0]+rt.ox,cz=p0[1]+rt.oz;
+document.body.style.margin='4px 8px';for(const old of [0,1]){window.__old=!!old;const rt=await T.makeRoute({name:'A',at:[A[1],A[0]]},{name:'B',at:[B[1],B[0]]},()=>{}),c=rt.city,g=cv(),p0=rt.toWorld([at[1],at[0]]),cx=p0[0]+rt.ox,cz=p0[1]+rt.oz;
 const pr=(X,Z,h=0)=>{const x=-(X-cx)*SC,z=-(Z-cz)*SC;return [W/2+(x-z*-0)*1+0,H/2+z*0.62-h*SC*0.95]};
 const line=(pts,w,col)=>{g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.stroke()};
 for(const pass of [0,1])for(const r of c.R){if(!r.x)continue;const P=[];for(let i=0;i<r.x.length;i++)P.push(pr(r.x[i]+rt.ox,r.z[i]+rt.oz));line(P,(r.hw*2+(pass?0:3.4))*SC,pass?(r.cls==='service'?'#8d8d8c':'#6b6d70'):'#bdb8ac')}
@@ -17,6 +17,6 @@ for(const [,b] of D){const h=b.solid?(b.top||18):b.H||b.fl*3.05||9,P=b.P,top=P.m
 for(let i=0;i<P.length;i++){const j=(i+1)%P.length;if((bot[j][0]-bot[i][0])>0===false&&0)continue;g.fillStyle=f(0.55+0.2*Math.abs((bot[j][0]-bot[i][0])/(Math.hypot(bot[j][0]-bot[i][0],bot[j][1]-bot[i][1])||1)));g.beginPath();g.moveTo(...bot[i]);g.lineTo(...bot[j]);g.lineTo(...top[j]);g.lineTo(...top[i]);g.fill()}
 g.fillStyle=f(1);g.beginPath();top.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fill();g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=.6;g.stroke()}
 for(const h of c.signals.heads){const [u,v]=pr(h.X,h.Z,5);g.fillStyle='#111';g.fillRect(u-2.4,v-6,4.8,11);['#ff3b30','#ffcc00','#34c759'].forEach((q,i)=>{g.fillStyle=q;g.beginPath();g.arc(u,v-4+i*3.4,1.5,0,7);g.fill()})}
-g.fillStyle='rgba(0,0,0,.75)';g.fillRect(0,0,330,30);g.fillStyle='#fff';g.font='600 16px sans-serif';g.fillText((old?'ONCE':'SONRA')+': '+n+' bina'+(made?', '+made+' tanesi uydurma':'')+(old?'':', '+c.signals.heads.length+' isik'),10,21)}
-say('BITTI');
+const tx=old?'ÖNCE: '+n+' bina, '+made+' tanesi oyunun uydurması':'SONRA: '+n+' bina, uydurma yok',lg=old?[['#d85a50','oyunun uydurduğu'],['#e2ded4','haritada kayıtlı']]:[['#f0b048','uydu görüntüsünden eklenen'],['#e2ded4','haritada kayıtlı']];g.font='700 19px system-ui,sans-serif';const w0=g.measureText(tx).width+24;g.fillStyle='rgba(20,22,26,.88)';g.fillRect(0,0,w0,36);g.fillStyle='#fff';g.fillText(tx,12,25);g.font='500 14px system-ui,sans-serif';let x=12;const wl=lg.reduce((m,l)=>m+g.measureText(l[1]).width+38,14);g.fillStyle='rgba(20,22,26,.88)';g.fillRect(0,H-30,wl,30);for(const [k,t] of lg){g.fillStyle=k;g.fillRect(x,H-22,14,14);g.fillStyle='#fff';g.fillText(t,x+20,H-10);x+=g.measureText(t).width+38}}
+document.title='bitti';void say;
 </script>
