@@ -142,7 +142,7 @@ function mall({ quad, flat, block, buf }, b, Q, edge, long, y0, dn, { front, SIG
   // its shops, the well-known ones first, begin at the entrance side; each hangs out its name once
   let next = 0; const named = !!tenants?.length, own = (p, r, yc, w, hh) => { const z = tenants[next]; if (!z) return false; const s = ads.put(z.name, z.c, w, hh); if (!s) return false; next++; quad('ad', p, r, yc - hh / 2, yc + hh / 2, [s[2], s[0]], [s[3], s[1]], [1, 1, 1]); return true; };
   let gate = null; for (const q of edge) if (q.len > 14 && face(q) && (!gate || q.len > gate.len)) gate = q; if (!gate && long.len > 14) gate = long;
-  let far = 0; for (const q of edge) { q.run = far; far += q.len; }
+  let far = 0; for (const q of edge) { q.run = far; far += q.len; } const top = !board && named ? tenants[0] : null; if (top) next = 1;
   for (const q of named && gate ? [gate, ...edge.filter((q) => q !== gate).sort((p, r) => face(r) - face(p))] : edge) {
     const { a, e, len, nx, nz, tx, tz } = q; if (len < 0.25) continue; run = q.run; const X = (s, d = 0) => [a[0] + tx * s + nx * d, a[1] + tz * s + nz * d], n = Math.max(1, Math.round(len / 19)); quad('plain', a, e, dn, y0 + 0.35, [0, 0], [0, 0], grey, nx, nz, 0.03);
     for (let i = 0; i < n; i++) {
@@ -157,7 +157,7 @@ function mall({ quad, flat, block, buf }, b, Q, edge, long, y0, dn, { front, SIG
     if (q === gate) {
       const w = Math.min(9, len * 0.32), m = len / 2, yt = y1 + (tall ? 2.2 : 1.2), dp = 3, c4 = [X(m - w, 0), X(m - w, dp), X(m + w, dp), X(m + w, 0)]; block([X(m - w - 0.6, -0.6), X(m - w - 0.6, dp + 0.25), X(m - w, dp + 0.25), X(m - w, -0.6)], y0 - 0.6, yt, A); block([X(m + w, -0.6), X(m + w, dp + 0.25), X(m + w + 0.6, dp + 0.25), X(m + w + 0.6, -0.6)], y0 - 0.6, yt, A); block([X(m - w, -0.6), X(m - w, dp + 0.25), X(m + w, dp + 0.25), X(m + w, -0.6)], yt - (tall ? 3 : 1.7), yt, A, true);
       quad('fac3', c4[1], c4[2], y0 + 0.1, yt - (tall ? 3 : 1.7), [0, Math.round(w * 2 / 3.1)], [0, Math.max(1, Math.round((yt - y0 - 3) / 3.05))], [1, 1, 1]); quad('plain', X(m - 2.6, dp + 0.06), X(m + 2.6, dp + 0.06), y0 + 0.05, y0 + 2.7, [0, 0], [0, 0], [0.07, 0.09, 0.11]); block([X(m - w * 0.7, dp), X(m - w * 0.7, dp + 3), X(m + w * 0.7, dp + 3), X(m + w * 0.7, dp)], y0 + 3.3, y0 + 3.6, white, true); flat('plain', c4, yt - (tall ? 3 : 1.7), D);
-      const bh = tall ? 2.1 : 1.3, bw = Math.min(w * 0.96, bh * 4), yb = yt - (tall ? 2.55 : 1.5); if (board) quad(board, X(m - bw, dp + 0.32), X(m + bw, dp + 0.32), yb, yb + bw / 4, [1, 0], [0, 1], [1, 1, 1]); else { const r = Math.floor(h(44) * SIGNS); quad('sign', X(m - bw, dp + 0.32), X(m + bw, dp + 0.32), yb, yb + bh, [1, 0], [1 - (r + 1) / SIGNS, 1 - r / SIGNS], [1, 1, 1]); }
+      const bh = tall ? 2.1 : 1.3, bw = Math.min(w * 0.96, bh * 4), yb = yt - (tall ? 2.55 : 1.5); if (board) quad(board, X(m - bw, dp + 0.32), X(m + bw, dp + 0.32), yb, yb + bw / 4, [1, 0], [0, 1], [1, 1, 1]); else if (top) { const k = next; next = 0; own(X(m - bw, dp + 0.32), X(m + bw, dp + 0.32), yb + bw * 0.22, bw * 2, bw * 0.44); next = k; } else { const r = Math.floor(h(44) * SIGNS); quad('sign', X(m - bw, dp + 0.32), X(m + bw, dp + 0.32), yb, yb + bh, [1, 0], [1 - (r + 1) / SIGNS, 1 - r / SIGNS], [1, 1, 1]); }
     } else if (board && tall && len > 24) { const bw = Math.min(len * 0.3, len > 90 ? 14 : 10); quad(board, X(len / 2 - bw, 0.55), X(len / 2 + bw, 0.55), y1 - 0.7 - bw / 4, y1 - 0.7, [1, 0], [0, 1], [1, 1, 1]); }
     run += len;
   }

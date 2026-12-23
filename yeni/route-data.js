@@ -311,11 +311,12 @@ async function cityTile(out, x, y) {
 // under them is fetched as well: with it come their names, their buildings and the lanes that lead to them. Returns the city data, larger.
 const ROADTILES = 24;
 export async function fetchRoadside(coords, city, onStep) {
+  if (city && tilesAlong(coords, 14, 60).every(([x, y]) => city.tiles.has(x + '/' + y))) return city;
   const line = roughLine(coords), z = 14, key = (at) => Math.floor(TX(at[0], z)) + '/' + Math.floor(TY(at[1], z));
   const q = `[out:json][timeout:20];(nwr(around:70,${line})[amenity~"^(restaurant|cafe|fast_food)$"][name];nwr(around:90,${line})[tourism~"^(hotel|motel)$"][name];nwr(around:50,${line})[shop][name];);out tags center 1400;`, slot = slotOf('yolustu', q); let S = null;
   try { const c = await caches.open(STORE), h = await c.match(slot); if (h) S = await h.json(); } catch { /* no storage */ }
   if (!S) for (const url of OVERPASS.slice(0, 2)) {
-    try { const d = await getJson(url, { timeout: 12000, method: 'POST', body: new URLSearchParams({ data: q }) }); if (!Array.isArray(d.elements)) continue; S = d.elements.map((e) => [e.lon ?? e.center?.lon, e.lat ?? e.center?.lat]).filter((p) => p[0] !== undefined); try { await (await caches.open(STORE)).put(slot, new Response(JSON.stringify(S))); } catch { /* no storage */ } break; } catch { /* the next one */ }
+    try { const d = await getJson(url, { timeout: 9000, method: 'POST', body: new URLSearchParams({ data: q }) }); if (!Array.isArray(d.elements)) continue; S = d.elements.map((e) => [e.lon ?? e.center?.lon, e.lat ?? e.center?.lat]).filter((p) => p[0] !== undefined); try { await (await caches.open(STORE)).put(slot, new Response(JSON.stringify(S))); } catch { /* no storage */ } break; } catch { /* the next one */ }
   }
   if (!S?.length) return city; const n = new Map(); for (const p of S) { const k = key(p); if (!city?.tiles.has(k)) n.set(k, (n.get(k) || 0) + 1); }
   // spread along the whole way: from each stretch the tile with most of them

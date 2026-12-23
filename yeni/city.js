@@ -154,7 +154,7 @@ export class City {
     const seen = new Map(); this.named = 0; this.stalls = 0; for (const z of this.biz.sort((a, b) => a.rank - b.rank)) {
       const L = seen.get(z.name); if (L?.some((q) => Math.hypot(q.x - z.x, q.z - z.z) < 45)) continue; if (L) L.push(z); else seen.set(z.name, [z]);
       let b = null, bd = 20; for (const q of this.around(z.x, z.z, 1)) { if (q.kind === 'cami' || q.kind === 'okul' || q.kind === 'hastane' || q.area < 24 || Math.hypot(q.cx - z.x, q.cz - z.z) > q.r + bd) continue; const d = this._dist(q, z.x, z.z); if (d < bd) { bd = d; b = q; } }
-      if (!b && roadside(z.c)) b = this._stall(z); if (!b) continue; if (b.name && z.name.includes(b.name)) continue; (b.biz ||= []).push(z); this.named++;
+      if (!b && roadside(z.c)) b = this._stall(z); if (!b) continue; if (b.kind === 'avm' && b.name && z.name.includes(b.name)) continue; (b.biz ||= []).push(z); this.named++;
     } this.biz = null;
   }
   // how far the nearest street or the road itself is from a fixed position (its edge, metres); the spot in this.wq
