@@ -30,7 +30,7 @@ export class Smoke {
     g.setAttribute('offset', new THREE.InstancedBufferAttribute(this.off, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('pdata', new THREE.InstancedBufferAttribute(this.data, 4).setUsage(THREE.DynamicDrawUsage));
     g.instanceCount = max;
-    this.p = Array.from({ length: max }, () => ({ life: 0, age: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 1, g: 1, a: 0, rot: 0, vr: 0, w: 0 }));
+    this.live = false; this.p = Array.from({ length: max }, () => ({ life: 0, age: 1, gy: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 1, g: 1, a: 0, rot: 0, vr: 0, w: 0 }));
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: true,
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: puffTex() }, tint: { value: new THREE.Color(0.56, 0.52, 0.58) }, warm: { value: new THREE.Color(1.0, 0.55, 0.25) } }]),
@@ -62,26 +62,27 @@ export class Smoke {
   }
 
   emit(x, y, z, vx, vy, vz, size, grow, life, alpha, warm = 0) {
-    const q = this.p[this.head]; this.head = (this.head + 1) % this.max;
-    Object.assign(q, { x, y, z, gy: y - 0.3, vx, vy, vz, s: size, g: grow, life, age: 0, a: alpha, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.6, w: warm });
+    const q = this.p[this.head]; this.head = (this.head + 1) % this.max; this.live = true;
+    q.x = x; q.y = y; q.z = z; q.gy = y - 0.3; q.vx = vx; q.vy = vy; q.vz = vz; q.s = size; q.g = grow; q.life = life; q.age = 0; q.a = alpha; q.rot = Math.random() * 6.28; q.vr = (Math.random() - 0.5) * 0.6; q.w = warm;
   }
 
+  // only puffs that still hang in the air are worked out, handed over and drawn; with none about it costs nothing
   update(dt, wind) {
-    const d = Math.exp(-dt * 1.2);
+    if (!this.live) { this.mesh.visible = false; return; } const d = Math.exp(-dt * 1.2), O = this.off, D = this.data; let n = 0;
     for (let i = 0; i < this.max; i++) {
-      const q = this.p[i];
-      if (q.age >= q.life) { this.data[i * 4 + 1] = 0; continue; }
+      const q = this.p[i]; if (q.age >= q.life) continue;
       q.age += dt;
       q.vx = q.vx * d + wind.x * dt; q.vz = q.vz * d + wind.z * dt; q.vy = q.vy * d + 0.25 * dt;
       q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
       q.s += q.g * dt * (1 - 0.6 * q.age / q.life);
       q.rot += q.vr * dt; q.w *= Math.exp(-dt * 5);
-      const k = q.age / q.life;
-      const a = q.a * Math.min(1, q.age / 0.12 + 0.2) * (1 - k) * (1 - k);
-      this.off[i * 3] = q.x; this.off[i * 3 + 1] = Math.max(q.y, (q.gy || 0) + q.s * 0.3); this.off[i * 3 + 2] = q.z;
-      this.data[i * 4] = q.s; this.data[i * 4 + 1] = a; this.data[i * 4 + 2] = q.rot; this.data[i * 4 + 3] = q.w;
+      const k = q.age / q.life; if (k >= 1) continue;
+      const a = q.a * Math.min(1, q.age / 0.12 + 0.2) * (1 - k) * (1 - k), o = n * 3, e = n * 4; n++;
+      O[o] = q.x; O[o + 1] = Math.max(q.y, (q.gy || 0) + q.s * 0.3); O[o + 2] = q.z;
+      D[e] = q.s; D[e + 1] = a; D[e + 2] = q.rot; D[e + 3] = q.w;
     }
-    this.geo.attributes.offset.needsUpdate = true; this.geo.attributes.pdata.needsUpdate = true;
+    this.live = n > 0; this.mesh.visible = n > 0; this.geo.instanceCount = n; if (!n) return;
+    for (const [t, w] of [[this.geo.attributes.offset, 3], [this.geo.attributes.pdata, 4]]) { t.clearUpdateRanges(); t.addUpdateRange(0, n * w); t.needsUpdate = true; }
   }
 
   clear() { for (const q of this.p) q.age = q.life = 0; }
@@ -89,7 +90,7 @@ export class Smoke {
 
 export class Marks {
   constructor(scene, max) {
-    this.max = max; this.i = 0;
+    this.max = max; this.i = 0; this.used = 0;
     this.pos = new Float32Array(max * 4 * 3); this.alpha = new Float32Array(max * 4);
     const idx = new Uint32Array(max * 6);
     for (let k = 0; k < max; k++) { const b = k * 4; idx.set([b, b + 1, b + 2, b + 2, b + 1, b + 3], k * 6); }
@@ -103,7 +104,7 @@ export class Marks {
       fragmentShader: `varying float vA; void main(){ gl_FragColor = vec4(0.03,0.025,0.03, vA); }`,
     });
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3;
-    this.geo = g; this.dirty = false;
+    this.geo = g; this.dirty = false; this.mesh.visible = false;      // nothing to draw before the first mark
     scene.add(this.mesh);
     this.last = [null, null];
   }
@@ -117,15 +118,16 @@ export class Marks {
     this.last[w] = [x, z, a, y];
     if (d > 4) return;
     const nx = -dz / d * width / 2, nz = dx / d * width / 2;
-    const k = this.i; this.i = (this.i + 1) % this.max;
+    const k = this.i; this.i = (this.i + 1) % this.max; if (k >= this.used) { this.used = k + 1; this.geo.setDrawRange(0, this.used * 6); }
     const p = this.pos, b = k * 12, y0 = L[3];
     p.set([L[0] + nx, y0, L[1] + nz, L[0] - nx, y0, L[1] - nz, x + nx, y, z + nz, x - nx, y, z - nz], b);
     this.alpha.set([L[2], L[2], a, a], k * 4);
-    this.dirty = true;
+    this.dirty = true; if (this.mesh.visible === false) this.mesh.visible = true;
+    this.geo.attributes.position.addUpdateRange(b, 12); this.geo.attributes.alpha.addUpdateRange(k * 4, 4);
   }
   break(w) { this.last[w] = null; }
   flush() { if (this.dirty) { this.geo.attributes.position.needsUpdate = true; this.geo.attributes.alpha.needsUpdate = true; this.dirty = false; } }
-  clear() { this.alpha.fill(0); this.dirty = true; this.last = [null, null]; }
+  clear() { this.alpha.fill(0); this.dirty = true; this.last = [null, null]; this.i = this.used = 0; this.geo.attributes.position.clearUpdateRanges(); this.geo.attributes.alpha.clearUpdateRanges(); this.mesh.visible = false; }
 }
 
 function flameTex() {

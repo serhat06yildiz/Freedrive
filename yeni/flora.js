@@ -45,7 +45,7 @@ function paint() {
 let M = null;
 export function floraMat() {
   if (M) return M; M = new THREE.MeshLambertMaterial({ map: paint(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45 }); M.alphaToCoverage = true;
-  detail(M, { sway: 1, wet: 0.25, snow: 0.62, macro: 0.16, macroScale: 1 / 14, fine: 0.1, fineScale: 1 / 0.9 });
+  detail(M, { sway: 1, wet: 0.25, snow: 0.5, macro: 0.16, macroScale: 1 / 14, fine: 0.1, fineScale: 1 / 0.9 });
   const prev = M.onBeforeCompile, key = M.customProgramCacheKey();
   M.onBeforeCompile = (sh, r) => {
     prev.call(M, sh, r);

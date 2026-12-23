@@ -174,10 +174,10 @@ function wavePic() {
   const T = new Float32Array(1024); for (let i = 0; i < 1024; i++) T[i] = Math.pow(0.5 + 0.5 * Math.sin(i / 1024 * 2 * Math.PI), 1.9);
   let lo = 1e9, hi = -1e9; for (const [i, j, p, a] of W) { const p0 = p / 6.2832 * 1024; for (let y = 0; y < N; y++) { let u = p0 + y * j * 4; for (let x = 0; x < N; x++, u += i * 4) H[y * N + x] += T[u & 1023] * a; } }
   for (const h of H) { lo = Math.min(lo, h); hi = Math.max(hi, h); }
-  const C = Array.from({ length: 90 }, () => [R() * N, R() * N]), w = (v) => v - N * Math.round(v / N);
+  const C = Array.from({ length: 44 }, () => [R() * N, R() * N]), w = (v) => v - N * Math.round(v / N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = (y * N + x) * 4, h = (a, b) => (H[((b + N) % N) * N + (a + N) % N] - lo) / (hi - lo); let f1 = 1e9, f2 = 1e9; for (const c of C) { const e = w(x - c[0]) ** 2 + w(y - c[1]) ** 2; if (e < f1) { f2 = f1; f1 = e; } else if (e < f2) f2 = e; }
-    d[i] = 128 + Math.max(-127, Math.min(127, (h(x + 1, y) - h(x - 1, y)) * 640)); d[i + 1] = 128 + Math.max(-127, Math.min(127, (h(x, y + 1) - h(x, y - 1)) * 640)); d[i + 2] = h(x, y) * 255; d[i + 3] = 255 * (1 - Math.min(1, (Math.sqrt(f2) - Math.sqrt(f1)) / 11));
+    d[i] = 128 + Math.max(-127, Math.min(127, (h(x + 1, y) - h(x - 1, y)) * 640)); d[i + 1] = 128 + Math.max(-127, Math.min(127, (h(x, y + 1) - h(x, y - 1)) * 640)); d[i + 2] = h(x, y) * 255; d[i + 3] = 255 * (1 - Math.min(1, (Math.sqrt(f2) - Math.sqrt(f1)) / 15));
   }
   const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }

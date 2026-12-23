@@ -23,6 +23,7 @@ import { album, sharePhoto } from './album.js';
 import { Journey, Voice, pilot, NEON, NEONTL, JOBS } from './journey.js';
 import { Tuner } from './tuner.js';
 import { WX } from './look.js';
+import { quicken } from './quick.js';
 import { bake, rebake } from './bake.js';
 import { bakeFar, reshoot } from './flora.js';
 import { setRegion, GU } from './ground.js';
@@ -56,7 +57,7 @@ renderer.toneMapping = THREE.AgXToneMapping;      // filmic roll-off without ACE
 renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 bake(renderer, quality !== 'low'); canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { rebake(); reshoot(); }, 0)); bakeFar(renderer);      // the close-up pictures of the ground
-const scene = new THREE.Scene();
+const scene = new THREE.Scene(); quicken(scene);
 scene.fog = new THREE.Fog(0x3f2c42, 150, 500);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2000);
 
