@@ -8,6 +8,8 @@ import { TX, TY } from './route-data.js';
 import { covered } from './sideroads.js';
 import { mats as urbanMats, SHOPS } from './urban.js';
 import { boxOf, read, parts, dress, told, nameBoard, mats as houseMats } from './houses.js';
+import { claim, landmark, landMats } from './landmarks.js';
+import { Crossings } from './crossings.js';
 import { scenicMats } from './scenic.js';
 import { place, roadside, Sheet, sheetMat } from './signs.js';
 
@@ -21,12 +23,15 @@ export class City {
   constructor(rt, raw) {
     this.rt = rt; this.raw = raw; this.ground = raw.ground || new Map(); this.cov = new Map(); this.kn = new Map(); this.W = new Map(); this.cnt = new Map(); this.B = []; this.grid = new Map();
     const abs = (l) => { const p = rt.toWorld(l); return [p[0] + rt.ox, p[1] + rt.oz]; };
-    for (const b of raw.buildings) this._add(b.ring.map(abs), b.h, b.y0);
+    for (const b of raw.buildings) { const q = this._add(b.ring.map(abs), b.h, b.y0); if (!q) continue; q.g = b.g || 0; q.ml = !!b.ml; if (b.cls) q.cls = b.cls; if (b.name) q.nm = b.name; }
     // what stands on the map as a sign belongs to the building under it: of several the weightier one, and a supermarket or a shop makes no building of a big one, but many shops do
     const RANK = { market: 1, cami: 2, okul: 3, avm: 4, hastane: 5 }; for (const p of raw.pois) {
       const [x, z] = abs(p.at), wide = p.kind === 'avm' || p.kind === 'hastane'; let best = null, bd = 1e9; for (const b of this.around(x, z, wide ? 3 : 1)) { const d = this._dist(b, x, z); if (d > (wide ? 45 : 26) || b.area < (p.kind === 'cami' ? 60 : 200)) continue; const c = wide ? Math.max(0, d) - Math.sqrt(b.area) * 0.6 : d; if (c < bd) { bd = c; best = b; } } if (!best) continue;
       if (p.kind === 'dukkan' || p.kind === 'market') best.shops = (best.shops || 0) + 1; if (p.kind === 'dukkan' || (p.kind === 'market' && best.area > 2600) || (RANK[best.kind] || 0) >= RANK[p.kind]) continue; best.kind = p.kind; best.name = (p.name || '').trim().slice(0, 40); }
     for (const b of this.B) if (!b.kind && b.shops > 5 && b.area > 4000) b.kind = 'avm';
+    for (const b of this.B) if (!b.kind && b.cls) { if (b.cls === 'mosque') b.kind = 'cami'; else if (b.cls === 'hospital' && b.area > 400) b.kind = 'hastane'; else if ((b.cls === 'school' || b.cls === 'university') && b.nm && b.area > 200) b.kind = 'okul'; if (b.kind) b.name = (b.nm || '').slice(0, 40); }
+    claim(this, (raw.sights || []).map((q) => { const [x, z] = abs(q.at); return { ...q, x, z }; }), (raw.walls || []).map((w) => ({ h: w.h, line: w.line.map(abs) })));
+    this.signals = new Crossings(this, (raw.lights || []).map((q) => [...abs(q.at), q.dir]), (raw.cross || []).map((q) => [...abs(q.at), q.sig]));
     raw.names = raw.names.map((n) => ({ name: n.name, line: n.line.map(abs) })); this.biz = (raw.biz || []).map((z) => { const [x, y] = abs(z.at); return { c: z.c, name: z.name, rank: z.rank, x, z: y }; });
   }
   _add(P, h, y0 = 0, made = false) {
@@ -50,6 +55,8 @@ export class City {
   blocked(X, Z, pad = 0) { for (const b of this.around(X, Z)) if (Math.hypot(b.cx - X, b.cz - Z) < b.r + pad && this._dist(b, X, Z) < pad) return b; return null; }
   // what a round thing of radius r at a world point runs into: [nx, nz, how deep] or null
   hit(x, z, r) { const X = x + this.rt.ox, Z = z + this.rt.oz; let o = null; for (const b of this.around(X, Z)) { if (Math.hypot(b.cx - X, b.cz - Z) > b.r + r) continue; const q = r - this._dist(b, X, Z); if (q > 0 && (!o || q > o[2])) o = [this.nx, this.nz, q]; } return o; }
+  // where the satellites have looked, an empty place is an empty place: no houses are made up there
+  looked(X, Z) { const S = this.raw.seen; if (!S || !S.size) return false; const m = this.rt.pl.from([-X, Z]), z = this.raw.z; return S.has(Math.floor(TX(m[0], z)) + '/' + Math.floor(TY(m[1], z))); }
   inside(X, Z) { const m = this.rt.pl.from([-X, Z]), z = this.raw.z; return this.raw.tiles.has(Math.floor(TX(m[0], z)) + '/' + Math.floor(TY(m[1], z))); }
   // how much of a town it is at a world point, 0..1
   _cell(i, j) { const k = i * 100003 + j; let v = this.W.get(k); if (v === undefined) { const X = (i + 0.5) * 100, Z = (j + 0.5) * 100; v = 0; if (this.inside(X, Z)) v = Math.max(ss(0.3, 0.6, this.rt.cover(X - this.rt.ox, Z - this.rt.oz, this._o ??= new Float32Array(6))[2]), Math.min(1, (this.cnt.get(k) || 0) / 4)); this.W.set(k, v); } return v; }
@@ -57,7 +64,12 @@ export class City {
 
   // ---------------------------------------------------------------- once the streets are laid (sideroads.js)
   finish() {
-    const rt = this.rt; this.R = rt.others.filter((r) => r.city); this._names(); this._clear(); this._fill(); this._trade(); this._twins(); this._trust(); this._nav(); this._cells();
+    const rt = this.rt; this.R = rt.others.filter((r) => r.city); this._names(); this._clear(); this._fill(); this._trade(); this._twins(); this._trust(); this._nav(); this.signals.lay(); this._cells();
+  }
+  // something solid that is no house: a piece of a town wall, a tower. It is bumped into and drawn, but counts for nothing else
+  solid(P, kind, more) {
+    let A = 0, cx = 0, cz = 0, r = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; A += a[0] * b[1] - b[0] * a[1]; cx += a[0] / P.length; cz += a[1] / P.length; } if (A < 0) P.reverse(); for (const p of P) r = Math.max(r, Math.hypot(p[0] - cx, p[1] - cz));
+    const b = { P, cx, cz, r, area: Math.abs(A / 2), box: boxOf(P), h: 5, y0: 0, kind, solid: true, fl: 1, seed: hash(cx * 0.37 + cz * 0.71), id: this.B.length, ...more }; this.B.push(b); for (let i = Math.floor((cx - r - 2) / G); i <= Math.floor((cx + r + 2) / G); i++) for (let j = Math.floor((cz - r - 2) / G); j <= Math.floor((cz + r + 2) / G); j++) { const k = i * 100003 + j, l = this.grid.get(k); if (l) l.push(b); else this.grid.set(k, [b]); } return b;
   }
   // Blocks of the same outline standing close together were built as one estate: they get one height and one look
   _twins() {
@@ -71,7 +83,7 @@ export class City {
   // How high the houses round a building are on average, by the satellites' surface model. The ground there: a plane through what the model says of the open
   // places round about, some hundred metres each way. What lies above it is spread over the share that is built on (the outlines, blurred as the model is). [metres, how far off that may be], or null
   _shares() {
-    const U = this.share = new Map(), rt = this.rt; for (const b of this.B) { if (b.made) continue; const B = b.box, n = Math.max(1, Math.round(B.l / 8)), m = Math.max(1, Math.round(B.w / 8)), P = []; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const u = (i + 0.5) / n * B.l - B.l / 2, v = (j + 0.5) / m * B.w - B.w / 2, um = (B.u0 + B.u1) / 2 + u, vm = (B.v0 + B.v1) / 2 + v, X = um * B.ux - vm * B.uz, Z = um * B.uz + vm * B.ux; if (n * m < 3 || b.area > 0.85 * B.A || this._dist(b, X, Z) < 1) P.push([X, Z]); } if (!P.length) P.push([b.cx, b.cz]);
+    const U = this.share = new Map(), rt = this.rt; for (const b of this.B) { if (b.made || b.solid) continue; const B = b.box, n = Math.max(1, Math.round(B.l / 8)), m = Math.max(1, Math.round(B.w / 8)), P = []; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const u = (i + 0.5) / n * B.l - B.l / 2, v = (j + 0.5) / m * B.w - B.w / 2, um = (B.u0 + B.u1) / 2 + u, vm = (B.v0 + B.v1) / 2 + v, X = um * B.ux - vm * B.uz, Z = um * B.uz + vm * B.ux; if (n * m < 3 || b.area > 0.85 * B.A || this._dist(b, X, Z) < 1) P.push([X, Z]); } if (!P.length) P.push([b.cx, b.cz]);
       for (const [X, Z] of P) { const q = rt.pl.from([-X, Z]), x = TX(q[0], 14) * 128 - 0.5, y = TY(q[1], 14) * 128 - 0.5, i0 = Math.round(x), j0 = Math.round(y), px = this.px ??= 40075016.7 * Math.cos(q[1] * Math.PI / 180) / 16384 / 128, a = b.area / P.length / (px * px); let w = 0; const K = []; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const e = Math.exp(-((i0 + i - x) ** 2 + (j0 + j - y) ** 2) / 2.42); K.push(e); w += e; } let k = 0; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const I = i0 + i, J = j0 + j, c = (I >> 7) * 65536 + (J >> 7); let t = U.get(c); if (!t) U.set(c, t = new Float32Array(16384)); t[(J & 127) * 128 + (I & 127)] += a * K[k++] / w; } } }
   }
   _seen(b) {
@@ -94,14 +106,16 @@ export class City {
   _clear() {
     const rt = this.rt, bad = new Set(), test = (x, z, w) => { for (const b of this.around(x + rt.ox, z + rt.oz)) if (!bad.has(b) && Math.hypot(b.cx - x - rt.ox, b.cz - z - rt.oz) < b.r + w && this._dist(b, x + rt.ox, z + rt.oz) < w) bad.add(b); };
     for (const r of this.R) for (let i = 0; i < r.x.length; i++) test(r.x[i], r.z[i], r.hw - 0.3); for (let s = 0; s <= rt.len; s += 6) for (const sg of [1, -1]) { const h = rt.half(s, sg); for (let d = 0; d <= h; d += 4) { const p = rt.side(s, sg * Math.min(h, d)); test(p[0], p[1], 0.6); } }
-    if (bad.size) { this.B = this.B.filter((b) => !bad.has(b)); for (const [k, l] of this.grid) if (l.some((b) => bad.has(b))) this.grid.set(k, l.filter((b) => !bad.has(b))); for (const b of bad) { const c = Math.floor(b.cx / 100) * 100003 + Math.floor(b.cz / 100); this.cnt.set(c, this.cnt.get(c) - 1); } } this.dropped = bad.size;
+    // thin walls slip through between those points: looked at along their own length
+    for (const b of this.B) if (b.solid && !bad.has(b)) { const P = b.a ? Array.from({ length: 8 }, (_, i) => [b.a[0] + (b.b[0] - b.a[0]) * i / 7, b.a[1] + (b.b[1] - b.a[1]) * i / 7]) : [[b.cx, b.cz], ...b.P]; if (P.some((p) => this._way(p[0], p[1]) < 1.3)) bad.add(b); }
+    if (bad.size) { this.B = this.B.filter((b) => !bad.has(b)); for (const [k, l] of this.grid) if (l.some((b) => bad.has(b))) this.grid.set(k, l.filter((b) => !bad.has(b))); for (const b of bad) if (!b.solid) { const c = Math.floor(b.cx / 100) * 100003 + Math.floor(b.cz / 100); this.cnt.set(c, this.cnt.get(c) - 1); } } this.dropped = bad.size;
   }
   // town on the map, but hardly a building drawn there: rows of houses along the real streets, of the kind that stands there
   _fill() {
     const rt = this.rt, real = new Map(this.cnt), few = (X, Z) => { let n = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += real.get((Math.floor(X / 100) + i) * 100003 + Math.floor(Z / 100) + j) || 0; return n < 7; };
     const clear = (x, z, w, d, th) => { const c = Math.cos(th), s = Math.sin(th); for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) { const X = x + s * u * w / 2 + c * v * d / 2, Z = z + c * u * w / 2 - s * v * d / 2; if (this.blocked(X + rt.ox, Z + rt.oz, 2.2)) return false; if (rt.road(X, Z) < rt.hit.w + 2.4) return false; } return true; };
     this.made = 0; for (const r of this.R) { if (r.cls === 'motorway' || r.cls === 'trunk' || r.ramp) continue; for (const sg of [1, -1]) { let next = 6; for (let i = 1; i < r.x.length - 1; i++) {
-      const at = i * ST; if (at < next || r.br[i] || this.made > 5000) continue; const X = r.x[i] + rt.ox, Z = r.z[i] + rt.oz; if (!few(X, Z)) { next = at + 30; continue; } if (this.w(r.x[i], r.z[i]) < 0.5) continue;
+      const at = i * ST; if (at < next || r.br[i] || this.made > 5000) continue; const X = r.x[i] + rt.ox, Z = r.z[i] + rt.oz; if (!few(X, Z) || this.looked(X, Z)) { next = at + 30; continue; } if (this.w(r.x[i], r.z[i]) < 0.5) continue;
       const q = hash(X * 0.31 + Z * 0.17 + sg), nb = vn(X / 260, Z / 260), big = nb > 0.45, w = big ? 15 + q * 9 : 10 + q * 5, d = big ? 13 + q * 4 : 9 + q * 3, off = r.hw + WALK + (big ? 4 : 5) + d / 2, th = r.th[i], c = Math.cos(th), s = Math.sin(th), x = r.x[i] + c * off * sg, z = r.z[i] - s * off * sg;
       if (!clear(x, z, w, d, th)) { next = at + 6; continue; } const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [x + rt.ox + s * u * w / 2 + c * v * d / 2, z + rt.oz + c * u * w / 2 - s * v * d / 2]); if (this._add(P, 5, 0, true)) this.made++; next = at + w + (big ? 5 : 7) + q * 8;
     } } }
@@ -114,7 +128,10 @@ export class City {
     const known = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of this.kn.get((Math.floor(b.cx / 200) + i) * 100003 + Math.floor(b.cz / 200) + j) || []) if (q !== b && Math.hypot(q.cx - b.cx, q.cz - b.cz) < 240 && q.area > b.area * 0.5 && q.area < b.area * 2 && Math.abs(q.box.w - b.box.w) < 6) known.push(told(q.h).fl || Math.max(1, Math.round(q.h / 3.05)));
     for (const p of rt.places) if (p.kind === 'city' || p.kind === 'town') { const w = p.w ??= rt.toWorld(p.at); c = Math.max(c, 1 - ss(900, p.kind === 'city' ? 6000 : 1500, Math.hypot(w[0] + rt.ox - b.cx, w[1] + rt.oz - b.cz))); }
     const T = b.tw, same = T ? T.fl : 0; let seen = null; if (this.sure && !same && !told(b.h) && !b.made && b.area > 60) { if (T) { if (T.sn === undefined) { const st = Math.max(1, Math.floor(T.B.length / 9)), V = T.B.filter((_, i) => i % st === 0).map((q) => this._seen(q)).filter(Boolean).sort((x, y) => x[0] - y[0]); T.sn = V[V.length >> 1] || null; } seen = T.sn; } else seen = this._seen(b); }
-    read(b, { same, seen: seen ? seen[0] * this.ratio : 0, off: seen ? seen[1] * this.ratio : 99, sure: this.sure, cover: Math.min(0.8, a / 62500), n, rural: n < 9 && !told(b.h) && this.w(b.cx - rt.ox, b.cz - rt.oz) < 0.3, inn: b.biz?.some((z) => z.c === 'otel'), known, centre: c, works: this.land(b.cx, b.cz, 2), public: this.land(b.cx, b.cz, 1) }); b.parts = parts(b); return b;
+    if (T && T.g === undefined) { const V = T.B.map((q) => q.g).filter((v) => v > 0).sort((x, y) => x - y); T.g = V.length > 1 ? V[V.length >> 1] : 0; }      // the blocks of an estate are guessed one by one but are all the same
+    const q = { same, guess: (T && T.g) || b.g || 0, seen: seen ? seen[0] * this.ratio : 0, off: seen ? seen[1] * this.ratio : 99, sure: this.sure, cover: Math.min(0.8, a / 62500), n, rural: n < 9 && !told(b.h) && this.w(b.cx - rt.ox, b.cz - rt.oz) < 0.3, inn: b.biz?.some((z) => z.c === 'otel'), known, centre: c, works: this.land(b.cx, b.cz, 2), public: this.land(b.cx, b.cz, 1) };
+    if (q.guess > 0 && this.raw.up) { read(b, { ...q, guess: 0 }); q.other = b.fl; }      // what the older way says, to be weighed with the newer
+    read(b, q); b.parts = parts(b); return b;
   }
   // along the pavement, plot by plot: 0 open, 1 hedge, 2 low wall, 3 wall with a hedge on it
   fence(r, i, sg) {
@@ -153,7 +170,7 @@ export class City {
   _trade() {
     const seen = new Map(); this.named = 0; this.stalls = 0; for (const z of this.biz.sort((a, b) => a.rank - b.rank)) {
       const L = seen.get(z.name); if (L?.some((q) => Math.hypot(q.x - z.x, q.z - z.z) < 45)) continue; if (L) L.push(z); else seen.set(z.name, [z]);
-      let b = null, bd = 20; for (const q of this.around(z.x, z.z, 1)) { if (q.kind === 'cami' || q.kind === 'okul' || q.kind === 'hastane' || q.area < 24 || Math.hypot(q.cx - z.x, q.cz - z.z) > q.r + bd) continue; const d = this._dist(q, z.x, z.z); if (d < bd) { bd = d; b = q; } }
+      let b = null, bd = 20; for (const q of this.around(z.x, z.z, 1)) { if (q.solid || q.kind === 'cami' || q.kind === 'okul' || q.kind === 'hastane' || q.kind === 'saat' || q.kind === 'muze' || q.kind === 'gar' || q.area < 24 || Math.hypot(q.cx - z.x, q.cz - z.z) > q.r + bd) continue; const d = this._dist(q, z.x, z.z); if (d < bd) { bd = d; b = q; } }
       if (!b && roadside(z.c)) b = this._stall(z); if (!b) continue; if (b.kind === 'avm' && b.name && z.name.includes(b.name)) continue; (b.biz ||= []).push(z); this.named++;
     } this.biz = null;
   }
@@ -205,8 +222,8 @@ export class City {
       if (!r.one && !r.ramp && hw > 3.9 && i % 2 === 0 && free(i + 0.3, 0)) strip('white', r, i, i + 0.45, [[-0.07, up + 0.02], [0.07, up + 0.02]]);
       if (r.one && !r.ramp && hw > 3.9 && i % 2 === 0) for (const d of r.nl > 1 ? Array.from({ length: r.nl - 1 }, (_, k) => 3.5 * (k + 1) - 1.75 * r.nl) : hw > 4.6 ? [-hw / 3, hw / 3] : [0]) if (free(i + 0.3, d)) strip('white', r, i, i + 0.45, [[d - 0.07, up + 0.02], [d + 0.07, up + 0.02]]);
       if (r.nl || r.cls === 'trunk' || r.cls === 'motorway') { for (const sg of [1, -1]) if (free(i + 0.5, sg * (hw - 0.3)) && free(i + 0.5, sg * (hw + 0.4))) strip('white', r, i, i + 1, [[sg * (hw - 0.45) - 0.08, up + 0.02], [sg * (hw - 0.45) + 0.08, up + 0.02]]); if (r.bar && r.one && !br && !free(i + 0.5, hw + 2.4)) strip('concrete', r, i, i + 1, [[hw - 0.07, 0.03], [hw + 0.05, 0.28], [hw + 0.24, 0.82], [hw + 0.46, 0.82], [hw + 0.65, 0.28], [hw + 0.77, 0.03]]); }
-      // a zebra crossing before a junction
-      if (wd > 0.5 && hw > 3.2 && !r.ramp && !r.bar && !br && ((i === 1 && !r.p0) || (i === n - 3 && !r.p1)) && n > 8) { const f = i === 1 ? 1.35 : n - 2.75; if (free(f, 0) && free(f + 0.35, 0)) for (let d = -hw + 0.7; d < hw - 0.3; d += 0.95) strip('white', r, f, f + 0.35, [[d - 0.24, up + 0.021], [d + 0.24, up + 0.021]]); }
+      // a zebra crossing before a junction, where the map says nothing of crossings
+      if (!this.signals.mapped(r.x[i] + rt.ox, r.z[i] + rt.oz) && wd > 0.5 && hw > 3.2 && !r.ramp && !r.bar && !br && ((i === 1 && !r.p0) || (i === n - 3 && !r.p1)) && n > 8) { const f = i === 1 ? 1.35 : n - 2.75; if (free(f, 0) && free(f + 0.35, 0)) for (let d = -hw + 0.7; d < hw - 0.3; d += 0.95) strip('white', r, f, f + 0.35, [[d - 0.24, up + 0.021], [d + 0.24, up + 0.021]]); }
       // lamps, street trees
       if (wd > 0.4 && !br && r.cls !== 'service') {
         const sg = (i >> 2) % 2 ? 1 : -1; if (i % 4 === 2 && free(i, sg * (hw + 0.6))) { const a = P(r, i, sg * (hw + 0.55), 0), b = P(r, i, sg * (hw - 0.9), 0), y = a[1], box = (k, x, y0, z, sx, sy, sz) => { const B = buf(k); for (const [ux, uz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const X = x + ux * sx, Z = z + uz * sz, vx = uz * sx, vz = -ux * sz; for (const [e, h] of [[-1, 0], [1, 0], [1, sy], [-1, sy]]) { B.p.push(X + vx * e, y0 + h, Z + vz * e); B.u.push(0, 0); B.c.push(1, 1, 1); } B.i.push(B.n, B.n + 1, B.n + 2, B.n, B.n + 2, B.n + 3); B.n += 4; } }; box('post', a[0], y - 0.2, a[2], 0.07, 6.4, 0.07); box('post', (a[0] + b[0]) / 2, y + 6.1, (a[2] + b[2]) / 2, Math.abs(a[0] - b[0]) / 2 + 0.05, 0.1, Math.abs(a[2] - b[2]) / 2 + 0.05); box('lampHead', b[0], y + 6.0, b[2], 0.22, 0.12, 0.22); const B = buf('pool'); for (const [e, h] of [[-5, -5], [5, -5], [5, 5], [-5, 5]]) { B.p.push(b[0] + e, y + 0.17, b[2] + h); B.u.push(e / 10 + 0.5, h / 10 + 0.5); B.c.push(1, 1, 1); } B.i.push(B.n, B.n + 2, B.n + 1, B.n, B.n + 3, B.n + 2); B.n += 4; }
@@ -215,6 +232,7 @@ export class City {
       if (++done % 10 === 0) yield;
     }
     yield;
+    { const B = buf('white'), V = (p) => { B.p.push(...p); B.u.push(0, 0); B.c.push(1, 1, 1); }; this.signals.paint(ax * 100003 + az, (a, b, c2, d) => { const up = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]) > 0; for (const p of up ? [a, b, c2, d] : [a, d, c2, b]) V(p); B.i.push(B.n, B.n + 1, B.n + 2, B.n, B.n + 2, B.n + 3); B.n += 4; }); }
     // ---- gardens behind the pavements
     const rail = (k, r, i, d0, d1, h0, h1, c, sg0 = 0) => { const B = buf(k), a = Math.min(d0, d1), b = Math.max(d0, d1); for (const [u, v, hu, hv, s] of [[a, a, h0, h1, 0.8], [a, b, h1, h1, 1], [b, b, h1, h0, 0.86]]) { for (const f of [i, i + 1]) for (const [d, h] of [[u, hu], [v, hv]]) { const p = P(r, f, d, h > 0.8 && k === 'leaf' ? h + 0.16 * hash((r.x[f] + rt.ox) * 0.9 + sg0) : h); B.p.push(p[0], p[1], p[2]); B.u.push(f * ST / 2.2, (h + Math.abs(d)) / 1.1); B.c.push(c[0] * s, c[1] * s, c[2] * s); } B.i.push(B.n, B.n + 1, B.n + 2, B.n + 1, B.n + 3, B.n + 2); B.n += 4; } };
     for (const [r, i] of c.S) for (const sg of [1, -1]) { const f = this.fence(r, i, sg); if (!f || (r.ra && Math.max(r.ra[i], r.ra[i + 1]) > 0.15)) continue; const d = r.hw + WALK + 0.35, g = 0.85 + 0.3 * hash(i * 3.1 + r.id), stone = [0.66, 0.62, 0.55], leaf = [0.3 * g, 0.37 * g, 0.2 * g]; if (f === 1) rail('leaf', r, i, sg * d, sg * (d + 0.75), -0.3, 0.85, leaf); else { rail('plain', r, i, sg * d, sg * (d + 0.24), -0.5, f === 2 ? 0.95 : 0.55, stone); if (f === 3) rail('leaf', r, i, sg * (d + 0.26), sg * (d + 0.85), -0.3, 1.15, leaf); } if (++done % 24 === 0) yield; }
@@ -222,6 +240,7 @@ export class City {
     const MT0 = {}, sheet = new Sheet(cy.opt.shadows ? 72 : 52), HM = houseMats(cy), region = rt.clim((ax + 0.5) * 200 - rt.ox, (az + 0.5) * 200 - rt.oz).med > 0.5 ? 'ak' : rt.wet > 0.5 ? 'ka' : 'ic';
     for (const b of c.B) {
       this.kind(b); const here = (V) => V.map((p) => [p[0] - rt.ox, p[1] - rt.oz]), level = (Q) => { let lo = 1e9, hi = -1e9; for (const p of Q) { const y = rt.ground(p[0], p[1], 6); lo = Math.min(lo, y); hi = Math.max(hi, y); } return [lerp(lo, hi, 0.7) + 0.1, lo]; };
+      if (b.solid || b.kind === 'saat' || b.kind === 'muze' || b.kind === 'gar') { landmark(this, b, cy, buf, MT0); if (++done % 4 === 0) yield; continue; }
       if (b.kind === 'cami') { const Q = here(b.P), [y0, lo] = level(Q); this._mosque(b, Q, y0, lo - 1.2, buf); if (++done % 6 === 0) yield; continue; }
       const front = this._front(b), o = { front, shops: !!(front && front.big && b.area > 90), nb: vn(b.cx / 170, b.cz / 170), region, SIGNS: SHOPS.length, dist: this._dist(b, b.cx, b.cz), board: null, ads: sheet, biz: null, tenants: null };
       if (b.biz && this.w(b.cx - rt.ox, b.cz - rt.oz) < 0.45) this._pole(b, sheet, buf);
@@ -232,7 +251,7 @@ export class City {
     }
     if (K.has('ad')) { const B = K.get('ad'), c = yield* sheet.draw(); for (let i = 0; i < B.u.length; i += 2) { B.u[i] /= c.width; B.u[i + 1] = 1 - B.u[i + 1] / c.height; } MT0.ad = sheetMat(U.sign, c); yield; }
     // ---- to the graphics chip
-    const MT = { road: [M.road, { order: 2 }], pave: [U.pave, { order: 2, near: 420 }], dirt: [M.gravel, { order: 2, near: 420 }], white: [M.paintW, { order: 3, near: 160 }], concrete: [M.concrete, { shadow: true }], post: [M.post, { near: 260 }], lampHead: [M.lampHead, { near: 420 }], pool: [M.pool, { near: 300 }], bina: [HM.F, { shadow: true }], pan: [HM.pan, { shadow: true }], rib: [HM.rib, { shadow: true }], leaf: [HM.leaf, { near: 260 }], shop: [U.shop, { near: 420 }], sign: [U.sign, { near: 260 }], tile: [T.tile, {}] }, out = [];
+    const MT = { road: [M.road, { order: 2 }], pave: [U.pave, { order: 2, near: 420 }], dirt: [M.gravel, { order: 2, near: 420 }], white: [M.paintW, { order: 3, near: 160 }], concrete: [M.concrete, { shadow: true }], post: [M.post, { near: 260 }], lampHead: [M.lampHead, { near: 420 }], pool: [M.pool, { near: 300 }], bina: [HM.F, { shadow: true }], tas: [landMats(cy).tas, { shadow: true }], saatyuz: [landMats(cy).saatyuz, { near: 800 }], pan: [HM.pan, { shadow: true }], rib: [HM.rib, { shadow: true }], leaf: [HM.leaf, { near: 260 }], shop: [U.shop, { near: 420 }], sign: [U.sign, { near: 260 }], tile: [T.tile, {}] }, out = [];
     // walls and fronts of every kind go into one mesh (facade.js reads the kind from the texture coordinates)
     { const F = { p: [], u: [], c: [], i: [], n: 0 }; for (const k of ['plain', 'fac0', 'fac1', 'fac2', 'fac3', 'fac4', 'fac5', 'fac6', 'fac7']) { const b = K.get(k); if (!b) continue; const o = k === 'plain' ? 0 : (+k[3] + 1) * 256; for (const v of b.p) F.p.push(v); for (const v of b.c) F.c.push(v); for (let i = 0; i < b.u.length; i += 2) if (o) F.u.push(b.u[i] + o, b.u[i + 1]); else F.u.push(0, 0); for (const v of b.i) F.i.push(v + F.n); F.n += b.n; K.delete(k); } if (F.i.length) K.set('bina', F); yield; }
     for (const [k, b] of K) { if (!b.i.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(k === 'dirt' ? b.c.map((v, i) => v * [1.05, 0.96, 0.8][i % 3]) : b.c, 3)); g.setIndex(b.i); g.computeVertexNormals(); g.computeBoundingSphere(); out.push([g, ...(MT[k] || [MT0[k], { near: k === 'ad' ? 300 : 420 }])]); yield; }
@@ -289,6 +308,7 @@ export class StreetCars {
     // slower into corners and for whoever is in front
     const sx = Math.sin(c.psi || 0), sz = Math.cos(c.psi || 0), ahead = (x, z, w) => { const dx = x - c.x, dz = z - c.z, f = dx * sx + dz * sz, l = Math.abs(dx * sz - dz * sx); if (f > 0 && f < 17 && l < w) want = Math.min(want, Math.max(0, (f - 6.2) * 0.9)); }; // the route has the right of way: wait at its edge while the player comes, and once on it get across; nobody waits for ever
     const own = (f) => { const i = Math.max(0, Math.min(n - 1, Math.round(f))), o = rt.ownAt2(r.x[i], r.z[i]); return o && Math.abs(o.lat) < rt.half(o.s, o.lat) + 0.4 && Math.abs(rt.elev(o.s) - r.y[i]) < 2.5 ? o : null; }, onIt = c.x < 1e8 && own(c.f), pd = Math.hypot(c.x - me.x, c.z - me.z);
+    { const d = city.signals.stopStreet(r, c.f, c.dir, c.v || 0); if (d !== null) { want = Math.min(want, Math.max(0, (d - 2.6) * 0.75)); if (d < 9) c.stuck = 0; } }
     if (!onIt) for (const k of [0.9, 1.7, 2.4]) { const o = own(c.f + c.dir * k); if (o && Math.hypot(o.s !== undefined ? rt.pos(o.s)[0] - me.x : 99, rt.pos(o.s)[1] - me.z) < 16 + me.speed * 2.6 && me.speed > 0.6) { want = Math.min(want, Math.max(0, (k - 0.75) * ST * 0.6)); break; } }
     if (c.stuck > 5 && pd > 6) c.go = 4; c.go = Math.max(0, (c.go || 0) - dt); if (c.x < 1e8) { if (!(onIt && pd > 6.5) && !(c.go > 0 && pd > 5.4)) ahead(me.x, me.z, 2.1); if (!(c.go > 0)) for (const o of this.M) if (o !== c && o.x < 1e8) ahead(o.x, o.z, 1.6); if (!(c.go > 0)) for (const o of this.P) if (o.x < 1e8) ahead(o.x, o.z, 1.15); }
     if (r.p1) for (const o of this.cy.traffic || []) if (o.x < 1e8) ahead(o.x, o.z, 1.7);

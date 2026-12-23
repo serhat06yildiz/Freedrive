@@ -31,7 +31,7 @@ async function get(url, as, { timeout = 20000, ...opt } = {}) {
 }
 export const getJson = (url, opt) => get(url, 'json', opt);
 // Map tiles and routes are kept on the device, so driving a route again costs nobody anything.
-const STORE = 'freedrive-rota-1', MAXN = 900;
+export const STORE = 'freedrive-rota-1'; const MAXN = 1200;
 async function kept(url, as, opt) {
   let c = null; try { c = await caches.open(STORE); const hit = await c.match(url); if (hit) return as === 'json' ? await hit.json() : await hit[as](); } catch { c = null; }
   const v = await get(url, as, opt);
@@ -267,6 +267,8 @@ export async function fetchStops(coords, onStep) {
 }
 // ---------------------------------------------------------------- towns in full: every street, its name, every building
 // The detailed tiles, only where the map shows a town within reach of the road. Returns { tiles, lines, names, buildings, pois } or null.
+// sights that get a shape of their own (landmarks.js): by the kind the map gives them, a clock tower by its name
+export const sightOf = (p, n) => (/saat kules/i.test(n) ? 'saat' : p.class === 'castle' && (p.subclass === 'castle' || /kale|hisar/i.test(n)) && !/saray|köşk|mahfil|cami|kilise|konak/i.test(n) ? 'kale' : p.class === 'museum' ? 'muze' : p.class === 'railway' && p.subclass === 'station' ? 'gar' : null);
 const STREETS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service']), CITYMAX = 40;
 export async function fetchCity(coords, map, onStep) {
   const z = 14, tpl = JSON.parse(localStorage.getItem('fd-freemap') || 'null')?.[0]; if (!tpl || !map?.cover) return null;
@@ -277,7 +279,7 @@ export async function fetchCity(coords, map, onStep) {
     const d = Math.min(...ends.map((e) => Math.hypot(x + 0.5 - e[0], y + 0.5 - e[1]))); if (n > 2 || d < 0.75 || Math.hypot(x + 0.5 - ends[1][0], y + 0.5 - ends[1][1]) < 1.2) W.push([x, y, d < 1.3 ? 1e3 - d : n]);
   }
   if (!W.length) return null; W.sort((a, b) => b[2] - a[2]);
-  const out = { z, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], biz: [], fuel: [], ground: new Map(), bytes: 0, cut: Math.max(0, W.length - CITYMAX) };
+  const out = { z, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], biz: [], fuel: [], sights: [], ground: new Map(), bytes: 0, cut: Math.max(0, W.length - CITYMAX) };
   await pool(W.slice(0, CITYMAX), 5, ([x, y]) => cityTile(out, x, y), onStep);
   return out.tiles.size ? out : null;
 }
@@ -296,6 +298,7 @@ async function cityTile(out, x, y) {
           gg.fillStyle = c; gg.beginPath(); for (const r of f.rings) { r.forEach(([a, b], i) => (i ? gg.lineTo(a / E * GN, b / E * GN) : gg.moveTo(a / E * GN, b / E * GN))); gg.closePath(); } gg.fill('evenodd');
         }
         else if (L.name === 'poi') { const g = f.rings[0]?.[0], kd = p.class === 'fuel' || p.subclass === 'fuel' ? 'fuel' : p.class === 'place_of_worship' ? 'cami' : p.class === 'school' || p.class === 'college' ? 'okul' : p.class === 'hospital' ? 'hastane' : p.subclass === 'mall' || p.subclass === 'department_store' ? 'avm' : p.subclass === 'supermarket' ? 'market' : p.class === 'shop' || p.class === 'clothing_store' ? 'dukkan' : null; if (g && kd && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) (kd === 'fuel' ? out.fuel : out.pois).push({ kind: kd, name: p['name:tr'] || p.name || '', at: ll(g) });
+          const sn = p['name:tr'] || p.name || '', sk = sightOf(p, sn); if (sk && g && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) out.sights.push({ kind: sk, name: sn, at: ll(g) });
           const c = tradeOf(p.class, p.subclass), nm = c && tidy(p['name:tr'] || p.name || p['name:latin']); if (nm && nm.length > 1 && g && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) out.biz.push({ c, name: nm, at: ll(g), rank: p.rank || 99 }); }
         else if (f.type === 3 && !p.hide_3d) {
           const A = (r) => { let s = 0; for (let i = 0; i < r.length - 1; i++) s += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return s / 2; }; let sg = 0;
@@ -323,7 +326,7 @@ export async function fetchRoadside(coords, city, onStep) {
     if (n) found.push([x, y, n]);
   }, onStep); clearTimeout(over);
   if (!found.length) return city; found.sort((a, b) => b[2] - a[2]);
-  const out = city || { z, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], biz: [], fuel: [], ground: new Map(), bytes: 0, cut: 0 };
+  const out = city || { z, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], biz: [], fuel: [], sights: [], ground: new Map(), bytes: 0, cut: 0 };
   await pool(found.slice(0, ROADTILES), 5, ([x, y]) => cityTile(out, x, y)); return out.tiles.size ? out : null;
 }
 // ---------------------------------------------------------------- how high the houses are, seen from space

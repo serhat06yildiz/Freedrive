@@ -17,6 +17,7 @@ import { RouteLand, landMat, STEP } from './route.js';
 import { besideAt, covered, rise, SideTraffic, streetOpen } from './sideroads.js';
 import { partedAt, peelAt } from './peel.js';
 import { StreetCars, Walkers, WALK } from './city.js';
+import { Lights } from './crossings.js';
 import { smallMap } from './routemap.js';
 import { routeSteps, routeWarm } from './routeside.js';
 import { sheepHerd, Crowd, fieldRects, inFields, farmland, warm as warmLife } from './life.js';
@@ -1058,7 +1059,7 @@ export class Canyon {
     }
     for (const [ci, g] of this.chunks) if (ci < c0 - 1 || ci > c1 + 1) this._freeChunk(ci, g);
     this.time = (this.time || 0) + dt;
-    this._traffic(dt, me, s); if (this.cars && me) this.cars.update(dt, { x, z, y: this.yRef ?? this.yAt(s), speed: me.speed }, this.obs); if (this.walkers && me) this.walkers.update(dt, { x, z }); if (RT && RT.city) this._where(x, z, L);
+    if (this.lights) this.lights.update(dt, { x, z }); this._traffic(dt, me, s); if (this.cars && me) this.cars.update(dt, { x, z, y: this.yRef ?? this.yAt(s), speed: me.speed }, this.obs); if (this.walkers && me) this.walkers.update(dt, { x, z }); if (RT && RT.city) this._where(x, z, L);
     // toll plazas and rest areas: barriers, screens, people; their fixed obstacles near the car join the collision list
     const meL = me ? L : null;
     for (const [, g] of this.chunks) {
@@ -1158,12 +1159,12 @@ export class Canyon {
   }
   setRoute(rt, s = 24) {
     this._finish(); for (const [ci, g] of [...this.chunks]) this._freeChunk(ci, g);
-    for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land', 'far2', 'cars', 'walkers']) { this[k]?.dispose(); this[k] = null; } this.off = null; this.yRef = undefined;
+    for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land', 'far2', 'cars', 'walkers', 'lights']) { this[k]?.dispose(); this[k] = null; } this.off = null; this.yRef = undefined;
     RT = this.route = rt; FCACHE = new Map(); RCACHE.clear(); MCACHE.clear(); SCACHE = new Map(); FCH.clear(); this._lyc = null; this._ub = null; this.startS = s; this.started = false; if (rt) { const p = rt.pos(s), dx = Math.round(p[0] / STEP) * STEP, dz = Math.round(p[1] / STEP) * STEP; if (dx || dz) rt.shift(dx, dz); } this._meS = undefined;
     if (rt) {
       const E = 600, n = Math.round(rt.len / DS) + 1; this.k0 = E; for (const a of ['px', 'pz', 'th', 'y', 'kap']) this[a] = new Array(n + 2 * E);
       for (let k = 0; k < n + 2 * E; k++) { const s = (k - E) * DS, p = rt.pos(s); this.px[k] = p[0]; this.pz[k] = p[1]; this.th[k] = rt.heading(s); this.y[k] = rt.elev(s); this.kap[k] = rt.curvature(s); }
-      this.land = new RouteLand(this, rt); if (rt.others.length) this.far2 = new SideTraffic(this.group, 48); if (rt.city) { const k = this.opt.dens ?? 1; this.cars = new StreetCars(this, rt, { park: Math.round(4 + 10 * k), move: Math.round(3 + 5 * k) }); this.walkers = new Walkers(this, rt, Math.round(5 + 11 * k)); }
+      this.land = new RouteLand(this, rt); if (rt.others.length) this.far2 = new SideTraffic(this.group, 48); if (rt.city) { const k = this.opt.dens ?? 1; this.cars = new StreetCars(this, rt, { park: Math.round(4 + 10 * k), move: Math.round(3 + 5 * k) }); this.walkers = new Walkers(this, rt, Math.round(5 + 11 * k)); this.lights = new Lights(this.group, rt.city.signals, rt, this.mats); }
     } else this._seed();
     this.ni = this.k0; for (const c of this.traffic) { c.k = undefined; c.seen = false; this._spawn(c, this.startS, true); }
   }
@@ -1434,7 +1435,7 @@ export class Canyon {
         // car following (IDM): keeps a time gap, brakes smoothly, closes up on a slower car without hitting it
         const T = c.agg ? 0.6 : heavy ? 1.8 : 1.4, s0 = c.agg ? 2.2 : 3.5, aM = heavy ? 0.9 : c.agg ? 2.8 : 1.7, bC = 2.6;
         const idm = (g) => { const dv = c.v - g.vA, ss = s0 + c.v * T + Math.max(0, c.v * dv / (2 * Math.sqrt(aM * bC))); return aM * (1 - (c.v / Math.max(1, v0)) ** 4 - (ss / Math.max(0.5, g.gA)) ** 2); };
-        let acc = idm(mine);
+        let acc = idm(mine); if (RT && RT.city) { const d = RT.city.signals.stopOwn(c.s + c.dir * c.len / 2, c.dir, c.v); if (d !== null) acc = Math.min(acc, idm({ gA: d + 1.6, vA: 0 })); }
         // ---- lane choice (a simple MOBIL): pass slower traffic on the left, go back right once past it
         c.lcT = (c.lcT || 0) - dt; c.yieldT = Math.max(0, (c.yieldT || 0) - dt);
         const settled = Math.abs(c.lat - laneOff(c.dir, c.li, c.s, ly)) < 0.4;

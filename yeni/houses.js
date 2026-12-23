@@ -18,9 +18,15 @@ const at = (B, u, v) => [u * B.ux - v * B.uz, u * B.uz + v * B.ux];
 // What the map says of the height. Someone counted storeys: the tiles turn that into storeys x 3.66 m, rounded up. Anything else was given in metres. 5: nobody knows
 export const told = (h) => { if (!h || Math.abs(h - 5) < 0.01) return null; const n = Math.max(1, Math.round(h / 3.66)); return Math.abs(Math.ceil(n * 3.66 - 1e-6) - h) < 0.01 ? { fl: n, m: n * 3.05 } : { m: h }; };
 const FH = { avm: 4.6, depo: 6.2, okul: 3.6, ofis: 3.5, sundurma: 2.7, dukkan: 3.75 };
+// what kind of building the open map calls it (Overture's classes), where somebody said so
+const CLS = { apartments: 'apt', dormitory: 'apt', hotel: 'apt', house: 'villa', detached: 'villa', semidetached_house: 'villa', bungalow: 'villa', dwelling_house: 'villa', terrace: 'sira', garage: 'kulube', garages: 'kulube', shed: 'kulube', hut: 'kulube', kiosk: 'kulube', cabin: 'kulube', guardhouse: 'kulube', toilets: 'kulube', roof: 'sundurma', carport: 'sundurma', industrial: 'depo', warehouse: 'depo', factory: 'depo', hangar: 'depo', manufacture: 'depo', office: 'ofis', government: 'ofis', civic: 'ofis', public: 'ofis', commercial: 'ofis', library: 'ofis', school: 'okul', kindergarten: 'okul', university: 'okul', college: 'okul', hospital: 'okul' };
+// From a height guessed from satellite pictures (metres) to storeys. Held against 1635 buildings in 18 Turkish districts whose storeys are on the
+// map: low ones are guessed a little too high, towers much too low
+const RISE = [[2, 1], [5, 1.8], [7, 2.4], [9, 3.6], [11, 4.6], [14, 5], [17, 5.6], [20, 6.8], [23, 8.4], [30, 13], [40, 19.5], [60, 28], [90, 38]];
+export const risen = (h) => { for (let i = 1; i < RISE.length; i++) if (h < RISE[i][0]) { const [a, p] = RISE[i - 1], [b, r] = RISE[i]; return p + (r - p) * Math.max(0, h - a) / (b - a); } return 38; };
 // b: { P, area, h (metres, 5 = nobody knows), kind (from a sign on the map), seed }; q: { cover: share of the ground built on round about,
 // n: how many buildings that is, known: storeys of such buildings near by, same: storeys of its twins, seen: how high the houses about here are as a satellite saw them, off: how far
-// off that may be, sure: how far to believe it at all, centre 0..1, works: 1 industry, 0.7 offices, 0.5 shops, public: what the land is used for }
+// off that may be, sure: how far to believe it at all, centre 0..1, guess: metres as the newer satellites have it, 0 if they do not, other: storeys by the older way without them, works: 1 industry, 0.7 offices, 0.5 shops, public: what the land is used for }
 export function read(b, q) {
   const B = b.box, a = b.area, w = B.w, asp = B.l / Math.max(1, B.w), full = a / B.A, s = b.gs ?? b.seed, T0 = told(b.h) || (q.same ? { fl: q.same, m: q.same * 3.05 } : null), big = a > 1500 && w > 26 && full > 0.55, trade = q.works > 0.8 ? 3 : q.works > 0.6 ? 2 : q.works > 0.35 ? 1 : 0; let t, f;
   if (b.kind === 'okul' || b.kind === 'hastane' || (q.public > 0.5 && a > 260)) { t = 'okul'; f = b.kind === 'hastane' && a > 1500 ? 5 : a > 2500 ? 3 : 3 + Math.floor(s * 2); }
@@ -39,10 +45,24 @@ export function read(b, q) {
     t = 'apt'; const far = 1.5 + 0.5 * q.centre, n = far / Math.max(0.045, q.cover) + (s - 0.5) * 1.6, top = q.n < 5 ? 5 : asp >= 2.7 || full < 0.6 ? 6 : a < 280 ? 6 : a < 420 ? 10 : a < 1500 ? 16 : 6; f = Math.round(Math.max(a < 280 ? 3 : 4, Math.min(top, n)));
   }
   if (q.rural && !b.kind && (t === 'apt' || t === 'ofis' || t === 'sira')) { if (q.inn) { t = 'apt'; f = 3; } else if (b.biz || a > 420) { t = 'dukkan'; f = 1 + (s < 0.3 ? 1 : 0); } else { t = 'villa'; f = 1 + (s < 0.5 ? 1 : 0); } }
+  // somebody said what it is: that goes before its shape
+  const say = b.kind ? null : b.cls === 'retail' || b.cls === 'supermarket' ? (a > 900 ? 'avm' : 'dukkan') : b.cls === 'residential' ? (t === 'depo' || t === 'avm' || t === 'ofis' || t === 'okul' ? 'apt' : null) : CLS[b.cls] || null;
+  if (say && say !== t) { t = say; f = t === 'apt' ? Math.max(3, Math.min(8, Math.round((1.5 + 0.5 * q.centre) / Math.max(0.12, q.cover)))) : t === 'villa' || t === 'sira' ? 2 : t === 'ofis' ? (a > 2500 ? 3 : 4) : t === 'okul' ? 3 : 1; }
   b.why = 'sekil'; if (T0) {
     // so many storeys do not belong to a shed or a row of cottages
     const n = T0.fl || T0.m / 3.05; b.why = told(b.h) ? 'harita' : 'ikiz'; if (t === 'depo' && n >= 4) t = 'ofis'; if (t === 'avm' && b.kind !== 'avm' && n >= 6) t = trade ? 'ofis' : 'apt'; if ((t === 'villa' || t === 'sira') && n > 4) t = 'apt';
     const h = FH[t] || 3.05; f = T0.fl ? T0.fl : Math.max(1, Math.round(T0.m / h)); if (t === 'avm') f = Math.min(f, T0.fl ? 5 : 6); if (t === 'depo') f = Math.min(f, 2); if (t === 'okul') f = Math.min(f, 10); if (t === 'sundurma' || t === 'kulube') f = Math.min(f, 2);
+  } else if (q.guess > 0) {
+    // the satellites' guess, a little of what the shape suggests, what the older way says, and the houses of that size near by that are known
+    // to the map: the more of them there are and the less they differ, the more they count
+    const v = q.known.slice().sort((x, y) => x - y), m = v.length, L = Math.log; let n = 0.8 * L(risen(q.guess)) + 0.2 * L(Math.max(1, f)); if (m > 1) n = 0.45 * n + 0.55 * L(v[m >> 1]); if (q.other) n = 0.65 * n + 0.35 * L(q.other);
+    if (m > 2) { const u = 0.85 * Math.max(0, 1 - L((v[(m * 3) >> 2] + 0.5) / (v[m >> 2] + 0.5)) / 0.6) * Math.min(1, m / 8); n = (1 - u) * n + u * L(v[m >> 1]); } n = Math.exp(n); b.why = 'uydu2';
+    if (t === 'depo' && n >= 5 && !say) t = 'ofis'; if (t === 'avm' && !b.kind && !say && q.guess > 24) t = trade ? 'ofis' : 'apt';
+    if (t === 'avm') f = b.kind === 'market' ? Math.min(2, Math.max(1, Math.round(q.guess / 7))) : Math.max(1, Math.min(5, Math.round(q.guess / FH.avm))); else if (t === 'depo') f = q.guess > 10.5 ? 2 : 1; else if (t === 'okul') f = Math.max(1, Math.min(b.kind === 'hastane' ? 12 : 7, Math.round(n * 3.05 / FH.okul))); else if (t === 'dukkan') f = n > 2.7 ? 2 : 1; else if (t === 'kulube' || t === 'sundurma') f = 1;
+    else {
+      f = Math.max(1, Math.round(n + (s - 0.5) * 0.4)); if ((t === 'villa' || t === 'sira') && f > 3 && a > 105 && w > 7) t = 'apt'; else if (t === 'apt' && f < 3 && a < 300 && w > 5 && !say) t = 'villa';
+      if (t === 'villa' || t === 'sira') f = Math.min(3, f); else if (t === 'apt') f = Math.max(2, Math.min(asp >= 3.5 ? 14 : a < 130 ? 8 : 38, f)); else f = Math.min(38, f);
+    }
   } else {
     let n = 0, k = 0; if (q.known.length > 1) { n = q.known.slice().sort((x, y) => x - y)[q.known.length >> 1]; k = 0.75; }
     // seen from above, where it is clear enough: a quarter built since then does not show, so nothing seen is no proof of a low house
@@ -170,7 +190,7 @@ function mall({ quad, flat, block, buf }, b, Q, edge, long, y0, dn, { front, SIG
   const L = -dist; box(0, 0, Math.min(B.l * 0.4, L * 1.5), Math.min(9, L * 0.4), 2.6, [0.75, 0.8, 0.83], true); for (let k = 0; k < 7; k++) box((h(70 + k) - 0.5) * L * 1.5, (k % 2 ? 1 : -1) * L * (0.32 + 0.14 * h(80 + k)), 2 + 2.6 * h(90 + k), 2, 1.3 + h(95 + k), [0.66, 0.68, 0.69]);
 }
 // a hipped or, on a row of houses, a gabled tile roof over four corners, with a chimney
-function hip(buf, Q, y1, seed, gable) {
+export function hip(buf, Q, y1, seed, gable) {
   const s = Math.hypot(Q[1][0] - Q[0][0], Q[1][1] - Q[0][1]) < Math.hypot(Q[2][0] - Q[1][0], Q[2][1] - Q[1][1]) ? 1 : 0, q = [0, 1, 2, 3].map((k) => Q[(k + (gable ? 0 : s)) % 4]), cx = (q[0][0] + q[2][0]) / 2, cz = (q[0][1] + q[2][1]) / 2, E = q.map((p) => { const d = Math.hypot(p[0] - cx, p[1] - cz) || 1; return [p[0] + (p[0] - cx) / d * (gable ? 0.2 : 0.7), p[1] + (p[1] - cz) / d * (gable ? 0.45 : 0.7)]; }), wd = Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]) / 2, m0 = [(E[3][0] + E[0][0]) / 2, (E[3][1] + E[0][1]) / 2], m1 = [(E[1][0] + E[2][0]) / 2, (E[1][1] + E[2][1]) / 2], ln = Math.hypot(m1[0] - m0[0], m1[1] - m0[1]) || 1, in1 = gable ? 0 : Math.min(ln * 0.49, wd + 0.6), rh = Math.min(3.1, (wd + 0.6) * 0.46), A = [m0[0] + (m1[0] - m0[0]) / ln * in1, m0[1] + (m1[1] - m0[1]) / ln * in1], Z = [m1[0] - (m1[0] - m0[0]) / ln * in1, m1[1] - (m1[1] - m0[1]) / ln * in1], B = buf('tile'), ye = y1 - 0.12, tone = 0.86 + 0.2 * hash(seed * 77);
   const face = (V, k = 'tile', c = [tone, tone, tone]) => { const B2 = buf(k), a = V[0], e = V[1], L2 = Math.hypot(e[0] - a[0], e[2] - a[2]) || 1, o = B2.n; for (const v of V) { const u = ((v[0] - a[0]) * (e[0] - a[0]) + (v[2] - a[2]) * (e[2] - a[2])) / L2; B2.p.push(v[0], v[1], v[2]); B2.u.push(u / 3, (v[1] - ye) * 2.4 / 3); B2.c.push(...c); } for (let i = 1; i < V.length - 1; i++) B2.i.push(o, o + i + 1, o + i); B2.n += V.length; }, v = (p, y) => [p[0], y, p[1]]; void B;
   face([v(E[0], ye), v(E[1], ye), v(Z, ye + rh), v(A, ye + rh)]); face([v(E[2], ye), v(E[3], ye), v(A, ye + rh), v(Z, ye + rh)]); const gc = [0.86, 0.83, 0.77]; face([v(E[1], ye), v(E[2], ye), v(Z, ye + rh)], gable ? 'plain' : 'tile', gable ? gc : undefined); face([v(E[3], ye), v(E[0], ye), v(A, ye + rh)], gable ? 'plain' : 'tile', gable ? gc : undefined);
