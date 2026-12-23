@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { NAME } from './brand.js';
+import { Meter, ADKEY, showAds } from './ads.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -494,7 +496,7 @@ const CK = ['car', 'truck', 'car', 'lorry', 'car', 'minibus', 'car', 'bus', 'car
 const OLDIES = [3, 4, 0, 5, 1, 2];                                    // the player's own cars also turn up now and then
 const VANCOL = [0xeceded, 0xeceded, 0x9da1a5, 0x1f3a66, 0xeceded, 0xc9702a];
 function streetCar(i) {
-  const k = CK[i % 12], e = envNow(), old = () => makeVehicle(k === 'truck' || k === 'lorry' || k === 'bus' ? k : 'truck', e, (i * 7919 >>> 3) % 30);
+  const k = CK[i % 12], e = envNow(), n = i / 12 | 0, ad = k === 'lorry' ? n % 2 === 0 : k === 'truck' ? n % 2 === 1 : k === 'bus', old = () => makeVehicle(k === 'truck' || k === 'lorry' || k === 'bus' ? k : 'truck', e, (i * 7919 >>> 3) % 30, ad ? { c: (n + (k === 'bus' ? 1 : k === 'truck' ? 1 : 0)) % 3, small: quality === 'low' } : null);      // every second lorry, and the buses, carry a poster (ads.js)
   if (k === 'minibus') return makeTrafficCar(MODERN.turacm, i % 24 < 12 ? 0xe3b21a : 0xeceded, e).catch(old);
   if (k === 'van') return makeTrafficCar(MODERN.turac, VANCOL[(i / 12 | 0) % VANCOL.length], e).catch(old);
   if (k !== 'car') return old();
@@ -1016,7 +1018,7 @@ let acc = 0, last = performance.now(), tAll = 0, fpsShow = store.get('sd-fps', f
 let frozen = false;
 // ------------------------------------------------------------ sky, weather and what stands around, frame by frame
 let wxT = 0, blurOn = store.get('fd-blur', true), neon = store.get('fd-neon', ''), rainSnd = null, thunderAt = 0;
-const voice = new Voice(); voice.on = store.get('fd-voice', true); const journey = new Journey((t, c) => { if (running) say(t, c); }, voice); journey.useFuel = store.get('fd-fuel', true); voice.duck = (on) => tuner.duck(on);
+let adsOn = store.get('fd-adson', true); showAds(adsOn); const meter = new Meter(store.get(ADKEY, null)); const voice = new Voice(); voice.on = store.get('fd-voice', true); const journey = new Journey((t, c) => { if (running) say(t, c); }, voice); journey.useFuel = store.get('fd-fuel', true); voice.duck = (on) => tuner.duck(on);
 const tuner = new Tuner({ store, say: (t) => { if (running) say(t, 'blue'); else $('rmsg2').textContent = t; }, sound: () => audio, vol: () => (muted ? 0 : volume), on: () => drawRadio() });
 function skyStep(dt) {
   if (canyon.route && (atm.geoT = (atm.geoT || 0) - dt) < 0) { atm.geoT = 20; const m = canyon.route.toMap(sim.x, sim.z); atm.lon = m[0]; atm.lat = m[1]; }
@@ -1060,7 +1062,7 @@ const walk = new Walk({ canyon, sim, carY: () => carY, say: (t, c) => say(t, c),
 function setAuto(on) { if (on && loc !== 'canyon') { say('Otopilot yolda çalışır, pistte değil'); return; } auto.on = on; auto.li = undefined; auto.grace = 0.6; $('auto').classList.toggle('lit', on); if (running) say(on ? 'Otopilot açık · gaz, fren ya da direksiyona dokununca kapanır' : 'Otopilot kapalı', on ? 'good' : ''); voice.say(on ? 'Otopilot devrede.' : 'Kontrol sende.'); if (!on) held.clear(); }
 function drive(dt) {
   if (auto.on && canyon.off) setAuto(false);
-  if (auto.on) { auto.grace -= dt; if (auto.grace < 0 && (held.size || slide !== null)) setAuto(false); else if (journey.empty) setAuto(false); else pilot(auto, canyon, sim, inp, dt, canyon.limitAt(canyon.sAt(canyon.ni)), atm.grip); }
+  if (auto.on) { auto.grace -= dt; if (auto.grace < 0 && (held.size || slide !== null)) setAuto(false); else if (journey.empty) setAuto(false); else { pilot(auto, canyon, sim, inp, dt, canyon.limitAt(canyon.sAt(canyon.ni)), atm.grip); if (auto.still > 10) { auto.still = 0; resetCar(true); } } }
   if (journey.empty && canyon.route) inp.throttle = 0;
 }
 function journeyStep(dt) {
@@ -1113,7 +1115,7 @@ function footPhoto(on, glass = false) {
   $('pfov').addEventListener('input', () => { photo.fov = +$('pfov').value; still = true; }); $('plook').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; photo.look = +b.dataset.v; for (const q of $('plook').children) q.classList.toggle('sel', q === b); still = true; });
   $('pclose').addEventListener('click', () => setPhoto(false)); $('pshare').addEventListener('click', () => photo.last && sharePhoto(photo.last)); $('pself').addEventListener('click', () => { photo.self = !photo.self; walk.arm(photo.self); walk.yaw += Math.PI; $('pself').classList.toggle('sel', photo.self); photo.fov = photo.self ? 64 : 58; $('pfov').value = photo.fov; }); $('pshot').addEventListener('click', async () => {
     if (photo.busy) return; photo.busy = true; walk.snd('shutter'); const fl = $('flash'); const pr = renderer.getPixelRatio(); renderer.setPixelRatio(Math.min(3, Math.max(2, devicePixelRatio))); renderer.setSize(innerWidth, innerHeight, false); if (quality !== 'low') { composer._pixelRatio = renderer.getPixelRatio(); composer.setSize(innerWidth, innerHeight); } visuals(0.0001, tAll); render(); const c = renderer.domElement; PH.width = c.width; PH.height = c.height; const g = PH.getContext('2d'); g.drawImage(c, 0, 0); renderer.setPixelRatio(pr); resize();
-    const u = c.width / 1000; g.font = `italic 900 ${Math.max(16, 22 * u)}px "Exo 2",sans-serif`; g.textAlign = 'right'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8 * u; g.fillStyle = '#fff'; g.fillText('FREEDRIVE', PH.width - 24 * u, PH.height - 24 * u); { const T = photoPlace(); if (T) { g.font = `600 ${Math.max(11, 14 * u)}px "Exo 2",sans-serif`; g.fillText(T, PH.width - 24 * u, PH.height - 50 * u); } } fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+    const u = c.width / 1000; g.font = `italic 900 ${Math.max(16, 22 * u)}px "Exo 2",sans-serif`; g.textAlign = 'right'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8 * u; g.fillStyle = '#fff'; g.fillText(NAME.toLocaleUpperCase('en'), PH.width - 24 * u, PH.height - 24 * u); { const T = photoPlace(); if (T) { g.font = `600 ${Math.max(11, 14 * u)}px "Exo 2",sans-serif`; g.fillText(T, PH.width - 24 * u, PH.height - 50 * u); } } fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
     const b = await new Promise((r) => PH.toBlob(r, 'image/jpeg', 0.92)), t = document.createElement('canvas'), k = 420 / PH.width; t.width = 420; t.height = Math.round(PH.height * k); t.getContext('2d').drawImage(PH, 0, 0, t.width, t.height); photo.last = b; photo.busy = false; $('pshare').hidden = false; $('pthumb').src = t.toDataURL('image/jpeg', 0.75);
     try { await album.add({ t: Date.now(), place: photoPlace(), blob: b, thumb: $('pthumb').src }); journey.shot(); } catch (e) { console.warn('albüm', e); sharePhoto(b); }
   }); }
@@ -1241,6 +1243,7 @@ function update(dt) {
     updateHud(dt);
   }
   visuals(dt, tAll);
+  if (running && adsOn && loc === 'canyon' && meter.tick(dt, camera, canyon.traffic)) store.set(ADKEY, meter.v);
   updateRemotes(dt);
   if (net.game) {
     const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
@@ -1353,7 +1356,7 @@ function renderSettings() {
   $('qRow').innerHTML = segHTML([['auto', 'Otomatik'], ['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek']], qPick);
   $('qwhy').textContent = qPick === 'auto' ? 'Telefonuna göre ayarlanır, şu an ' + QNAME[quality].toLocaleLowerCase('tr') : { low: 'En akıcı, gölge yok', medium: 'Dengeli', high: 'En güzel görüntü, en çok pil' }[qPick];
   $('steerRow').innerHTML = segHTML([['keys', 'Tuşlar'], ['slide', 'Kaydırma']], steerKind);
-  for (const [id, v] of [['voiceBtn', voice.on], ['fuelBtn', journey.useFuel], ['blurBtn', blurOn]]) $(id).setAttribute('aria-checked', v); drawRadio();
+  for (const [id, v] of [['voiceBtn', voice.on], ['fuelBtn', journey.useFuel], ['blurBtn', blurOn], ['adsBtn', adsOn]]) $(id).setAttribute('aria-checked', v); $('adsmsg').textContent = meter.text(); $('adsZero').hidden = !meter.v.t; drawRadio();
   $('sizeRow').innerHTML = segHTML([[0.85, 'Küçük'], [1, 'Normal'], [1.18, 'Büyük']], btnSize);
   $('gearRow').innerHTML = segHTML([[0, 'Otomatik'], [1, 'Manuel']], sim.manual ? 1 : 0);
   $('tcLine').hidden = physMode !== 'real';
@@ -1521,7 +1524,7 @@ for (const [id, fn] of [['out', getOut], ['fcar', () => getIn()], ['fcam', () =>
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, (e) => { if (e.pointerId === id) { id = null; walk.jx = walk.jy = 0; K.style.transform = ''; J.classList.remove('on'); J.style.left = J.style.top = ''; } L.delete(e.pointerId); walk.look.delete(e.pointerId); });
 }
 $('auto').addEventListener('click', () => setAuto(!auto.on)); $('radio').addEventListener('click', () => radioBox($('rbox').hidden)); $('photo2').addEventListener('click', () => setPhoto(true)); $('sos').addEventListener('click', () => journey.help());
-for (const [id, f] of [['voiceBtn', () => { voice.on = !voice.on; store.set('fd-voice', voice.on); if (!voice.on) voice.stop(); }], ['fuelBtn', () => { journey.useFuel = !journey.useFuel; store.set('fd-fuel', journey.useFuel); journey.empty = false; }], ['blurBtn', () => { blurOn = !blurOn; store.set('fd-blur', blurOn); }]]) $(id).addEventListener('click', () => { f(); renderSettings(); });
+for (const [id, f] of [['voiceBtn', () => { voice.on = !voice.on; store.set('fd-voice', voice.on); if (!voice.on) voice.stop(); }], ['fuelBtn', () => { journey.useFuel = !journey.useFuel; store.set('fd-fuel', journey.useFuel); journey.empty = false; }], ['blurBtn', () => { blurOn = !blurOn; store.set('fd-blur', blurOn); }], ['adsBtn', () => { adsOn = !adsOn; store.set('fd-adson', adsOn); showAds(adsOn); }], ['adsZero', () => { meter.reset(); store.set(ADKEY, meter.v); }]]) $(id).addEventListener('click', () => { f(); renderSettings(); });
 $('neon').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; if (v && !journey.buyNeon(v)) { $('neonwhy').textContent = `Bunun için ₺${NEONTL} gerekiyor, cüzdanında ₺${fmt(journey.j.money)} var. Yol yaptıkça kazanırsın.`; return; } neon = v; store.set('fd-neon', v); $('neonwhy').textContent = ''; renderGarage(); });
 $('reset2').addEventListener('click', () => { resetCar(true); resume(); });
 $('restart').addEventListener('click', () => { if (canyon.route) { canyon.startS = 24; arrived = false; } resetCar(); resume(); });
@@ -1712,4 +1715,4 @@ modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
   renderGarage(); openPanel(false, 'drive');
   canyonTraffic();          // the traffic has its own small models; the other garage cars load when the garage is opened
 });
-window.__game = { trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get track() { return track; }, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };
+window.__game = { meter, trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get track() { return track; }, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };

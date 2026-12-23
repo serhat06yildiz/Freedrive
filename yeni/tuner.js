@@ -2,6 +2,7 @@
 // the list is first wanted. Or the player's own music: the game keeps still, and Spotify, YouTube Music or whatever plays on the phone goes on
 // beside the engine (the game's own sounds go through Web Audio, which does not take the sound away from other apps; a media element would).
 // Without internet there are still the four stations the game makes up itself (radio.js).
+import { NAME } from './brand.js';
 import { Radio, STATIONS as MADE } from './radio.js';
 
 const ALL = 'https://all.api.radio-browser.info', SPARE = ['de1', 'de2', 'fi1', 'nl1', 'at1'].map((n) => `https://${n}.api.radio-browser.info`), KEEP = 12 * 3600e3;
@@ -58,7 +59,7 @@ export class Tuner {
     el.src = s.url; el.play().catch((e) => { if (my !== this.no) return; if (e.name === 'NotAllowedError') { this.no++; this._drop(); } else if (e.name !== 'AbortError') bad(); }); this.on?.();
     if (this.counted !== s.id && this.s.id) { this.counted = s.id; fetch(`${this.host || SPARE[0]}/json/url/${s.id}`).catch(() => {}); }      // the directory asks for this: it is how the list knows what is listened to
   }
-  _media(name) { const m = navigator.mediaSession; if (!m || typeof MediaMetadata === 'undefined') return; try { m.metadata = new MediaMetadata({ title: name, artist: 'Freedrive radyo' }); m.setActionHandler('nexttrack', () => this.step(1)); m.setActionHandler('previoustrack', () => this.step(-1)); } catch { /* not here */ } }
+  _media(name) { const m = navigator.mediaSession; if (!m || typeof MediaMetadata === 'undefined') return; try { m.metadata = new MediaMetadata({ title: name, artist: NAME + ' radyo' }); m.setActionHandler('nexttrack', () => this.step(1)); m.setActionHandler('previoustrack', () => this.step(-1)); } catch { /* not here */ } }
   _drop() { this.live_ = false; this.wait = false; clearTimeout(this.tm); const el = this.el; if (el) { el.onplaying = el.onerror = null; el.pause(); el.removeAttribute('src'); try { el.load(); } catch { /* fine */ } } try { if (navigator.mediaSession) navigator.mediaSession.metadata = null; } catch { /* fine */ } }
   _quiet() { this.no++; this._drop(); this.made?.tune(-1); }
   // the page is out of sight: a live station would go on using data

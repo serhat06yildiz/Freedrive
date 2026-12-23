@@ -8,6 +8,7 @@ import { mats as urbanMats } from './urban.js';
 import { WALK } from './city.js';
 import { buildGore, partedAt, peelWide } from './peel.js';
 import { mats as houseMats } from './houses.js';
+import { overs, hang } from './ads.js';
 import { powerLine, radarIn } from './scenery.js';
 import { buildView, viewSigns, viewWarm } from './views.js';
 import { detail } from './look.js';
@@ -93,7 +94,7 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
   cy._marks(k0, L); yield 'marks'; yield* buildGore(cy, rt, s0, s1, L, add);
   add(merge(L.steel), M.rail); add(merge(L.post), M.post, false); add(merge(L.refl), M.refl, false); add(merge(L.concrete), M.concrete); add(merge(L.white), M.paintW, false, 1); add(merge(L.yellow), M.paintY, false, 1); yield 'merge';
   yield* tunnel(cy, rt, grp, k0, s0, s1, runs, add); if (rt.snk) yield* trench(cy, rt, k0, runs, add);
-  signs(cy, rt, grp, k0, s0, s1, add); yield 'signs';
+  signs(cy, rt, grp, k0, s0, s1, add); overs(rt).forEach((o, k) => { if (o[0] >= s0 && o[0] < s1) hang(cy, grp, rt, o, k); }); yield 'signs';
   powerLine(cy, rt, s0, s1, grp, add); radarIn(cy, rt, s0, s1, grp); yield 'poles';
   yield* buildSide(cy, rt, Math.round(s0 / 100), add);
   { const R = [], W = []; for (const c of closures(rt, s0, s1)) for (const sg of [1, -1]) for (let d = -c.w, i = 0; d < c.w; d += 1.5, i++) cy._box(i % 2 ? R : W, c.s + d + 0.7, sg * (cy.railS(c.s + d, sg) + 0.35), 0.5, 0.85, 1.42, 0); if (W.length) { add(merge(W), signMats(cy).white); add(merge(R), signMats(cy).red); } }

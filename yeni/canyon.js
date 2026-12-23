@@ -1378,7 +1378,7 @@ export class Canyon {
         // knocked: slides on its tyres; once stopped and out of the way it rejoins the nearest lane
         const rest = slide(c, dt, wall);
         psi = c.psi;
-        const far = !me || Math.hypot(c.x - me.x, c.z - me.z) > 25;
+        const dm = me ? Math.hypot(c.x - me.x, c.z - me.z) : 99, far = dm > 25 || (c.dyn.rest > 6 && dm > (c.len || 4.4) / 2 + 4.5);      // (close by he takes a moment; if he never went on, whoever waits behind him would wait for ever)
         if (rest && far) {
           const L = this.locate(c.x, c.z), th = this.th[Math.min(this.th.length - 1, L.k)];
           c.dir = Math.cos(c.psi - th) >= 0 ? 1 : -1;
