@@ -21,7 +21,7 @@ import { Wonders } from './wonders.js';
 import { Walk } from './walk.js';
 import { album, sharePhoto } from './album.js';
 import { Journey, Voice, pilot, NEON, NEONTL, JOBS } from './journey.js';
-import { Radio, STATIONS } from './radio.js';
+import { Tuner } from './tuner.js';
 import { WX } from './look.js';
 import { wholeMap, STOPNAME } from './routemap.js';
 import { Birds } from './life.js';
@@ -450,12 +450,14 @@ function makeIR(ctx) {
 }
 function toggleMute() {
   muted = !muted; store.set('sd-muted', muted);
-  if (audio) audio.master.gain.setTargetAtTime(muted ? 0 : volume, audio.ctx.currentTime, 0.05);
+  if (audio) audio.master.gain.setTargetAtTime(muted ? 0 : volume, audio.ctx.currentTime, 0.05); tuner.level();
   $('vol').value = muted ? 0 : Math.round(volume * 100);
   if (running) say(muted ? 'Ses kapalı' : 'Ses açık');
 }
 document.addEventListener('visibilitychange', () => { if (!audio) return; document.hidden || paused ? audio.ctx.suspend() : audio.ctx.resume(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused && !net.game) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused && !net.game) pause(); if (document.hidden) tuner.hold(); else if (net.game && running) tuner.start(); });
+// a call or another app may have stopped the game's sound: the next touch brings it back
+addEventListener('pointerdown', () => { if (audio && running && !paused && audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {}); }, { passive: true });
 
 // ------------------------------------------------------------ game state
 const sim = new Car(tuned.phys);
@@ -643,9 +645,10 @@ let headYaw = 0;
 let running = false, camMode = 0, total = 0, best = store.get('sd-best', 0);
 const drift = { active: false, pts: 0, time: 0, cool: 0, near: 0, mult: 1 };
 const nearCD = new Map();
+let fresh = true;
 function resetCar(inPlace = false) { journey.P = null; getIn(true);
   camPrev.ok = false;
-  const START = (inPlace && loc === 'canyon' && canyon.respawn(sim.x, sim.z, sim.psi)) || startPos();
+  const START = (inPlace && loc === 'canyon' && canyon.respawn(sim.x, sim.z, sim.psi)) || startPos(); fresh = loc === 'canyon' && canyon.yRef === undefined;
   sim.reset(...START);
   smoke.clear(); marks.clear();
   drift.active = false; drift.pts = 0; drift.time = 0;
@@ -842,7 +845,7 @@ const prevV = [0, 0];
 const lerpAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 function visuals(dt, t) {
   {
-    if (loc === 'canyon') canyon.yRef = carY;          // which surface we are on where roads cross over each other
+    if (loc === 'canyon') canyon.yRef = fresh ? undefined : carY; fresh = false;          // which surface we are on where roads cross over each other; just put down on the road: that one
     const sp = Math.sin(sim.psi), cp = Math.cos(sim.psi), y = groundH(sim.x, sim.z);
     const pf = Math.atan((groundH(sim.x + sp * 1.3, sim.z + cp * 1.3) - groundH(sim.x - sp * 1.3, sim.z - cp * 1.3)) / 2.6);
     const rl = Math.atan((groundH(sim.x + cp * 0.8, sim.z - sp * 0.8) - groundH(sim.x - cp * 0.8, sim.z + sp * 0.8)) / 1.6);
@@ -988,8 +991,9 @@ function slopePush(dt) {
 let acc = 0, last = performance.now(), tAll = 0, fpsShow = store.get('sd-fps', false);
 let frozen = false;
 // ------------------------------------------------------------ sky, weather and what stands around, frame by frame
-let wxT = 0, blurOn = store.get('fd-blur', true), neon = store.get('fd-neon', ''), station = store.get('fd-radio', -1), radio = null, rainSnd = null, thunderAt = 0;
-const voice = new Voice(); voice.on = store.get('fd-voice', true); const journey = new Journey((t, c) => { if (running) say(t, c); }, voice); journey.useFuel = store.get('fd-fuel', true); voice.duck = (on) => radio?.duck(on);
+let wxT = 0, blurOn = store.get('fd-blur', true), neon = store.get('fd-neon', ''), rainSnd = null, thunderAt = 0;
+const voice = new Voice(); voice.on = store.get('fd-voice', true); const journey = new Journey((t, c) => { if (running) say(t, c); }, voice); journey.useFuel = store.get('fd-fuel', true); voice.duck = (on) => tuner.duck(on);
+const tuner = new Tuner({ store, say: (t) => { if (running) say(t, 'blue'); else $('rmsg2').textContent = t; }, sound: () => audio, vol: () => (muted ? 0 : volume), on: () => drawRadio() });
 function skyStep(dt) {
   if (canyon.route && (atm.geoT = (atm.geoT || 0) - dt) < 0) { atm.geoT = 20; const m = canyon.route.toMap(sim.x, sim.z); atm.lon = m[0]; atm.lat = m[1]; }
   const ch = atm.step(dt, running); wxT += dt; if (ch && (wxT > 0.13 || atm.flash > 0.02)) { wxT = 0; applyMood(Math.max(0, mood.c), Math.max(0, mood.v), true); } liveEnv(dt); if (atm.said) { atm.said = false; if (running) say(atm.name(), 'blue'); }
@@ -1021,7 +1025,9 @@ function weatherSound() {
   const in1 = camMode === 2 && running, T = ctx.currentTime; rainSnd.g.gain.setTargetAtTime(running ? Math.min(1.2, atm.now.rain) * (in1 ? 0.075 : 0.055) * (1 - tunF * 0.9) + atm.wet * Math.min(1, sim.speed / 45) * 0.05 : 0, T, 0.25); rainSnd.l.frequency.setTargetAtTime(in1 ? 2600 : 6500, T, 0.3);
   if (atm.bolt && running) { const t = T + atm.bolt, s = ctx.createBufferSource(), l = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = rainSnd.b; s.playbackRate.value = 0.3; l.type = 'lowpass'; l.frequency.setValueAtTime(420, t); l.frequency.exponentialRampToValueAtTime(70, t + 3); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.08); g.gain.exponentialRampToValueAtTime(0.001, t + 3.8); s.connect(l); l.connect(g); g.connect(audio.master); s.start(t); s.stop(t + 4); }
 }
-function setStation(i) { station = i; store.set('fd-radio', i); if (audio) { radio ??= new Radio(audio.ctx, audio.master); radio.tune(i); } if (running) say(i < 0 ? 'Radyo kapalı' : '♪ ' + STATIONS[i].ad, 'blue'); $('radio').classList.toggle('lit', i >= 0); }
+// the radio's list: on the road it opens over the picture, before that it lies among the settings
+let rTick = 0; function drawRadio() { if (rTick) return; rTick = 1; queueMicrotask(() => { rTick = 0; $('radio').classList.toggle('lit', tuner.lit); const open = !$('rbox').hidden; if (open) $('rlist').innerHTML = tuner.html(); if (!$('intro').hidden) { $('radioRow').innerHTML = tuner.html(); if (!$('radiocc').options.length) $('radiocc').innerHTML = tuner.options(); } }); }
+function radioBox(on) { $('rbox').hidden = !on; $('radio').setAttribute('aria-expanded', on); if (on) { tuner.load(); drawRadio(); } }
 
 // ------------------------------------------------------------ the pilot, the journey, the instruments that belong to them
 const auto = { on: false };
@@ -1306,7 +1312,7 @@ function renderSettings() {
   $('qRow').innerHTML = segHTML([['auto', 'Otomatik'], ['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek']], qPick);
   $('qwhy').textContent = qPick === 'auto' ? 'Telefonuna göre ayarlanır, şu an ' + QNAME[quality].toLocaleLowerCase('tr') : { low: 'En akıcı, gölge yok', medium: 'Dengeli', high: 'En güzel görüntü, en çok pil' }[qPick];
   $('steerRow').innerHTML = segHTML([['keys', 'Tuşlar'], ['slide', 'Kaydırma']], steerKind);
-  for (const [id, v] of [['voiceBtn', voice.on], ['fuelBtn', journey.useFuel], ['blurBtn', blurOn]]) $(id).setAttribute('aria-checked', v); $('radioRow').innerHTML = segHTML([[-1, 'Kapalı'], ...STATIONS.map((s, i) => [i, s.ad])], station);
+  for (const [id, v] of [['voiceBtn', voice.on], ['fuelBtn', journey.useFuel], ['blurBtn', blurOn]]) $(id).setAttribute('aria-checked', v); drawRadio();
   $('sizeRow').innerHTML = segHTML([[0.85, 'Küçük'], [1, 'Normal'], [1.18, 'Büyük']], btnSize);
   $('gearRow').innerHTML = segHTML([[0, 'Otomatik'], [1, 'Manuel']], sim.manual ? 1 : 0);
   $('tcLine').hidden = physMode !== 'real';
@@ -1329,7 +1335,7 @@ function showTab(t) {
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t);
   for (const p of document.querySelectorAll('#panes section')) p.hidden = p.dataset.pane !== t;
   $('panes').scrollTop = 0;
-  if (t === 'online') renderOnline();
+  if (t === 'online') renderOnline(); if (t === 'settings' && !tuner.list) tuner.load();
   if (t === 'book') { $('book').innerHTML = '<div id="shots"></div>' + journey.book(); renderAlbum(); }
   showRouteMap();
 }
@@ -1390,7 +1396,8 @@ $('modfile').addEventListener('change', async () => {
 const onSeg = (id, f) => $(id).addEventListener('click', (e) => { const b = e.target.closest('.opt'); if (b) { f(b.dataset.v, b); still = true; } });
 onSeg('todRow', (v) => { setClock(v); renderGarage(); });
 onSeg('wxRow', (v) => { setSky(v); renderGarage(); });
-onSeg('radioRow', (v) => { setStation(+v); renderSettings(); });
+for (const id of ['radioRow', 'rlist']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return; const act = b.dataset.r; if (tuner.tap(act) && id === 'rlist') radioBox(false); if (act === 'spotify' || act === 'ytm') { if (running && !paused && !net.game) pause(); } });
+$('radiocc').addEventListener('change', (e) => tuner.country(e.target.value)); $('rclose').addEventListener('click', () => radioBox(false));
 onSeg('physRow', (v) => { setPhys(v); renderGarage(); });
 onSeg('stages', (v) => { stages[CARS[carIdx].id] = +v; store.set('sd-stages', stages); setCar(carIdx, colorIdx, livery); renderGarage(); });
 onSeg('livs', (v) => { setCar(carIdx, colorIdx, v); renderGarage(); });
@@ -1402,7 +1409,7 @@ onSeg('sizeRow', (v) => { btnSize = +v; store.set('sd-bsize', btnSize); applyCon
 onSeg('gearRow', (v) => { setManual(v === '1'); renderSettings(); });
 onSeg('tcRow', (v) => { setTC(+v); renderSettings(); });
 onSeg('wheelRow', (v) => { wheelRange = +v; store.set('sd-wheel', wheelRange); renderSettings(); });
-$('vol').addEventListener('input', () => { const v = +$('vol').value / 100; muted = v === 0; if (v) { volume = v; store.set('sd-vol', v); } store.set('sd-muted', muted); if (audio) audio.master.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.05); });
+$('vol').addEventListener('input', () => { const v = +$('vol').value / 100; muted = v === 0; if (v) { volume = v; store.set('sd-vol', v); } store.set('sd-muted', muted); tuner.level(); if (audio) audio.master.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.05); });
 $('fpsBtn').addEventListener('click', () => { fpsShow = !fpsShow; store.set('sd-fps', fpsShow); renderSettings(); });
 for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 for (const b of document.querySelectorAll('.place')) b.addEventListener('click', async () => {
@@ -1427,7 +1434,7 @@ const trip = new Trip({
 // ---- menu <-> play <-> pause
 const relax = () => { held.clear(); slide = null; for (const b of document.querySelectorAll('.btn.on')) b.classList.remove('on'); audio?.send({ p: { thr: 0 } }); };
 function openPanel(play, tab) { document.body.classList.toggle('inplay', play); $('start').textContent = play ? 'DEVAM ET' : 'BAŞLA'; $('intro').hidden = false; $('hud').hidden = true; menuBox.w = 0; showTab(tab); showRouteMap(); }
-function pause() {
+function pause() { radioBox(false);
   if (!running || paused) return;
   relax(); paused = !net.game;                  // with friends in the game the world keeps going, only the panel opens
   renderSettings(); openPanel(true, 'pause'); if (paused) audio?.ctx.suspend();
@@ -1443,7 +1450,7 @@ for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEven
 addEventListener('pointerup', () => { if (FS.want && running && !paused && !FS.el()) fullScreen(); }, true);
 $('full').addEventListener('click', () => { if (!FS.req) return; if (FS.el()) { FS.on = FS.want = false; (document.exitFullscreen || document.webkitExitFullscreen).call(document); } else { FS.on = true; fullScreen(); } store.set('fd-full', FS.on); });
 showFull();
-function resume() { fullScreen(); paused = false; $('intro').hidden = true; $('hud').hidden = false; audio?.ctx.resume(); acc = 0; last = performance.now(); gov.reset(); }
+function resume() { fullScreen(); paused = false; $('intro').hidden = true; $('hud').hidden = false; audio?.ctx.resume(); tuner.start(); acc = 0; last = performance.now(); gov.reset(); }
 function toMenu() { getIn(true); if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
 async function startGame() {
   if (!car || loc === 'none') return;
@@ -1456,7 +1463,7 @@ async function startGame() {
   document.body.classList.add('inplay');
   running = true; paused = false; acc = 0; hudCache = {}; shownT = shownB = -1; gov.reset();
   renderBoard();
-  try { await startAudio(); if (station >= 0 && !radio) setStation(station); } catch (e) { say('Ses başlatılamadı'); }
+  try { await startAudio(); tuner.start(); } catch (e) { say('Ses başlatılamadı'); }
   voice.mute = false; if (canyon.route && loc === 'canyon' && canyon.sAt(canyon.ni) < 300) voice.say(`${canyon.route.from.name} ${canyon.route.to.name} rotası. ${Math.round(canyon.route.len / 1000)} kilometre. İyi yolculuklar.`);
 }
 $('start').addEventListener('click', startGame);
@@ -1472,7 +1479,7 @@ for (const [id, fn] of [['out', getOut], ['fcar', () => getIn()], ['fcam', () =>
   el.addEventListener('pointermove', (e) => { if (e.pointerId === id) { let dx = e.clientX - x0, dy = e.clientY - y0; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } K.style.transform = `translate(${dx}px,${dy}px)`; walk.jx = dx / R; walk.jy = -dy / R; return; } const p = L.get(e.pointerId); if (!p) return; walk.drag(e.clientX - p[0], e.clientY - p[1]); L.set(e.pointerId, [e.clientX, e.clientY]); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, (e) => { if (e.pointerId === id) { id = null; walk.jx = walk.jy = 0; K.style.transform = ''; J.classList.remove('on'); J.style.left = J.style.top = ''; } L.delete(e.pointerId); walk.look.delete(e.pointerId); });
 }
-$('auto').addEventListener('click', () => setAuto(!auto.on)); $('radio').addEventListener('click', () => { setStation(station >= STATIONS.length - 1 ? -1 : station + 1); }); $('photo2').addEventListener('click', () => setPhoto(true)); $('sos').addEventListener('click', () => journey.help());
+$('auto').addEventListener('click', () => setAuto(!auto.on)); $('radio').addEventListener('click', () => radioBox($('rbox').hidden)); $('photo2').addEventListener('click', () => setPhoto(true)); $('sos').addEventListener('click', () => journey.help());
 for (const [id, f] of [['voiceBtn', () => { voice.on = !voice.on; store.set('fd-voice', voice.on); if (!voice.on) voice.stop(); }], ['fuelBtn', () => { journey.useFuel = !journey.useFuel; store.set('fd-fuel', journey.useFuel); journey.empty = false; }], ['blurBtn', () => { blurOn = !blurOn; store.set('fd-blur', blurOn); }]]) $(id).addEventListener('click', () => { f(); renderSettings(); });
 $('neon').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; if (v && !journey.buyNeon(v)) { $('neonwhy').textContent = `Bunun için ₺${NEONTL} gerekiyor, cüzdanında ₺${fmt(journey.j.money)} var. Yol yaptıkça kazanırsın.`; return; } neon = v; store.set('fd-neon', v); $('neonwhy').textContent = ''; renderGarage(); });
 $('reset2').addEventListener('click', () => { resetCar(true); resume(); });
@@ -1665,4 +1672,4 @@ modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
   renderGarage(); openPanel(false, 'drive');
   canyonTraffic();          // the traffic has its own small models; the other garage cars load when the garage is opened
 });
-window.__game = { trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, setStation, get radio() { return radio; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get track() { return track; }, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };
+window.__game = { trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get track() { return track; }, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };

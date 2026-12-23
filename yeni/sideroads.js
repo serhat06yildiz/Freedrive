@@ -36,24 +36,24 @@ export function layLines(rt, raw) {
   // even spacing, softened corners; then only the parts that are near the route and not the route itself
   const roads = [];
   for (const r of out) {
-    const Q = resample(r.L.map((p) => [p[0], p[1]]), ST); { const e = r.L[r.L.length - 1], q = Q[Q.length - 1]; if (r.city && Math.hypot(e[0] - q[0], e[1] - q[1]) > 2.5) Q.push([e[0], e[1]]); } if (Q.length < (r.city ? 3 : 5)) continue; const R = r.city ? 1 : 3, X = smoothL(Q.map((p) => p[0]), R), Z = smoothL(Q.map((p) => p[1]), R), n = X.length, hw = HW(r), keep = new Uint8Array(n), O = new Array(n), par = new Uint8Array(n); let touch = false;
+    const Q = resample(r.L.map((p) => [p[0], p[1]]), ST); { const e = r.L[r.L.length - 1], q = Q[Q.length - 1]; if (r.city && Math.hypot(e[0] - q[0], e[1] - q[1]) > 2.5) Q.push([e[0], e[1]]); } if (Q.length < (r.city ? 3 : 5)) continue; const R = r.city ? 1 : 3, X = smoothL(Q.map((p) => p[0]), R), Z = smoothL(Q.map((p) => p[1]), R), n = X.length, big = r.city || !r.ramp ? besides(rt, r, X, Z) : null, hw = big ? Math.max(HW(r), big.hw) : HW(r), fl = new Uint8Array(n), keep = new Uint8Array(n), O = new Array(n), par = new Uint8Array(n); let touch = false;
     const F = new Uint8Array(n); { let j = 0; for (let i = 0; i < n; i++) { let b = 1e18; for (let k = Math.max(0, j - 2); k < Math.min(r.L.length - 1, j + 12); k++) { const a = r.L[k], c = r.L[k + 1], ux = c[0] - a[0], uz = c[1] - a[1], t = Math.min(1, Math.max(0, ((Q[i][0] - a[0]) * ux + (Q[i][1] - a[1]) * uz) / (ux * ux + uz * uz + 1e-6))), d = (a[0] + ux * t - Q[i][0]) ** 2 + (a[1] + uz * t - Q[i][1]) ** 2; if (d < b) { b = d; j = k; } } F[i] = (r.L[j][2] && r.L[j + 1][2] ? 1 : 0) | (r.L[j][3] && r.L[j + 1][3] ? 2 : 0); } }
     for (let i = 0; i < n; i++) {
       const o = look(own, 48, 1, X[i], Z[i]), f = r.city ? look(far, 240, 3, X[i], Z[i]) : o || look(far, 240, 2, X[i], Z[i]), d = f ? Math.min(o ? Math.hypot(o.x - X[i], o.z - Z[i]) : 1e9, Math.hypot(f.x - X[i], f.z - Z[i])) : 1e9; if (d > (r.city ? REACH : 470) || F[i] & 2) continue; O[i] = o; keep[i] = 1; if (d < (r.cls === 'trunk' || r.cls === 'primary' ? 330 : 90)) touch = true;
       if (r.city && o) { const al = (X[i] - o.x) * o.sn + (Z[i] - o.z) * o.cs; if ((o.s <= 0 && al < -4) || (o.s >= rt.len - ST && al > rt.len - o.s + 4)) { O[i] = null; continue; } }      // past either end of the road: that is town again
-      if (o) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), l = Math.hypot(X[b] - X[a], Z[b] - Z[a]) || 1, sin = Math.abs((X[b] - X[a]) * o.cs - (Z[b] - Z[a]) * o.sn) / l, lat = Math.abs((X[i] - o.x) * o.cs - (Z[i] - o.z) * o.sn), mw = rt.lay(rt.motw, o.s), h = rt.asph(o.s);
-        const lim = !r.ramp && r.cls === 'motorway' && mw > 0.4 ? 52 : !r.ramp && r.cls === 'trunk' && rt.lay(rt.wide, o.s) > 0.4 ? 36 : r.city && r.one && (r.cls === 'primary' || r.cls === 'secondary') && rt.lay(rt.wide, o.s) > 0.4 && (X[i] - o.x) * o.cs - (Z[i] - o.z) * o.sn > 0 && (X[b] - X[a]) * o.sn + (Z[b] - Z[a]) * o.cs < 0 ? 36 : h + hw * 0.7; if (sin < 0.42 && lat < lim) { keep[i] = 0; par[i] = 1; } }
+      if (o) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), l = Math.hypot(X[b] - X[a], Z[b] - Z[a]) || 1, sin = Math.abs((X[b] - X[a]) * o.cs - (Z[b] - Z[a]) * o.sn) / l, lat = Math.abs((X[i] - o.x) * o.cs - (Z[i] - o.z) * o.sn), mw = rt.lay(rt.motw, o.s), h = rt.asph(o.s), al = (X[i] - o.x) * o.sn + (Z[i] - o.z) * o.cs;
+        const go = big && sin < 0.42 && big.on(o.s, al); if (go && lat < h + hw + 0.6) fl[i] = 1; const lim = go ? 0 : !r.ramp && r.cls === 'motorway' && mw > 0.4 ? 52 : !r.ramp && r.cls === 'trunk' && rt.lay(rt.wide, o.s) > 0.4 ? 36 : r.city && r.one && (r.cls === 'primary' || r.cls === 'secondary') && rt.lay(rt.wide, o.s) > 0.4 && (X[i] - o.x) * o.cs - (Z[i] - o.z) * o.sn > 0 && (X[b] - X[a]) * o.sn + (Z[b] - Z[a]) * o.cs < 0 ? 36 : h + hw * 0.7; if (sin < 0.42 && lat < lim) { keep[i] = 0; par[i] = 1; } }
     }
     if (!r.city && !r.ramp && r.cls !== 'motorway' && !touch) continue;
     if (r.city && n < 9 && O.every((o, i) => o && Math.abs((X[i] - o.x) * o.cs - (Z[i] - o.z) * o.sn) < rt.asph(o.s) + 1)) continue;      // a link from one carriageway to the other: that is a gap in the median, no street
-    for (let i = 0; i < n;) { if (!keep[i]) { i++; continue; } let j = i; while (j < n && keep[j]) j++; if (j - i > (r.city ? 1 : r.ramp ? 5 : 8)) { const q = { cls: r.cls, ramp: r.ramp, one: r.one, city: r.city, hw, x: X.slice(i, j), z: Z.slice(i, j), f: F.slice(i, j), O: O.slice(i, j), a0: i > 0 && par[i - 1] ? 1 : 0, a1: j < n && par[j] ? 1 : 0 }; if (r.city) toRoad(rt, q); if (q.x.length > 2) roads.push(q); } i = j; }
+    for (let i = 0; i < n;) { if (!keep[i]) { i++; continue; } let j = i; while (j < n && keep[j]) j++; if (j - i > (r.city ? 1 : r.ramp ? 5 : 8)) { const q = { cls: r.cls, ramp: r.ramp, one: r.one, city: r.city, hw, nl: big ? big.n : 0, x: X.slice(i, j), z: Z.slice(i, j), f: F.slice(i, j), fl: fl.slice(i, j), O: O.slice(i, j), a0: i > 0 && par[i - 1] ? 1 : 0, a1: j < n && par[j] ? 1 : 0 }; if (r.city) toRoad(rt, q); if (q.x.length > 2) roads.push(q); } i = j; }
   }
   // where they meet the player's road
   const inR = (s) => rt.spans.some((q) => q.ramp && s > q.s0 - 10 && s < q.s1 + 10);
   for (const r of roads) { r.meet = []; const lat = (i) => { const o = r.O[i]; return o ? (r.x[i] - o.x) * o.cs - (r.z[i] - o.z) * o.sn : null; };
-    for (let i = 1; i < r.x.length; i++) { const a = lat(i - 1), b = lat(i); if (a === null || b === null || a * b > 0 || Math.abs(a) > 14 || Math.abs(b) > 14 || Math.abs(r.O[i].s - r.O[i - 1].s) > 40) continue; const o = r.O[i], l = Math.hypot(r.x[i] - r.x[i - 1], r.z[i] - r.z[i - 1]) || 1; let br = 0; for (let k = Math.max(0, i - 3); k <= Math.min(r.x.length - 1, i + 3); k++) br |= r.f[k] & 1; r.meet.push({ i, s: o.s, sin: Math.max(0.3, Math.abs(((r.x[i] - r.x[i - 1]) * o.cs - (r.z[i] - r.z[i - 1]) * o.sn) / l)), br, mw: r.cls === 'motorway' && !r.ramp, rampy: r.ramp || inR(o.s) }); }
+    for (let i = 1; i < r.x.length; i++) { const a = lat(i - 1), b = lat(i); if (r.fl[i] || r.fl[i - 1] || a === null || b === null || a * b > 0 || Math.abs(a) > 14 || Math.abs(b) > 14 || Math.abs(r.O[i].s - r.O[i - 1].s) > 40) continue; const o = r.O[i], l = Math.hypot(r.x[i] - r.x[i - 1], r.z[i] - r.z[i - 1]) || 1; let br = 0; for (let k = Math.max(0, i - 3); k <= Math.min(r.x.length - 1, i + 3); k++) br |= r.f[k] & 1; r.meet.push({ i, s: o.s, sin: Math.max(0.3, Math.abs(((r.x[i] - r.x[i - 1]) * o.cs - (r.z[i] - r.z[i - 1]) * o.sn) / l)), br, mw: r.cls === 'motorway' && !r.ramp, rampy: r.ramp || inR(o.s) }); }
     // a street that ends on his road is a junction too, open on its own side
-    if (r.city) for (const e of [0, 1]) { const n = r.x.length, i = e ? n - 1 : 0, o = r.O[i], l = lat(i); if (l === null || (e ? r.a1 : r.a0) || r.meet.some((m) => Math.abs(m.i - i) < 4)) continue; if (Math.abs(l) < roadHalf(rt, o.s) + 1.5) { const k = e ? Math.max(0, n - 4) : Math.min(n - 1, 3), lk = lat(k); r.meet.push({ i, s: o.s + (r.x[i] - o.x) * o.sn + (r.z[i] - o.z) * o.cs, sin: 1, br: 0, mw: false, rampy: false, end: true, side: Math.sign(lk === null ? l : lk) || 1 }); } }
+    if (r.city) for (const e of [0, 1]) { const n = r.x.length, i = e ? n - 1 : 0, o = r.O[i], l = lat(i); if (l === null || r.fl[i] || (e ? r.a1 : r.a0) || r.meet.some((m) => Math.abs(m.i - i) < 4)) continue; if (Math.abs(l) < roadHalf(rt, o.s) + 1.5) { const k = e ? Math.max(0, n - 4) : Math.min(n - 1, 3), lk = lat(k); r.meet.push({ i, s: o.s + (r.x[i] - o.x) * o.sn + (r.z[i] - o.z) * o.cs, sin: 1, br: 0, mw: false, rampy: false, end: true, side: Math.sign(lk === null ? l : lk) || 1 }); } }
   }
   return roads;
 }
@@ -70,18 +70,31 @@ export function medianGaps(rt, raw) {
     } }
   } return out.sort((p, q) => p.s - q.s);
 }
+// The road one leaves by a ramp, or joins from one, goes on beside it in its full width (Route._seamsAt). Is this line one of its carriageways? Then it is brought
+// into line with the lanes as they are drawn up to there. { hw, n: lanes, on(s, al): is it wanted beside his road at this place }, or null
+function besides(rt, r, X, Z) {
+  if (!rt.seams?.length || r.ramp || !/^(motorway|trunk|primary|secondary|tertiary)$/.test(r.cls)) return null; let out = null; const n = X.length;
+  for (const q of rt.seams) {
+    const e = q.out ? -1 : 1, s = q.s + e * 1.2, p = rt.pos(s), t = rt.heading(s), sn = Math.sin(t), cs = Math.cos(t), mh = q.kind === 'd' ? (q.mot ? 1.6 : 1.1) : 0, mid = q.kind === 'd' ? mh + 1.75 * q.n : 0; let b = 30, at = -1; for (let i = 0; i < n; i++) { const dx = X[i] - p[0], dz = Z[i] - p[1], u = dx * sn + dz * cs; if (Math.abs(u) < b && Math.abs(dx * cs - dz * sn) < 42) { b = Math.abs(u); at = i; } } if (at < 0) continue;
+    const a = Math.max(0, at - 1), c = Math.min(n - 1, at + 1), dot = ((X[c] - X[a]) * sn + (Z[c] - Z[a]) * cs) / (Math.hypot(X[c] - X[a], Z[c] - Z[a]) || 1); if (Math.abs(dot) < 0.85) continue; const v = (X[at] - p[0]) * cs - (Z[at] - p[1]) * sn, want = q.kind === 'd' ? (r.one ? (dot > 0 ? -mid : mid) : null) : r.one ? null : 0; if (want === null || r.cls !== q.cls || Math.abs(v - want) > (dot > 0 ? 6 : 34)) continue;
+    // eased back to where the map has it over some two hundred metres
+    const X0 = X.slice(), Z0 = Z.slice(), d = want - v, far = Math.max(120, Math.abs(d) * 16); for (let i = 0; i < n; i++) { const l = Math.abs(i - at) * ST; if (l > far) continue; const g = 1 - l / far, k = d * g * g * (3 - 2 * g), i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1), L = Math.hypot(X0[i1] - X0[i0], Z0[i1] - Z0[i0]) || 1, w = Math.sign(dot); X[i] += (Z0[i1] - Z0[i0]) / L * w * k; Z[i] -= (X0[i1] - X0[i0]) / L * w * k; }
+    out ||= { n: q.n, hw: q.kind === 'd' ? 1.75 * q.n + 0.75 + 1.6 * q.mot : 0, L: [] }; out.L.push(q);
+  }
+  if (out) out.on = (s, al) => out.L.some((q) => (q.out ? s + al > q.s - 9 && s < q.s + 900 : s + al < q.s + 9 && s > q.s - 900)) && (rt.lay(rt.rampA, s) > 0.5 || out.L.some((q) => Math.abs(s - q.s) < 14)); return out;
+}
 const roadHalf = (rt, s) => rt.asph(s);
 // The player's road is laid out wider or a little to the side of what the map has: a street that stops short of it is led on to its edge
 function toRoad(rt, q) {
   for (const e of [0, 1]) {
-    if (e ? q.a1 : q.a0) continue; const n = q.x.length, i = e ? n - 1 : 0, k = e ? n - 2 : 1, o = q.O[i]; if (!o || n < 2) continue; const l = (q.x[i] - o.x) * o.cs - (q.z[i] - o.z) * o.sn, gap = Math.abs(l) - roadHalf(rt, o.s) + 1.5; if (gap <= 0 || gap > (l > 0 && rt.lay(rt.divd, o.s) > 0.3 ? 30 : 9)) continue;
+    if (e ? q.a1 : q.a0) continue; const n = q.x.length, i = e ? n - 1 : 0; if (q.fl[i]) continue; const k = e ? n - 2 : 1, o = q.O[i]; if (!o || n < 2) continue; const l = (q.x[i] - o.x) * o.cs - (q.z[i] - o.z) * o.sn, gap = Math.abs(l) - roadHalf(rt, o.s) + 1.5; if (gap <= 0 || gap > (l > 0 && rt.lay(rt.divd, o.s) > 0.3 ? 30 : 9)) continue;
     const dx = q.x[i] - q.x[k], dz = q.z[i] - q.z[k], L = Math.hypot(dx, dz) || 1, to = -(dx * o.cs - dz * o.sn) * Math.sign(l) / L; if (to < 0.45) continue; const m = Math.ceil(gap / to / ST), X = [], Z = []; for (let j = 1; j <= m; j++) { X.push(q.x[i] + dx / L * ST * j); Z.push(q.z[i] + dz / L * ST * j); }
-    const add = (A, B, C) => (e ? C.from([...A, ...B]) : C.from([...B.slice().reverse(), ...A])); q.x = add(q.x, X, Float64Array); q.z = add(q.z, Z, Float64Array); q.f = add(q.f, X.map(() => 0), Uint8Array); const ob = X.map((x, j) => rt.ownAt(x, Z[j]) || o); q.O = e ? [...q.O, ...ob] : [...ob.reverse(), ...q.O];
+    const add = (A, B, C) => (e ? C.from([...A, ...B]) : C.from([...B.slice().reverse(), ...A])); q.x = add(q.x, X, Float64Array); q.z = add(q.z, Z, Float64Array); q.f = add(q.f, X.map(() => 0), Uint8Array); q.fl = add(q.fl, X.map(() => 0), Uint8Array); const ob = X.map((x, j) => rt.ownAt(x, Z[j]) || o); q.O = e ? [...q.O, ...ob] : [...ob.reverse(), ...q.O];
   }
 }
 // over: the other road passes above the player's; under: below; level: a junction; free: his road is in a tunnel there
 export function judge(rt, decks) {
-  for (const r of rt.others) for (const m of r.meet) { const deck = decks.some(([a, b]) => m.s > a - 30 && m.s < b + 30); m.how = rt.inTunnel(m.s, 12) ? 'free' : m.end ? (deck ? 'free' : 'level') : m.br ? 'over' : deck ? 'under' : rt.lay(rt.motw, m.s) > 0.3 ? 'over' : m.mw ? 'under' : m.rampy && !r.city ? 'over' : 'level';      // (the detailed tiles know every bridge)
+  for (const r of rt.others) for (const m of r.meet) { const deck = decks.some(([a, b]) => m.s > a - 30 && m.s < b + 30); m.how = rt.depth(m.s) > 0.5 ? (r.city && !m.end && rt.depth(m.s) > 4.8 ? 'top' : 'free') : rt.inTunnel(m.s, 12) ? 'free' : m.end ? (deck ? 'free' : 'level') : m.br ? 'over' : deck ? 'under' : rt.lay(rt.motw, m.s) > 0.3 ? 'over' : m.mw ? 'under' : m.rampy && !r.city ? 'over' : 'level';      // (the detailed tiles know every bridge)
     // no bridge on the map and hardly any way from the merge to here: they lie side by side, not above one another
     if (r.ramp && !m.br && !deck && !m.end && ((r.a0 && m.i * ST < 110) || (r.a1 && (r.x.length - m.i) * ST < 110))) m.how = 'touch'; }
 }
@@ -89,16 +102,19 @@ export function judge(rt, decks) {
 // ---------------------------------------------------------------- heights
 export function layHeights(rt) {
   // nothing runs through a village street, a filling station or a rest area
-  const R = []; for (const r of rt.others) { const n = r.x.length, ok = (i) => { const o = r.O[i]; if (!o) return true; const d = Math.hypot(r.x[i] - o.x, r.z[i] - o.z); if (d < 80 && rt.village(o.s) > 0.01) return false; const c = rt.sec(o.s, rt._ss ??= {}); if (r.city && c.p <= 0.05) return !(c.lot > 0.2 && (r.x[i] - o.x) * o.cs - (r.z[i] - o.z) * o.sn < 0 && d < c.hr + r.hw + 0.8); return !((c.lot > 0.2 || c.p > 0.05) && d < Math.max(c.hl, c.hr) + 9); };
-    for (let i = 0; i < n;) { if (!ok(i)) { i++; continue; } let j = i; while (j < n && ok(j)) j++; if (j - i > (r.city ? 1 : 5)) R.push({ ...r, x: r.x.slice(i, j), z: r.z.slice(i, j), f: r.f.slice(i, j), O: r.O.slice(i, j), a0: i ? 0 : r.a0, a1: j < n ? 0 : r.a1, meet: r.meet.filter((m) => m.i >= i && m.i < j).map((m) => ({ ...m, i: m.i - i })) }); i = j; } }
+  const R = []; for (const r of rt.others) { const n = r.x.length, ok = (i) => { const o = r.O[i]; if (!o) return true; const d = Math.hypot(r.x[i] - o.x, r.z[i] - o.z); if (d < 80 && rt.village(o.s) > 0.01) return false; const dep = rt.depth(o.s); if (dep > 0.5 && dep < 4.8 && d < rt.half(o.s, (r.x[i] - o.x) * o.cs - (r.z[i] - o.z) * o.sn) + r.hw * 0.4 + 0.8) return false; const c = rt.sec(o.s, rt._ss ??= {}); if (r.city && c.p <= 0.05) return !(c.lot > 0.2 && (r.x[i] - o.x) * o.cs - (r.z[i] - o.z) * o.sn < 0 && d < c.hr + r.hw + 0.8); return !((c.lot > 0.2 || c.p > 0.05) && d < Math.max(c.hl, c.hr) + 9); };
+    for (let i = 0; i < n;) { if (!ok(i)) { i++; continue; } let j = i; while (j < n && ok(j)) j++; if (j - i > (r.city ? 1 : 5)) R.push({ ...r, x: r.x.slice(i, j), z: r.z.slice(i, j), f: r.f.slice(i, j), fl: r.fl.slice(i, j), O: r.O.slice(i, j), a0: i ? 0 : r.a0, a1: j < n ? 0 : r.a1, meet: r.meet.filter((m) => m.i >= i && m.i < j).map((m) => ({ ...m, i: m.i - i })) }); i = j; } }
   rt.others = R; const G = new Map();
   R.forEach((r, id) => {
     const n = r.x.length; r.id = id; r.th = new Float64Array(n); for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1); r.th[i] = Math.atan2(r.x[b] - r.x[a], r.z[b] - r.z[a]); }
     const h = new Float64Array(n); let last = 5; for (let i = 0; i < n; i++) { const c = Math.cos(r.th[i]), s = Math.sin(r.th[i]); let v = 0, w = 0; for (const d of [-24, 0, 24]) { const q = rt.land.at(...rt.toMap(r.x[i] + c * d, r.z[i] - s * d)); if (q !== null) { v += q; w++; } } h[i] = last = w ? v / w : last; }
     r.base = smoothL(h, 7).map((v) => Math.max(3, v) + SEA); r.y = r.base.slice(); r.fix = new Float64Array(n).fill(NaN); r.br = new Uint8Array(n);
     const pin = (i, y, half) => { const k = Math.ceil(half / ST); for (let q = Math.max(0, i - k); q <= Math.min(n - 1, i + k); q++) r.fix[q] = y; };
-    for (const m of r.meet) { const y = rt.elev(m.s), half = rt.half(m.s), sp = (half + 3) / m.sin; if (m.how === 'over') { pin(m.i, y + CLEAR + 0.2, sp + 4); const k = Math.ceil(sp / ST); for (let q = Math.max(0, m.i - k); q <= Math.min(n - 1, m.i + k); q++) r.br[q] = 1; } else if (m.how === 'under') pin(m.i, Math.max(SEA + 1.5, Math.min(r.base[m.i], y - CLEAR)), sp + 4); else if (m.how === 'touch') pin(m.i, y, half / m.sin); else if (m.how === 'level') { m.w = half; pin(m.i, y, half / m.sin + 5); } }
-    for (const [e, i] of [[r.a0, 0], [r.a1, n - 1]]) if (e && r.O[i]) for (let k = 0; k < Math.min(r.city ? 3 : 5, n); k++) { const j = i ? i - k : k, o = r.O[j]; if (o) r.fix[j] = rt.elev(o.s); }
+    for (const m of r.meet) { const y = rt.elev(m.s), half = rt.half(m.s), sp = (half + 3) / m.sin; if (m.how === 'over') { pin(m.i, y + CLEAR + 0.2, sp + 4); const k = Math.ceil(sp / ST); for (let q = Math.max(0, m.i - k); q <= Math.min(n - 1, m.i + k); q++) r.br[q] = 1; } else if (m.how === 'under') pin(m.i, Math.max(SEA + 1.5, Math.min(r.base[m.i], y - CLEAR)), sp + 4); else if (m.how === 'touch') pin(m.i, y, half / m.sin); else if (m.how === 'level') { m.w = half; pin(m.i, y, half / m.sin + 5); } else if (m.how === 'top') pin(m.i, y + rt.depth(m.s), sp + 3); }
+    // over the open trench of an underpass a street needs a bridge
+    if (rt.snk) for (let i = 0; i < n; i++) { const o = r.O[i]; if (o && rt.trench(o.s) && Math.abs((r.x[i] - o.x) * o.cs - (r.z[i] - o.z) * o.sn) < rt.half(o.s) + 6) r.br[i] = 1; }
+    for (const [e, i] of [[r.a0, 0], [r.a1, n - 1]]) if (e && r.O[i]) for (let k = 0; k < Math.min(r.city ? 3 : 5, n); k++) { const j = i ? i - k : k, o = r.O[j]; if (o) r.fix[j] = rt.elev(o.s) + rt.depth(o.s); }
+    for (let i = 0; i < n; i++) if (r.fl[i] && r.O[i]) r.fix[i] = rt.elev(r.O[i].s) + rt.depth(r.O[i].s);      // side by side with his ramp: one surface
     if (r.city) for (const [e, i] of [[r.a0, 0], [r.a1, n - 1]]) if (e && !r.O[i]) { const p = rt.pos(0), q = rt.pos(rt.len), a = Math.hypot(p[0] - r.x[i], p[1] - r.z[i]), b = Math.hypot(q[0] - r.x[i], q[1] - r.z[i]); if (Math.min(a, b) < 30) { r.fix[i] = rt.elev(a < b ? 0 : rt.len); r.tip = { i, s: a < b ? 0 : rt.len }; } }
     for (let i = 0; i < n; i++) { if (r.f[i] & 1) r.br[i] = 1; const k = Math.floor(r.x[i] / 24) * 100003 + Math.floor(r.z[i] / 24); (G.get(k) || G.set(k, []).get(k)).push([r, i]); }
   });
@@ -139,6 +155,11 @@ export function sideCells(rt) {
   const C = new Map(); for (const r of rt.others) for (let i = 0; i < r.x.length; i++) { const q = { x: r.x[i], z: r.z[i], sn: Math.sin(r.th[i]), cs: Math.cos(r.th[i]), y: r.y[i], sl: ((r.y[i + 1] ?? r.y[i]) - (r.y[i - 1] ?? r.y[i])) / ((i && i < r.x.length - 1 ? 2 : 1) * ST), w: r.hw + 0.7, br: r.br[i], id: r.id, s: i * ST, r, i }, k = Math.floor(q.x / 48) * 100003 + Math.floor(q.z / 48), c = C.get(k); if (c) c.push(q); else C.set(k, [q]); }
   return C;
 }
+// does another road's asphalt go on past the edge of the player's here, where a ramp leaves or joins? 0 no, 1 yes, 2 yes, and one may drive on it
+export function besideAt(rt, s, sg) {
+  if (!rt.seams?.length || rt.lay(rt.rampA, s) < 0.5) return 0; const M = rt._bs ??= new Map(), i = Math.round(s / 4), k = i * 2 + (sg > 0 ? 1 : 0); let v = M.get(k); if (v !== undefined) return v; v = 0; const s1 = i * 4;
+  if (rt.seams.some((q) => Math.abs(q.s - s1) < 900)) { const p = rt.side(s1, sg * (rt.asph(s1) + 1)), y = rt.elev(s1), cx = Math.floor(p[0] / 48), cz = Math.floor(p[1] / 48); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of rt.cells2.get((cx + a) * 100003 + cz + b) || []) { if (Math.abs(q.y - y) > 1.2 || q.r.cls === 'service' || !q.r.nl) continue; const dx = p[0] - q.x, dz = p[1] - q.z; if (Math.abs(dx * q.sn + dz * q.cs) < ST * 0.6 && Math.abs(dx * q.cs - dz * q.sn) < q.w - 0.7) v = q.r.city ? 2 : Math.max(v, 1); } } M.set(k, v); return v;
+}
 // is there another road's asphalt at this spot and height?
 export function covered(rt, x, z, y, id, notOwn = false) {
   const cx = Math.floor(x / 48), cz = Math.floor(z / 48), o = notOwn ? null : rt.ownAt2(x, z); if (o && Math.abs(o.lat) < rt.half(o.s, o.lat) - 0.3 && Math.abs(rt.elev(o.s) - y) < 3) return true;
@@ -163,8 +184,9 @@ export function* buildSide(cy, rt, ci, add) {
       for (const [a, b] of runs((i) => r.br[i])) strip(G.concrete, a, b, [[sg * (hw + 0.75), -1.35], [sg * (hw + 0.75), 0.95], [sg * (hw + 0.4), 0.95], [sg * (hw + 0.25), 0.0]]);
     }
     yield 'side roads';
-    const lanes = r.ramp ? [] : r.one ? (hw > 6 ? [-2, 1.7] : hw > 4 ? [0] : []) : hw > 7 ? [-3.6, 0, 3.6] : [0];
+    const lanes = r.ramp ? [] : r.nl > 1 && r.one ? Array.from({ length: r.nl - 1 }, (_, k) => 3.5 * (k + 1) - 1.75 * r.nl) : r.one ? (hw > 6 ? [-2, 1.7] : hw > 4 ? [0] : []) : hw > 7 ? [-3.6, 0, 3.6] : [0];
     for (const d of lanes) for (let i = i0; i < i1; i += 2) if (!cov(i, d)) strip(G.white, i, i + 1, [[d - 0.07, up + 0.02], [d + 0.07, up + 0.02]]);
+    if (r.nl && r.one) for (const [a, b] of runs((i) => !r.br[i] && cov(i, hw + 2.4))) strip(G.concrete, a, b, [[hw + 0.35 - 0.42, 0.03], [hw + 0.35 - 0.3, 0.28], [hw + 0.35 - 0.11, 0.82], [hw + 0.35 + 0.11, 0.82], [hw + 0.35 + 0.3, 0.28], [hw + 0.35 + 0.42, 0.03]]);      // the two carriageways side by side: the barrier between them
     for (const [a, b] of runs((i) => r.br[i])) {      // the deck, and piers where nothing drives below
       strip(G.concrete, a, b, [[-hw - 0.75, -1.35], [hw + 0.75, -1.35]]);
       for (let i = a; i <= b; i++) { if (i % 3) continue; const o = rt.ownAt2(r.x[i], r.z[i]), y0 = r.y[i] - 1.35; let foot = rt.ground(r.x[i], r.z[i]); if (o && rt.elev(o.s) < r.y[i] - 3 && Math.abs(o.lat) < rt.half(o.s) + 1.6) continue; if (covered(rt, r.x[i], r.z[i], y0 - CLEAR + 1.35, r.id)) continue; const h = y0 - foot; if (h < 1.2) continue; const g = new THREE.BoxGeometry(Math.min(hw * 1.3, 8), h + 1.5, 1.1); g.deleteAttribute('uv'); g.rotateY(r.th[i]); g.translate(r.x[i], y0 - (h + 1.5) / 2, r.z[i]); G.concrete.push(g.toNonIndexed()); }
@@ -183,6 +205,7 @@ export const openAt = (rt, s) => { const L = (rt._lv ??= closures(rt, -1e9, 1e9)
 
 // where one can turn off into a town street: is the edge of the road open here, on this side (+1 left)?
 export function streetOpen(rt, s, sg) {
+  if (rt.snk && rt.depth(s) > 0.5) return false;
   const G = (rt._so ??= (() => { const M = new Map(); for (const r of rt.others || []) if (r.city) for (const m of r.meet) if (m.how === 'level') { const w = Math.min(16, (r.hw + 2.2) / Math.max(0.42, m.sin)); for (let k = Math.floor((m.s - w) / 50); k <= Math.floor((m.s + w) / 50); k++) (M.get(k) || M.set(k, []).get(k)).push([m.s, w, m.end ? m.side : 0]); } return M; })()).get(Math.floor(s / 50));
   if (G) for (const [a, w, side] of G) if (Math.abs(a - s) < w && (!side || side === sg)) return true; return false;
 }

@@ -166,7 +166,8 @@ export class City {
       }
       if (br) strip('concrete', r, i, i + 1, [[-hw - 0.7, -1.3], [hw + 0.7, -1.3]]);
       if (!r.one && !r.ramp && hw > 3.9 && i % 2 === 0 && free(i + 0.3, 0)) strip('white', r, i, i + 0.45, [[-0.07, up + 0.02], [0.07, up + 0.02]]);
-      if (r.one && !r.ramp && hw > 3.9 && i % 2 === 0) for (const d of hw > 4.6 ? [-hw / 3, hw / 3] : [0]) if (free(i + 0.3, d)) strip('white', r, i, i + 0.45, [[d - 0.07, up + 0.02], [d + 0.07, up + 0.02]]);
+      if (r.one && !r.ramp && hw > 3.9 && i % 2 === 0) for (const d of r.nl > 1 ? Array.from({ length: r.nl - 1 }, (_, k) => 3.5 * (k + 1) - 1.75 * r.nl) : hw > 4.6 ? [-hw / 3, hw / 3] : [0]) if (free(i + 0.3, d)) strip('white', r, i, i + 0.45, [[d - 0.07, up + 0.02], [d + 0.07, up + 0.02]]);
+      if (r.nl || r.cls === 'trunk' || r.cls === 'motorway') { for (const sg of [1, -1]) if (free(i + 0.5, sg * (hw - 0.3)) && free(i + 0.5, sg * (hw + 0.4))) strip('white', r, i, i + 1, [[sg * (hw - 0.45) - 0.08, up + 0.02], [sg * (hw - 0.45) + 0.08, up + 0.02]]); if (r.nl && r.one && !br && !free(i + 0.5, hw + 2.4)) strip('concrete', r, i, i + 1, [[hw - 0.07, 0.03], [hw + 0.05, 0.28], [hw + 0.24, 0.82], [hw + 0.46, 0.82], [hw + 0.65, 0.28], [hw + 0.77, 0.03]]); }
       // a zebra crossing before a junction
       if (wd > 0.5 && hw > 3.2 && !r.ramp && !br && (i === 1 || i === n - 3) && n > 8) { const f = i === 1 ? 1.35 : n - 2.75; if (free(f, 0) && free(f + 0.35, 0)) for (let d = -hw + 0.7; d < hw - 0.3; d += 0.95) strip('white', r, f, f + 0.35, [[d - 0.24, up + 0.021], [d + 0.24, up + 0.021]]); }
       // lamps, street trees
