@@ -1,0 +1,9 @@
+import sys, time, json
+from mbuild import *
+import core, heavy, modern, body
+def cast2(f, uv, view, span=None, n=720, start=None): return _c(f, uv, view, n=n)
+src = open('core.py').read(); a = src.index("def cast("); z = src.index("def tess("); code = src[a:z].replace("{'front': 2.8, 'rear': 3.2, 'left': 1.25, 'top': 2.9}", "{'front': 7.2, 'rear': 7.2, 'left': 1.45, 'top': 4.2}").replace("n=340", "n=760"); exec(code, core.__dict__)
+H = dict(BUD, paint=2600, cav=200, under=60, trim=400, paint1=200)
+for id in sys.argv[1:] or list(heavy.HEAVY):
+    t = time.time(); d, b, P = heavy.HEAVY[id](); M = P.merged(); M.pop('under', None); V = np.concatenate([q[0] for q in P.uv]); F = np.concatenate([q[1] + 4 * i for i, q in enumerate(P.uv)]); N = np.concatenate([q[2] for q in P.uv])
+    lb = red(M, H, 200); lb['plate'] = [V, F, N]; write_glb(f'{TMP}/{id}_lod.glb', dict(body=lb)); n = pack(f'{TMP}/{id}_lod.glb', f'{OUT}/{id}_lod.json', args=('-vp', '14', '-vn', '8')); json.dump(dict(id=id, **d), open(f'{OUT}/{id}.def', 'w')); print(id, 'KB', n // 1024, sum(len(q[1]) for q in lb.values()), {m: (len(M[m][1]) if m in M else 0, len(q[1])) for m, q in lb.items()}, '%.1fs' % (time.time() - t), flush=True)

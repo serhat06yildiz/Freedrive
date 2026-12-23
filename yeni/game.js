@@ -8,7 +8,7 @@ import { Net, P2PNet, MAX_PLAYERS, clean } from './net.js';
 import { Car, CAR } from './physics.js';
 import { makeSky } from './world.js';
 import { envGround, shadowOnlyHooks } from './look.js';
-import { makeTrafficCar } from './trafficcars.js';
+import { makeTrafficCar, MODERN, streetPick } from './trafficcars.js';
 import { CARS, COLORS, LIVERIES, STAGES, tune, buildCar, loadCarModel, carModelReady, loadRoadModel, roadModelReady, setGloss, CUSTOM } from './cars.js';
 import { parseModel, modSave, modDelete, modLoadAll } from './mods.js';
 import { Track, TRACK_W, WALL } from './track.js';
@@ -475,9 +475,16 @@ const allModels = () => (modelsJob ??= Promise.all(CARS.map((c) => loadCarModel(
 // traffic: the game's own car models in everyday colours, some of them taxis
 const TCOL = [0xcfcfca, 0xcfcfca, 0x111114, 0x8a8d92, 0x5d6066, 0x1d2f55, 0x6b1218, 0xc9c3b4, 0x2b3a33];
 const CK = ['car', 'truck', 'car', 'lorry', 'car', 'minibus', 'car', 'bus', 'car', 'van', 'car', 'car'];
-// everyday traffic: mostly saloons and hatchbacks, a sports car now and then; the taxis are the old family saloon
-const STREET = [3, 4, 0, 5, 4, 3, 5, 0, 4, 1, 3, 5, 0, 2, 4, 3];
-const streetCar = (i, taxi) => CARS[taxi ? 0 : STREET[i % STREET.length]];
+const OLDIES = [3, 4, 0, 5, 1, 2];                                    // the player's own cars also turn up now and then
+const VANCOL = [0xeceded, 0xeceded, 0x9da1a5, 0x1f3a66, 0xeceded, 0xc9702a];
+function streetCar(i) {
+  const k = CK[i % 12], e = envNow(), old = () => makeVehicle(k === 'truck' || k === 'lorry' || k === 'bus' ? k : 'truck', e, (i * 7919 >>> 3) % 30);
+  if (k === 'minibus') return makeTrafficCar(MODERN.turacm, i % 24 < 12 ? 0xe3b21a : 0xeceded, e).catch(old);
+  if (k === 'van') return makeTrafficCar(MODERN.turac, VANCOL[(i / 12 | 0) % VANCOL.length], e).catch(old);
+  if (k !== 'car') return old();
+  const taxi = i % 7 === 3, p = taxi ? { id: i % 2 ? 'turna' : 'leylek', color: 0xf2c200 } : streetPick(i), was = () => makeTrafficCar(CARS[taxi ? 0 : OLDIES[i % OLDIES.length]], taxi ? 0xf2c200 : TCOL[(i * 4 + 1) % TCOL.length], e, taxi);
+  return p.id === 'old' ? was() : makeTrafficCar(MODERN[p.id], p.color, e, taxi).catch(was);
+}
 const envNow = () => envs[todMode] || env;
 async function setCar(i, ci = colorIdx, lv = livery) {
   carIdx = i; colorIdx = ci; livery = lv; store.set('sd-car', i); store.set('sd-color', ci); store.set('sd-livery', lv);
@@ -1681,8 +1688,7 @@ camera.position.set(-30, 6, -80);
 requestAnimationFrame(frame);
 busy('Araba yükleniyor…', 0.15);
 // canyon: mostly cars, with a lorry, bus, box truck, dolmuş and van in every dozen
-const canyonTraffic = () => canyon.setTraffic((i) => (CK[i % 12] !== 'car' ? makeVehicle(CK[i % 12], envNow(), i)
-  : makeTrafficCar(streetCar(i + 1, i % 7 === 3), i % 7 === 3 ? 0xf2c200 : TCOL[(i * 4 + 1) % TCOL.length], envNow(), i % 7 === 3)), quality === 'low' ? 12 : quality === 'medium' ? 18 : 24);
+const canyonTraffic = () => canyon.setTraffic(streetCar, quality === 'low' ? 12 : quality === 'medium' ? 18 : 24);
 modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
   if (!car) { busy('Araba yüklenemedi. Sayfayı yenileyip tekrar dene.'); return; }
   await setLoc(LOC0);

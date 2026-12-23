@@ -181,10 +181,10 @@ def flat_smooth(V, F, ang=38):
     return np.array(nv), nf, np.array(nn)
 
 VIEW = {'front': ((0, 1), 2, 1), 'rear': ((0, 1), 2, -1), 'left': ((2, 1), 0, 1), 'top': ((0, 2), 1, 1)}      # (axes of the outline), depth axis, side it is seen from
-def cast(f, uv, view, span=(-0.2, 3.2), n=260, start=None):
+def cast(f, uv, view, span=(-0.2, 3.2), n=340, start=None):
     """first hit of the field seen from outside along the view axis"""
     (a, b), d, s = VIEW[view]; m = len(uv)
-    hi = {'front': 2.7, 'rear': 2.9, 'left': 1.15, 'top': 1.75}[view]; T = np.linspace(hi, -0.2 if view in ('left', 'top') else 0.0, n) * s
+    hi = {'front': 2.8, 'rear': 3.2, 'left': 1.25, 'top': 2.9}[view]; T = np.linspace(hi, -0.2 if view in ('left', 'top') else 0.0, n) * s
     P = np.zeros((m, 3)); P[:, a] = uv[:, 0]; P[:, b] = uv[:, 1]
     lo_t = np.full(m, np.nan); hi_t = np.full(m, np.nan); prev = np.full(m, T[0]); act = np.ones(m, bool)
     for t in T:
@@ -334,7 +334,7 @@ def write_glb(path, nodes):
         J['meshes'].append(dict(name=name, primitives=prim)); J['nodes'].append(dict(name=name, mesh=len(J['meshes']) - 1)); J['scenes'][0]['nodes'].append(len(J['nodes']) - 1)
     J['buffers'] = [dict(byteLength=len(B))]; js = json.dumps(J, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4); B += b'\0' * (-len(B) % 4)
     open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(B)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(B), b'BIN\0') + bytes(B))
-PACK = '/home/claude/p2p/node_modules/.bin/gltfpack'
+PACK = '/home/claude/car3/np/node_modules/.bin/gltfpack'
 def pack(src, dst_json, extra=None, args=('-vp', '15', '-vn', '13', '-vtf', '-vc', '8')):
     t = src.replace('.glb', '_q.glb'); subprocess.run([PACK, '-i', src, '-o', t, '-kn', '-km', '-kv', *args], check=True, stdout=subprocess.DEVNULL)
     b = open(t, 'rb').read(); d = dict(format='glb', glb=base64.b64encode(b).decode()); d.update(extra or {}); json.dump(d, open(dst_json, 'w'), separators=(',', ':')); return len(b)

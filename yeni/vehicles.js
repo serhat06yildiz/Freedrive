@@ -1,39 +1,32 @@
-// Heavy and utility traffic: city bus, articulated lorry, box truck, minibus (dolmuş), panel van.
-// Generic, unbranded designs built from boxes with painted canvas textures; one merged mesh per material.
+// Heavy traffic: coach, city bus, articulated lorry, box truck. Our own, unbranded designs; one merged mesh per material.
 // Every vehicle reports its length, mass and a chain of collision circles so the traffic code can push it around.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeTrafficCar, shade, shadeGeo } from './trafficcars.js';
 
 const M = {};
 function mats(env) {
   if (M.dark) return M;
   M.dark = new THREE.MeshLambertMaterial({ color: 0x17191d });
+  M.darkS = new THREE.MeshLambertMaterial({ color: 0x17191d, side: THREE.DoubleSide }); M.off = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0x505050 });
+  M.alu = new THREE.MeshStandardMaterial({ color: 0xb4b9be, metalness: 0.55, roughness: 0.45, envMap: env });
   M.lamps = new THREE.MeshBasicMaterial({ vertexColors: true });      // every lamp of a vehicle in one mesh, the colour is in the vertices
   M.wheel = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.55, envMap: env });
-  M.glass = new THREE.MeshStandardMaterial({ color: 0x1c252c, metalness: 0.2, roughness: 0.08, envMap: env, envMapIntensity: 1.2 });
-  M.head = { lamp: [2.6, 2.52, 2.34] };
   M.tail = { lamp: [1.6, 0.096, 0.064] };
   M.amber = { lamp: [1.6, 0.88, 0.08] };
-  M.sign = { lamp: [1.7, 1.05, 0.2] };
-  M.chrome = new THREE.MeshStandardMaterial({ color: 0xd8dade, metalness: 0.9, roughness: 0.25, envMap: env });
   M.mats = {};
   return M;
 }
-// a body material with a painted livery canvas (u along the body, v up)
-function livery(key, env, draw) {
-  if (M.mats[key]) return M.mats[key];
-  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
-  draw(c.getContext('2d'), 512, 128);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return (M.mats[key] = new THREE.MeshStandardMaterial({ map: t, metalness: 0.25, roughness: 0.4, envMap: env, envMapIntensity: 0.8 }));
-}
-const solid = (col) => (g, w, h) => { g.fillStyle = col; g.fillRect(0, 0, w, h); };
-
 const tint = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 const WHEELS = new Map();
 function wheelGeo(R, w) {       // tyre and rim as one mesh, shared by all wheels of that size
   const k = R + '|' + w; let g = WHEELS.get(k);
-  if (!g) { g = mergeGeometries([tint(new THREE.CylinderGeometry(R, R, w, 14).rotateZ(Math.PI / 2), [0.006, 0.006, 0.007]), tint(new THREE.CylinderGeometry(R * 0.6, R * 0.6, w + 0.02, 10).rotateZ(Math.PI / 2), [0.5, 0.52, 0.55])]); g.userData.shared = true; WHEELS.set(k, g); }
+  if (!g) {
+    const h = w / 2, V = (r, y) => new THREE.Vector2(r, y), tyre = [V(R * 0.62, h - 0.01), V(R * 0.7, h), V(R * 0.95, h - 0.012), V(R, h - 0.05), V(R, 0.05 - h), V(R * 0.95, 0.012 - h), V(R * 0.7, -h), V(R * 0.62, 0.01 - h)].reverse(), rim = [V(0.001, h - 0.03), V(R * 0.2, h - 0.035), V(R * 0.24, h - 0.085), V(R * 0.46, h - 0.095), V(R * 0.56, h - 0.02), V(R * 0.64, h - 0.004)].reverse();
+    const turn = (P, s) => { const q = new THREE.LatheGeometry(P, 18); q.rotateZ(-Math.PI / 2 * s); return q; };
+    const nuts = []; for (let k = 0; k < 8; k++) for (const s of [1, -1]) nuts.push(tint(new THREE.BoxGeometry(0.03, 0.035, 0.035).translate(s * (h - 0.078), Math.cos(k * Math.PI / 4) * R * 0.35, Math.sin(k * Math.PI / 4) * R * 0.35), [0.2, 0.21, 0.23]));
+    g = mergeGeometries([tint(turn(tyre, 1), [0.007, 0.007, 0.008]), tint(turn(rim, 1), [0.46, 0.48, 0.5]), tint(turn(rim, -1), [0.46, 0.48, 0.5]), ...nuts]); g.userData.shared = true; WHEELS.set(k, g);
+  }
   return g;
 }
 class Kit {
@@ -51,110 +44,94 @@ class Kit {
     if (!this.parts.has(mat)) this.parts.set(mat, []); this.parts.get(mat).push(g.index ? g.toNonIndexed() : g);
   }
   wheel(x, z, R, w, front) { this.wheels.push({ x, z, R, w, front }); }
-  lamps(front, rear, y, w, hw = 0.32, hh = 0.16) {
-    for (const s of [1, -1]) {
-      this.box(M.head, hw, hh, 0.05, s * (w / 2 - hw / 2 - 0.06), y, front + 0.02);
-      this.box(M.tail, hw * 0.8, hh * 1.4, 0.05, s * (w / 2 - hw * 0.4 - 0.06), y + 0.05, rear - 0.02);
-      this.box(M.amber, 0.12, 0.1, 0.05, s * (w / 2 - 0.08), y - 0.14, front + 0.02);
-    }
-  }
   meshes() { return [...this.parts].map(([mat, list]) => { const g = mergeGeometries(list); g.userData.shared = true; return [g, mat]; }); }
 }
 // each design is modelled once; every further vehicle of it only gets its own transforms
 const MODELS = new Map();
 
 // ---------------------------------------------------------------- the vehicles (+z = forward, origin at ground centre)
+// Cabs and coaches are models (models/<id>_lod.json, our own designs); what a cab pulls or carries is put together here.
+const CAB = {
+  boran: { id: 'boran', name: 'Boran', front: 1.15, rear: -1.12, wid: 2.49, glass: { roof: 3.72 }, noShade: true },
+  boranc: { id: 'boranc', name: 'Boran C', front: 1.15, rear: -1.12, wid: 2.49, glass: { roof: 2.9 }, noShade: true },
+  akbaba: { id: 'akbaba', name: 'Akbaba', front: 6.15, rear: -6.15, wid: 2.55, glass: { roof: 3.58 }, noShade: true },
+  saka: { id: 'saka', name: 'Saka', front: 5.95, rear: -5.95, wid: 2.55, glass: { roof: 3.06 }, noShade: true },
+};
+// sides of a box body: plain trades, no real firm
+const GOODS = [
+  { base: '#eef0f1', a: '#1c5fa8', b: '#59a5dc', text: 'NAKLİYAT', ink: '#1c4f8c' },
+  { base: '#f3f2ea', a: '#3f8f3c', b: '#9ac23c', text: 'TAZE SEBZE MEYVE', ink: '#2f6f2e' },
+  { base: '#24405f', a: '#e9ecef', b: '#c9d3dc', text: 'LOJİSTİK', ink: '#f2f4f6', curtain: true },
+  { base: '#e7e8e8', a: '#c8482a', b: '#f0a23a', text: 'KARGO', ink: '#b23c20' },
+  { base: '#8f2a26', a: '#f1efe9', b: '#d9c9b8', text: 'İNŞAAT MALZEMESİ', ink: '#f5f1ea', curtain: true },
+  { base: '#dfe2e4', a: '#9aa2a8', b: '#c0c6ca', text: '', ink: '#444' },
+];
+function goods(i, env, asp) {
+  const G = GOODS[i % GOODS.length], key = 'mal' + (i % GOODS.length) + (asp > 3.5 ? 'u' : 'k'); if (M.mats[key]) return M.mats[key];
+  const W = 1024, H = asp > 3.5 ? 256 : 400, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), w = W, h = H;
+  g.fillStyle = G.base; g.fillRect(0, 0, w, h);
+  g.save(); g.beginPath(); g.moveTo(w * 0.5, h); g.bezierCurveTo(w * 0.66, h * 0.98, w * 0.76, h * 0.2, w, h * 0.05); g.lineTo(w, h * 0.42); g.bezierCurveTo(w * 0.86, h * 0.5, w * 0.8, h * 0.98, w * 0.68, h); g.fillStyle = G.a; g.fill();
+  g.beginPath(); g.moveTo(w * 0.7, h); g.bezierCurveTo(w * 0.82, h * 0.96, w * 0.88, h * 0.56, w, h * 0.47); g.lineTo(w, h * 0.6); g.bezierCurveTo(w * 0.9, h * 0.66, w * 0.86, h * 0.98, w * 0.78, h); g.fillStyle = G.b; g.fill(); g.restore();
+  if (G.text) { g.fillStyle = G.ink; g.textBaseline = 'middle'; let f = h * 0.34; g.font = `italic 800 ${f}px system-ui, sans-serif`; const m = g.measureText(G.text).width; if (m > w * 0.56) { f *= w * 0.56 / m; g.font = `italic 800 ${f}px system-ui, sans-serif`; } g.fillText(G.text, w * 0.06, h * 0.46); }
+  if (G.curtain) { for (let x = 14; x < w; x += 33) { const l = g.createLinearGradient(x - 10, 0, x + 10, 0); l.addColorStop(0, 'rgba(0,0,0,0)'); l.addColorStop(0.5, 'rgba(0,0,0,0.13)'); l.addColorStop(1, 'rgba(255,255,255,0.05)'); g.fillStyle = l; g.fillRect(x - 10, 0, 20, h); } for (let x = 30; x < w; x += 66) { g.fillStyle = 'rgba(20,22,24,0.75)'; g.fillRect(x, h * 0.86, 5, h * 0.14); } }
+  else { g.fillStyle = 'rgba(0,0,0,0.10)'; for (let x = 0; x < w; x += 41) g.fillRect(x, 0, 1.5, h); g.fillStyle = 'rgba(255,255,255,0.25)'; for (let x = 2; x < w; x += 41) g.fillRect(x, 0, 1, h); }
+  const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, 'rgba(255,255,255,0.08)'); l.addColorStop(0.7, 'rgba(0,0,0,0)'); l.addColorStop(1, 'rgba(40,34,26,0.28)'); g.fillStyle = l; g.fillRect(0, 0, w, h);      // road dirt along the bottom
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return (M.mats[key] = new THREE.MeshStandardMaterial({ map: t, metalness: 0.15, roughness: 0.5, envMap: env, envMapIntensity: 0.7 }));
+}
+// the box itself: texture along both sides (readable on both), plain at the ends, an aluminium frame round it
+function cargoBox(k, mat, w, h, z0, z1, y0) {
+  const l = z1 - z0, zc = (z0 + z1) / 2, g = new THREE.BoxGeometry(w, h, l), uv = g.attributes.uv, p = g.attributes.position, n = g.attributes.normal;
+  for (let i = 0; i < uv.count; i++) { const v = (p.getY(i) + h / 2) / h; if (Math.abs(n.getX(i)) > 0.5) uv.setXY(i, n.getX(i) > 0 ? 0.5 - p.getZ(i) / l : 0.5 + p.getZ(i) / l, v); else uv.setXY(i, 0.004, 0.55 + v * 0.35); }
+  g.translate(0, y0 + h / 2, zc); k.add(mat, g);
+  const f = 0.07; for (const s of [1, -1]) { k.box(M.alu, f, f * 1.5, l + 0.02, s * (w / 2 - 0.012), y0 + 0.05, zc); k.box(M.alu, f, f, l + 0.02, s * (w / 2 - 0.015), y0 + h - 0.02, zc); for (const z of [z0, z1]) k.box(M.alu, f, h, f, s * (w / 2 - 0.014), y0 + h / 2, z + (z === z0 ? 0.02 : -0.02)); }
+  for (const y of [y0 + 0.05, y0 + h - 0.03]) for (const z of [z0 - 0.006, z1 + 0.006]) k.box(M.alu, w, 0.1, 0.02, 0, y, z);
+  // rear doors: the gap, two locking bars each, hinges
+  k.box(M.dark, 0.025, h - 0.1, 0.02, 0, y0 + h / 2, z0 - 0.006);
+  for (const s of [1, -1]) { for (const x of [0.28, 0.82]) k.box(M.alu, 0.035, h - 0.12, 0.035, s * x, y0 + h / 2, z0 - 0.025); for (const y of [0.18, 0.5, 0.82]) k.box(M.alu, 0.14, 0.05, 0.03, s * (w / 2 - 0.09), y0 + h * y, z0 - 0.02); }
+}
+function rearEnd(k, z, w) {       // underrun bar, lamps, plate, flaps
+  k.box(M.dark, w - 0.1, 0.13, 0.1, 0, 0.62, z + 0.1);
+  for (const s of [1, -1]) { k.box(M.dark, 0.52, 0.2, 0.06, s * (w / 2 - 0.34), 0.86, z + 0.02); k.box(M.tail, 0.22, 0.13, 0.03, s * (w / 2 - 0.22), 0.86, z - 0.02); k.box(M.amber, 0.1, 0.13, 0.03, s * (w / 2 - 0.42), 0.86, z - 0.02); k.box(M.tail, 0.05, 0.05, 0.03, s * (w / 2 - 0.55), 0.86, z - 0.02); }
+}
+function guard(k, z0, z1, w) { for (const s of [1, -1]) { for (const y of [0.62, 0.86]) k.box(M.alu, 0.03, 0.11, z1 - z0, s * (w / 2 - 0.05), y, (z0 + z1) / 2); for (const z of [z0 + 0.3, (z0 + z1) / 2, z1 - 0.3]) k.box(M.dark, 0.05, 0.5, 0.06, s * (w / 2 - 0.09), 0.86, z); } }
+function mud(k, z, r, w = 0.5) { const g = new THREE.CylinderGeometry(r, r, w, 10, 1, true, -1.35, 2.7); g.rotateX(0).rotateZ(Math.PI / 2); for (const s of [1, -1]) { const q = g.clone().translate(s * 1.0, 0.52, z); k.add(M.darkS, q); } }
+
 const BUILD = {
-  bus(env, i) {
-    const k = new Kit(), L = 12, W = 2.55, H = 3.1;
-    const body = livery('bus' + (i % 2), env, (g, w, h) => {
-      g.fillStyle = i % 2 ? '#e9ecef' : '#2f74c0'; g.fillRect(0, 0, w, h);
-      g.fillStyle = i % 2 ? '#c8202a' : '#f2f2f2'; g.fillRect(0, h * 0.72, w, h * 0.08);
-      g.fillStyle = '#1a2229';                                          // window band
-      for (let x = 0.08; x < 0.9; x += 0.115) g.fillRect(w * x, h * 0.12, w * 0.1, h * 0.38);
-      g.fillRect(w * 0.88, h * 0.12, w * 0.07, h * 0.6);                // door
-    });
-    k.box(body, W, H - 0.35, L, 0, 0.35 + (H - 0.35) / 2, 0, L);
-    k.box(M.glass, W - 0.1, 1.2, 0.06, 0, 2.15, L / 2 + 0.01);
-    k.box(M.dark, W - 0.2, 0.25, 0.06, 0, 2.95, L / 2 + 0.02); k.box(M.sign, W - 0.5, 0.18, 0.04, 0, 2.95, L / 2 + 0.05);
-    k.box(M.glass, W - 0.3, 0.8, 0.06, 0, 2.3, -L / 2 - 0.01);
-    k.box(M.dark, W + 0.02, 0.3, 0.3, 0, 0.45, L / 2 - 0.1); k.box(M.dark, W + 0.02, 0.3, 0.3, 0, 0.45, -L / 2 + 0.1);
-    k.box(M.dark, 1.6, 0.2, 2.6, 0, H + 0.05, -2);                      // roof unit
-    k.lamps(L / 2, -L / 2, 0.75, W);
-    for (const [z, f] of [[L / 2 - 2.6, true], [-L / 2 + 3.2, false]]) for (const s of [1, -1]) k.wheel(s * 1.05, z, 0.5, 0.32, f);
-    return { k, L, W, mass: 12500 };
+  lorry(env, i) {      // sleeper cab with a three-axle semi trailer
+    const k = new Kit(), L = 16.5, W = 2.55, fz = L / 2, mat = goods(i, env, 5);
+    cargoBox(k, mat, W, 2.78, -fz + 0.12, fz - 2.95, 1.2);
+    k.box(M.dark, 1.0, 0.28, 12.9, 0, 1.06, -1.6); k.box(M.dark, 0.95, 0.26, 5.6, 0, 0.84, fz - 3.9);                       // trailer beams, tractor chassis
+    for (const s of [1, -1]) { k.box(M.alu, 0.62, 0.62, 1.05, s * 0.9, 0.78, fz - 2.98); k.box(M.dark, 0.13, 0.75, 0.13, s * 0.75, 0.72, fz - 6.6); k.box(M.dark, 0.25, 0.05, 0.25, s * 0.75, 0.36, fz - 6.6); }      // tanks, landing legs
+    k.box(M.dark, 0.5, 1.5, 0.3, 0.75, 1.9, fz - 2.5); guard(k, -2.9, fz - 7.2, W); rearEnd(k, -fz, W);
+    for (const z of [fz - 5.05, -fz + 1.95, -fz + 3.25, -fz + 4.55]) mud(k, z, 0.6);
+    for (const s of [1, -1]) k.wheel(s * 1.04, fz - 1.37, 0.52, 0.32, true); for (const s of [1, -1]) k.wheel(s * 0.98, fz - 5.05, 0.52, 0.56, false);
+    for (const z of [-fz + 1.95, -fz + 3.25, -fz + 4.55]) for (const s of [1, -1]) k.wheel(s * 1.04, z, 0.52, 0.4, false);
+    return { k, L, W, mass: 24000, cab: 'boran', at: fz - 1.15, col: [0xb51e24, 0xeceded, 0x1f3f7a, 0xeceded, 0x2d5f52, 0xd98a1f][i % 6] };
   },
-  lorry(env, i) {      // tractor + semi trailer
-    const k = new Kit(), L = 16.2, W = 2.5;
-    const cab = livery('cab' + (i % 3), env, solid(['#b51e24', '#f2f3f4', '#1f3f7a'][i % 3]));
-    const box = livery('trailer' + (i % 2), env, (g, w, h) => { g.fillStyle = i % 2 ? '#f4f4f2' : '#cfd3d6'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,0.12)'; for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 2, h); g.fillStyle = ['#1e6fbf', '#d99a1e'][i % 2]; g.fillRect(0, h * 0.82, w, h * 0.08); });
-    const fz = L / 2;
-    k.box(cab, W, 2.2, 2.3, 0, 1.0 + 1.1, fz - 1.15, 2.3);               // cab
-    k.box(cab, W - 0.1, 0.9, 1.4, 0, 3.55, fz - 1.6);                     // sleeper roof
-    k.box(M.glass, W - 0.25, 0.95, 0.06, 0, 2.55, fz + 0.01);
-    k.box(M.chrome, W - 0.5, 0.7, 0.06, 0, 1.4, fz + 0.02);              // grille
-    k.box(M.dark, W + 0.02, 0.35, 0.35, 0, 0.75, fz - 0.15);
-    k.box(M.dark, 1.2, 0.3, 4.2, 0, 0.85, fz - 4.2);                      // chassis
-    k.box(box, W + 0.04, 2.8, 12.6, 0, 1.25 + 1.4, -L / 2 + 6.3, 12.6);   // trailer box
-    k.box(M.dark, W, 0.25, 12.4, 0, 1.12, -L / 2 + 6.3);
-    k.lamps(fz, -L / 2, 1.0, W);
-    k.wheel(1.0, fz - 1.3, 0.52, 0.32, true); k.wheel(-1.0, fz - 1.3, 0.52, 0.32, true);
-    for (const z of [fz - 4.6, fz - 5.9]) for (const s of [1, -1]) k.wheel(s * 1.0, z, 0.52, 0.5, false);
-    for (const z of [-L / 2 + 1.6, -L / 2 + 2.9, -L / 2 + 4.2]) for (const s of [1, -1]) k.wheel(s * 1.0, z, 0.5, 0.5, false);
-    return { k, L, W, mass: 24000 };
+  truck(env, i) {      // two-axle lorry with a box body
+    const k = new Kit(), L = 8.7, W = 2.5, fz = L / 2, mat = goods(i + 3, env, 2.6);
+    cargoBox(k, mat, W, 2.35, -fz + 0.1, fz - 2.5, 1.08); k.box(M.dark, 0.95, 0.28, L - 1.6, 0, 0.88, -0.5); guard(k, -1.05, 0.85, W); rearEnd(k, -fz, W); mud(k, -fz + 2.15, 0.6);
+    for (const s of [1, -1]) k.box(M.alu, 0.5, 0.5, 0.8, s * 0.92, 0.75, 1.35);
+    for (const s of [1, -1]) { k.wheel(s * 1.04, fz - 1.37, 0.52, 0.32, true); k.wheel(s * 0.98, -fz + 2.15, 0.52, 0.56, false); }
+    return { k, L, W, mass: 9000, cab: 'boranc', at: fz - 1.15, col: [0xeceded, 0x2c6e3f, 0xe0a21a, 0x9da1a5, 0x1f3f7a, 0xeceded][i % 6] };
   },
-  truck(env, i) {      // rigid box truck
-    const k = new Kit(), L = 8.6, W = 2.4;
-    const cab = livery('tcab' + (i % 3), env, solid(['#f2f3f4', '#2c6e3f', '#e0a21a'][i % 3]));
-    const box = livery('tbox', env, (g, w, h) => { g.fillStyle = '#e8e8e4'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,0.1)'; for (let x = 0; x < w; x += 20) g.fillRect(x, 0, 2, h); });
-    k.box(cab, W, 2.0, 2.0, 0, 0.9 + 1.0, L / 2 - 1.0, 2.0);
-    k.box(M.glass, W - 0.25, 0.85, 0.06, 0, 2.3, L / 2 + 0.01);
-    k.box(M.dark, W + 0.02, 0.35, 0.3, 0, 0.7, L / 2 - 0.12);
-    k.box(box, W + 0.06, 2.6, 6.2, 0, 1.1 + 1.3, -L / 2 + 3.15, 6.2);
-    k.box(M.dark, 1.1, 0.3, L - 0.5, 0, 0.75, 0);
-    k.lamps(L / 2, -L / 2, 0.9, W);
-    k.wheel(1.0, L / 2 - 1.3, 0.48, 0.3, true); k.wheel(-1.0, L / 2 - 1.3, 0.48, 0.3, true);
-    for (const s of [1, -1]) k.wheel(s * 1.0, -L / 2 + 2.0, 0.48, 0.46, false);
-    return { k, L, W, mass: 9000 };
-  },
-  minibus(env, i) {    // yellow-and-white shared taxi or white minibus
-    const k = new Kit(), L = 6.6, W = 2.05, H = 2.55;
-    const body = livery('mini' + (i % 2), env, (g, w, h) => {
-      g.fillStyle = '#f1f1ee'; g.fillRect(0, 0, w, h);
-      if (i % 2 === 0) { g.fillStyle = '#f2c200'; g.fillRect(0, 0, w, h * 0.42); }
-      g.fillStyle = '#1a2229'; for (let x = 0.2; x < 0.95; x += 0.19) g.fillRect(w * x, h * 0.5, w * 0.16, h * 0.3);
-    });
-    k.box(body, W, H - 0.35, L - 0.8, 0, 0.35 + (H - 0.35) / 2, -0.4, L - 0.8);
-    k.box(body, W, 1.15, 0.9, 0, 0.35 + 0.58, L / 2 - 0.45, 0.9);          // bonnet
-    k.box(M.glass, W - 0.12, 0.85, 0.5, 0, 1.85, L / 2 - 1.05);            // raked screen
-    k.box(M.dark, W + 0.02, 0.28, 0.25, 0, 0.5, L / 2 - 0.05);
-    k.lamps(L / 2, -L / 2, 0.85, W, 0.3, 0.15);
-    k.wheel(0.88, L / 2 - 1.15, 0.36, 0.24, true); k.wheel(-0.88, L / 2 - 1.15, 0.36, 0.24, true);
-    for (const s of [1, -1]) k.wheel(s * 0.88, -L / 2 + 1.5, 0.36, 0.32, false);
-    return { k, L, W, mass: 3500 };
-  },
-  van(env, i) {        // panel van
-    const k = new Kit(), L = 5.0, W = 1.95;
-    const body = livery('van' + (i % 3), env, solid(['#f2f2f0', '#c9ccd0', '#1f4f8f'][i % 3]));
-    k.box(body, W, 1.75, L - 0.9, 0, 0.32 + 0.88, -0.45, L - 0.9);
-    k.box(body, W, 0.95, 0.9, 0, 0.32 + 0.48, L / 2 - 0.45, 0.9);
-    k.box(M.glass, W - 0.12, 0.7, 0.45, 0, 1.55, L / 2 - 1.0);
-    k.box(M.glass, 0.02, 0.5, 0.8, W / 2 + 0.005, 1.6, L / 2 - 1.6); k.box(M.glass, 0.02, 0.5, 0.8, -W / 2 - 0.005, 1.6, L / 2 - 1.6);
-    k.box(M.dark, W + 0.02, 0.25, 0.22, 0, 0.45, L / 2 - 0.05); k.box(M.dark, W + 0.02, 0.25, 0.22, 0, 0.45, -L / 2 + 0.05);
-    k.lamps(L / 2, -L / 2, 0.8, W, 0.28, 0.14);
-    for (const [z, f] of [[L / 2 - 1.0, true], [-L / 2 + 1.0, false]]) for (const s of [1, -1]) k.wheel(s * 0.84, z, 0.34, 0.22, f);
-    return { k, L, W, mass: 2400 };
+  bus(env, i) {        // on the open road a coach, about every third one a city bus
+    const k = new Kit(), city = i % 3 === 2, L = city ? 11.9 : 12.3, W = 2.55;
+    for (const [z, f] of city ? [[3.25, true], [-2.75, false]] : [[3.45, true], [-2.35, false], [-3.65, false]]) for (const s of [1, -1]) k.wheel(s * 1.08, z, 0.5, 0.33, f);
+    return { k, L, W, mass: city ? 12000 : 14500, cab: city ? 'saka' : 'akbaba', at: 0, col: (city ? [0x2f74c0, 0xb3231f, 0x3c8a52] : [0xeceded, 0xeceded, 0x7c1f2a, 0x23406a, 0xd9dadb])[(i / 3 | 0) % (city ? 3 : 5)] };
   },
 };
-export const HEAVY = Object.keys(BUILD);
+export const HEAVY = Object.keys(BUILD), HEAVY_NAMES = CAB;
 
 // returns { root, wheels, kind, len, wid, mass, circles: [[offset along length, radius]] }
-export function makeVehicle(kind, env, i = 0) {
+export async function makeVehicle(kind, env, i = 0) {
   mats(env);
-  const key = kind + '|' + (i % 6); let md = MODELS.get(key);
-  if (!md) { const { k, L, W, mass } = BUILD[kind](env, i % 6); MODELS.set(key, md = { L, W, mass, meshes: k.meshes(), wheels: k.wheels }); }
-  const { L, W, mass } = md, root = new THREE.Group(), wheels = [];
-  for (const [g, mat] of md.meshes) { const m = new THREE.Mesh(g, mat); m.castShadow = true; m.matrixAutoUpdate = false; root.add(m); }
+  const key = kind + '|' + (i % 30); let md = MODELS.get(key);
+  if (!md) { const { k, L, W, mass, cab, at, col } = BUILD[kind](env, i % 30); MODELS.set(key, md = { L, W, mass, cab, at, col, meshes: k.meshes(), wheels: k.wheels, shade: shadeGeo(L / 2, -L / 2, W) }); }
+  const { L, W, mass } = md, root = new THREE.Group(), wheels = [], own = [];
+  const cab = await makeTrafficCar(CAB[md.cab], md.col, env); cab.root.position.z = md.at; root.add(cab.root);
+  for (const [g, mat] of [...md.meshes, [md.shade, shade()]]) { const m = new THREE.Mesh(g, mat); m.castShadow = mat !== shade(); m.matrixAutoUpdate = false; root.add(m); if (mat === M.lamps) own.push(m); }
   for (const w of md.wheels) {
     const pivot = new THREE.Group(); pivot.position.set(w.x, w.R, w.z);
     const spin = new THREE.Mesh(wheelGeo(w.R, w.w), M.wheel); pivot.add(spin); root.add(pivot); wheels.push({ pivot, spin, front: w.front });
@@ -162,7 +139,8 @@ export function makeVehicle(kind, env, i = 0) {
   // a row of overlapping circles along the body
   const n = Math.max(2, Math.ceil(L / (W * 0.95))), r = W / 2 + 0.05, circles = [];
   for (let j = 0; j < n; j++) circles.push([-L / 2 + r + (L - 2 * r) * (n === 1 ? 0.5 : j / (n - 1)), r]);
-  return { root, wheels, kind, len: L, wid: W, mass, circles };
+  const lights = (v) => { cab.lights(v); for (const m of own) m.material = v ? M.lamps : M.off; };
+  return { root, lights, wheels, kind, len: L, wid: W, mass, circles };
 }
 
 // ---------------------------------------------------------------- being hit

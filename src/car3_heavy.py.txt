@@ -1,0 +1,89 @@
+"""Present-day heavy vehicles of our own design: lorry cab (day and sleeper), coach, city bus. Windows and lamps lie flush on the shell."""
+from modern import *
+import modern, core
+core_HI = dict(front=7.2, rear=7.2, left=1.45, top=4.2)
+HEAVY = {}
+def hv(f): HEAVY[f.__name__] = f; return f
+class Shell(Body):
+    def __init__(b, S):
+        b.S = S; b.R = S['R']; b.Ra = S['R'] + S.get('arch', .07); b.cuts = []; b.adds = []; b.lines = {}; b.ax = S['ax']
+        b.c_front = curve([(y, z) for y, z in S['front']], S.get('sf', .03)); b.c_rear = curve(S['rear'], .02); b.c_top = curve(S['top'], .05); b.c_yb = curve(S['yb'], .05); b.c_in = curve(S['tum'], .05); b.c_fplan = curve(S['fplan'], .03); b.c_rplan = curve(S['rplan'], .03)
+    def skin(b, x, y, z):
+        S = b.S; x = np.abs(x); d = smax(x - (S['hw'] - b.c_in(y)), y - b.c_top(z) + S.get('crown', .03) * x * x, S.get('kr', .16)); d = smax(d, b.c_yb(z) - y, .05)
+        d = smax(d, z - b.c_front(y) + b.c_fplan(x), S.get('kf', .10)); d = smax(d, b.c_rear(y) + b.c_rplan(x) - z, S.get('kb', .08))
+        for f, k in b.adds: d = smin(d, f(x, y, z), k)
+        return d
+    def solid(b, x, y, z):
+        d = b.skin(x, y, z)
+        for f in b.cuts: d = np.maximum(d, -f(np.abs(x), y, z))
+        return d
+    def arches(b):
+        for zw in b.ax: b.cuts.append(lambda x, y, z, zw=zw: np.maximum(np.maximum(np.sqrt((z - zw) ** 2 + (y - b.R) ** 2) - b.Ra, b.S['hw'] - .46 - x), -1 + 0 * x))
+    def mesh(b, P, n, h):
+        S = b.S; z = [p[1] for p in S['front']]; r = [p[1] for p in S['rear']]; X, F = dual_contour(b.solid, (0, S['y0'] - .06, min(r) - .1), (S['hw'] + .08, S['y1'] + .1, max(z) + .1), h); X, F = simplify(X, F, n, agg=1)
+        V, G, N = corner_normals(b.solid, X, F, crease=.86); c = V[G].mean(1); d = np.asarray(b.skin(*c.T), float); fn = unit(np.cross(V[G[:, 1]] - V[G[:, 0]], V[G[:, 2]] - V[G[:, 0]])); inner = d < -.015; und = ~inner & (fn[:, 1] < -.75) & (c[:, 1] < S['y0'] + .12)
+        for m, k in (('paint', ~inner & ~und), ('cav', inner), ('under', und)):
+            if k.any(): v, u = np.unique(G[k], return_inverse=True); P.list.append([m, V[v], u.reshape(-1, 3), N[v]])
+def box2(P, mat, c, s, both=True): V, F = modern._box(c, s); V, F, N = flat_smooth(V, F, 20); P.add(mat, V, F, N, both)
+def rod(P, mat, pts, r, both=True): V, F = sweep(pts, CIRC(r, 6), up=(.1, .2, 1)); P.add(mat, V, F, None, both)
+
+def cab(high):
+    top = 3.72 if high else 2.90
+    S = dict(hw=1.245, R=.52, arch=.085, ax=[-.22], y0=.36, y1=top, kr=.22, kf=.14, kb=.06, crown=.035,
+        front=[(.30, 1.02), (.42, 1.10), (.62, 1.145), (1.2, 1.15), (1.65, 1.13), (2.15, 1.055), (2.62, .955), (2.80, .90), (3.05, .70), (3.40, .36), (3.72, -.02)],
+        rear=[(.3, -1.12), (3.8, -1.12)], top=[(-1.2, top), (0, top), (1.2, top - .02)], yb=[(-1.2, .62), (-.95, .55), (-.8, .42), (.4, .40), (.9, .36), (1.2, .38)], tum=[(.3, .035), (.6, .008), (1.2, 0), (1.7, .012), (2.4, .055), (2.8, .095), (3.7, .19)],
+        fplan=[(0, 0), (.5, .012), (.85, .060), (1.05, .140), (1.16, .235), (1.25, .42)], rplan=[(0, 0), (1.1, 0), (1.25, .06)])
+    b = Shell(S); P = Parts(); b.arches(); sk = b.skin
+    ws = poly((-1.07, 1.80, .06), (1.07, 1.80, .06), (1.00, 2.60, .06), (-1.00, 2.60, .06)); on(P, b, 'glass', ws, 'front', .010, .10, both=False); on(P, b, 'gloss', poly((-1.03, 2.62, .02), (1.03, 2.62, .02), (.99, 2.80, .03), (-.99, 2.80, .03)), 'front', .012, .14, both=False)
+    on(P, b, 'glass', poly((.72, 1.66, .06), (-.42, 1.66, .06), (-.42, 2.52, .06), (.52, 2.52, .06), (.84, 1.92, .06)), 'left', .002, .16)
+    g = poly((-.86, 1.62, .05), (.86, 1.62, .05), (.72, .74, .08), (-.72, .74, .08)); on(P, b, 'trim', g, 'front', .002, .10, both=False)
+    for y, w in ((1.50, .83), (1.34, .81), (1.18, .78), (1.02, .76), (.86, .73)): on(P, b, 'paint1', poly((-w, y + .038, .01), (w, y + .038, .01), (w - .02, y - .018, .01), (-w + .02, y - .018, .01)), 'front', .016, .12, both=False)
+    on(P, b, 'trim', poly((-1.12, .70, .03), (1.12, .70, .03), (1.12, .40, .04), (-1.12, .40, .04)), 'front', .006, .10, both=False)
+    q = poly((.80, .92, .03), (1.10, .98, .03), (1.14, .74, .03), (.80, .70, .03)); on(P, b, 'gloss', q, 'front', .010, .06); on(P, b, 'head', poly((.83, .895, .004), (1.09, .945, .004), (1.095, .918, .004), (.83, .866, .004)), 'front', .018); on(P, b, 'head', poly((.86, .835, .01), (.95, .845, .01), (.95, .755, .01), (.86, .745, .01)), 'front', .018); on(P, b, 'head', poly((.985, .850, .01), (1.075, .860, .01), (1.080, .770, .01), (.985, .760, .01)), 'front', .018)
+    lines(P, b, [[(.82, 1.62), (.80, 1.05), (.60, .98)], [(-.50, 2.58), (-.50, 1.06)], [(.86, 1.95), (.55, 2.58), (-.50, 2.58)]], .007); on(P, b, 'trim', sbox(.42, .46, .78, .56), 'left', .006); on(P, b, 'trim', sbox(.44, .74, .74, .82), 'left', .006)
+    on(P, b, 'trim', sbox(-.46, 1.30, -.24, 1.35), 'left', .012); plate(P, b, .560, off=.03)
+    for y0, h in ((2.05, .46), (1.70, .20)): box2(P, 'trim', (1.40, y0, .93), (.20, h, .13))
+    rod(P, 'trim', [(1.20, 2.42, .80), (1.40, 2.36, .92), (1.41, 1.62, .92), (1.22, 1.58, .84)], .018)
+    if high: on(P, b, 'head', poly((.62, 3.02, .004), (.80, 3.02, .004), (.80, 3.00, .004), (.62, 3.00, .004)), 'front', .012); on(P, b, 'gloss', poly((-.42, 3.02, .02), (.42, 3.02, .02), (.38, 2.93, .02), (-.38, 2.93, .02)), 'front', .006, both=False)
+    b.mesh(P, 24000, .024); return dict(front=1.15, rear=-1.12, wid=2.49, roof=top, m=8000), b, P
+@hv
+def boran(): return cab(True)
+@hv
+def boranc(): return cab(False)
+
+def bus(coach):
+    L, top, lo = (6.15, 3.58, .34) if coach else (5.95, 3.06, .28); w0, w1 = (1.72, 3.02) if coach else (1.12, 2.52); ax = [3.45, -2.35, -3.65] if coach else [3.25, -2.75]
+    fr = [(.25, L - .10), (.40, L - .02), (.90, L), (1.5, L - .02), (2.2, L - .10), (2.8, L - .24), (3.2, L - .48), (3.58, L - .95)] if coach else [(.22, L - .07), (.36, L - .01), (.9, L), (1.6, L - .015), (2.4, L - .07), (2.8, L - .16), (3.06, L - .36)]
+    S = dict(hw=1.275, R=.50, arch=.07, ax=ax, y0=lo, y1=top, kr=.26 if coach else .20, kf=.18 if coach else .12, kb=.12, crown=.03, front=fr, rear=[(.25, -L + .06), (.5, -L), (2.0, -L), (top, -L + .22)], top=[(-6.2, top - .06), (-5, top), (6.2, top)],
+        yb=[(-6.2, lo + .12), (-5.4, lo), (5.4, lo), (6.2, lo + .04)], tum=[(.25, .03), (.5, .006), (1.1, 0), (1.8, .010), (3.0, .055), (3.6, .10)], fplan=[(0, 0), (.6, .012), (.95, .065), (1.12, .150), (1.22, .27), (1.29, .48)], rplan=[(0, 0), (.9, .01), (1.15, .06), (1.28, .22)])
+    b = Shell(S); P = Parts(); b.arches()
+    # glass band all along, screen reaching low
+    yb, yt = (1.18, 2.98) if coach else (.98, 2.50); on(P, b, 'glass', poly((-1.13, yb, .10), (1.13, yb, .10), (1.06, yt, .10), (-1.06, yt, .10)), 'front', .012, .085, both=False)
+    zf = L - .62; zb = -L + (.50 if coach else .42); on(P, b, 'glass', poly((zf, w0 - (.42 if coach else .10), .10), (zf - .95, w0 - (.42 if coach else .10), .10), (zf - 1.20, w0, .08), (zb, w0, .10), (zb + .10, w1, .10), (zf - .30, w1, .12)), 'left', .002, .24)
+    n = 7; Z = np.linspace(zf - 1.22, zb + .15, n + 1)
+    for z in Z[:-1]: on(P, b, 'gloss', sbox(z - .022, w0 + .02, z + .022, w1 - .02), 'left', .008, .4)
+    on(P, b, 'glass', poly((-1.02, 2.02 if coach else 1.55, .08), (1.02, 2.02 if coach else 1.55, .08), (.96, 2.92 if coach else 2.45, .08), (-.96, 2.92 if coach else 2.45, .08)), 'rear', .002, .20, both=False)
+    # face
+    on(P, b, 'gloss', poly((.72, .86, .03), (1.10, .98, .03), (1.16, .74, .03), (.74, .66, .03)), 'front', .006, .06); on(P, b, 'head', poly((.74, .850, .004), (1.09, .958, .004), (1.10, .930, .004), (.74, .822, .004)), 'front', .012); on(P, b, 'head', poly((.80, .790, .01), (.90, .815, .01), (.90, .735, .01), (.80, .715, .01)), 'front', .012); on(P, b, 'head', poly((.94, .825, .01), (1.04, .850, .01), (1.04, .770, .01), (.94, .748, .01)), 'front', .012)
+    on(P, b, 'trim', poly((-.62, .82, .03), (.62, .82, .03), (.56, .60, .03), (-.56, .60, .03)), 'front', .004, .10, both=False); on(P, b, 'trim', poly((-1.05, .52, .03), (1.05, .52, .03), (1.0, lo + .09, .03), (-1.0, lo + .09, .03)), 'front', .004, .10, both=False); plate(P, b, .555)
+    if coach:
+        w = lambda t: 1.02 - .46 * math.sin(max(0, min(1, (L - 1.5 - t) / 5.2)) * math.pi) ** 1.0 * 0 + .74 * ss(0, 1, np.array((L - 3.6 - t) / 7.6)); T = np.linspace(L - 1.6, -L + .45, 26); h = lambda t: .05 + .30 * ss(0, 1, np.array((L - 1.6 - t) / 9.5))
+        for o, k, m in ((0, 1, 'chrome'), (-.10, .35, 'gloss')):
+            q = Polygon([*[(t, float(w(t)) + o - .30) for t in T], *[(t, float(w(t)) + o - .30 - k * float(h(t))) for t in T[::-1]]]).buffer(0) if m == 'chrome' else Polygon([*[(t, float(w(t)) - .335 - float(h(t))) for t in T], *[(t, float(w(t)) - .335 - 1.30 * float(h(t))) for t in T[::-1]]]).buffer(0)
+            on(P, b, m, q.difference(unary([disc(z, b.R, b.Ra + .03) for z in ax])).intersection(sbox(-9, .40, 9, 1.66)), 'left', .003, .24)
+        for z in (1.9, .4, -1.1): lines(P, b, [[(z, .42), (z, 1.55)]], .006)
+        lines(P, b, [[(2.65, 1.56), (-1.55, 1.56)]], .005); on(P, b, 'head', poly((-.44, 3.06, .01), (.44, 3.06, .01), (.44, 2.96, .01), (-.44, 2.96, .01)), 'front', .020, both=False)
+        rod(P, 'trim', [(1.02, 3.16, L - .52), (1.16, 3.14, L - .18), (1.22, 2.96, L + .04), (1.23, 2.70, L + .06)], .028); box2(P, 'trim', (1.23, 2.42, L + .05), (.20, .52, .12))
+    else:
+        for a in (zf - .98, zf - .02), (.62, -.62): on(P, b, 'gloss', sbox(a[0], .40, a[0] + .03, w1), 'left', .009, .4); on(P, b, 'gloss', sbox(a[1] - .03, .40, a[1], w1), 'left', .009, .4); m = (a[0] + a[1]) / 2; on(P, b, 'gloss', sbox(m - .015, .40, m + .015, w1), 'left', .009, .4)
+        on(P, b, 'glass', poly((.60, .46, .04), (-.60, .46, .04), (-.60, 1.14, .02), (.60, 1.14, .02)), 'left', .003, .25); on(P, b, 'gloss', poly((-1.0, 2.88, .03), (1.0, 2.88, .03), (1.0, 2.60, .03), (-1.0, 2.60, .03)), 'front', .014, .12, both=False); on(P, b, 'sign', poly((-.80, 2.82, .01), (.80, 2.82, .01), (.80, 2.66, .01), (-.80, 2.66, .01)), 'front', .022, .14, both=False)
+        rod(P, 'trim', [(1.18, 2.30, L - .30), (1.36, 2.28, L - .06), (1.38, 2.05, L)], .022); box2(P, 'trim', (1.38, 1.86, L), (.18, .40, .11)); box2(P, 'paint', (0, top + .06, -1.6), (.95, .24, 2.6), False) if False else None
+    V, F, N = flat_smooth(*modern._box((0, top + .02, -1.5), (1.5, .16, 2.4)), 20); P.add('gloss', V, F, N)
+    # tail
+    y0, y1 = (.95, 1.75) if coach else (.85, 1.45); on(P, b, 'tail', poly((1.06, y1, .02), (1.17, y1 - .02, .02), (1.18, y0, .02), (1.06, y0, .02)), 'rear', .006); on(P, b, 'tail', poly((.70, 3.16, .01), (.92, 3.15, .01), (.92, 3.10, .01), (.70, 3.11, .01)), 'rear', .006) if coach else None
+    e = poly((-.82, 1.10, .04), (.82, 1.10, .04), (.78, .62, .05), (-.78, .62, .05)); on(P, b, 'trim', e, 'rear', .004, .14, both=False); plate(P, b, 1.30 if coach else 1.28, False)
+    b.mesh(P, 26000, .036); return dict(front=L, rear=-L, wid=2.55, roof=top, m=14500 if coach else 12000, axles=[[z, 1.06, .50] for z in ax]), b, P
+@hv
+def akbaba(): return bus(True)
+@hv
+def saka(): return bus(False)

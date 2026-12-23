@@ -369,7 +369,7 @@ export function buildRest(cy, grp, sR) {
   spots.push([sR + 100, din - 9, 0, 12 * 7 + 3], [sR + 118, din - 9, 0, 12 * 9 + 7]);
   for (const [s, d, yaw, idx] of spots) {
     Promise.resolve(cy.make ? cy.make(idx) : null).then((o) => {
-      if (!o || !grp.parent) return;
+      if (!o || !grp.parent) return; o.lights?.(false);
       const g = new THREE.Group(); g.userData.parked = true; place(g, s, d, yaw); g.add(o.root); o.root.position.set(0, 0.02, 0); o.root.rotation.set(0, 0, 0); g.userData.c = [g.position.x, g.position.z];
       for (const w of o.wheels || []) if (w.pivot) w.pivot.rotation.y = 0;
       grp.add(g);

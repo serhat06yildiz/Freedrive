@@ -85,14 +85,14 @@ class Body:
         cr = G.get('rc', .07) * 0.6; bow = G.get('cowl', 0.03)
         topc = [(x, y1 - cr * x * x + cr * R[-1][0] ** 2) for x in np.linspace(R[-1][0], -R[-1][0], 13)]; botc = [(x, y0 + bow * (1 - (x / R[0][0]) ** 2)) for x in np.linspace(-R[0][0], R[0][0], 13)]
         p = Polygon(R[:-1] + topc + [(-x, y) for x, y in R[::-1][1:-1]] + botc[1:-1]).buffer(0); return big(p.buffer(-r).buffer(r))
-    def glass(b, P, side, ws=dict(), rs=dict(), cell=0.055, seal='rubber', sr=(0.011, 0.006), third=None):
+    def glass(b, P, side, ws=dict(), rs=dict(), cell=0.055, seal='rubber', sr=(0.011, 0.006), third=None, sink=0.007, lap=0.003):
         """side: list of (outline (z, y), material); cuts the openings and lays panes and seals"""
         gh = lambda x, y, z: b.gh(np.abs(x), y, z); wp, rp = b.ws_poly(True, **ws), b.ws_poly(False, **rs); b.wp, b.rp = wp, rp
         b.cuts.append(lambda x, y, z: np.maximum(psdf(wp, x, y), b.g_ws(y) - 0.2 - z)); b.cuts.append(lambda x, y, z: np.maximum(psdf(rp, x, y), z - b.g_rs(y) - 0.2))
         for q in side: b.cuts.append(lambda x, y, z, q=q: np.maximum(psdf(q, z, y), 0.3 - x))
         for q, v in [(wp, 'front'), (rp, 'rear')]:
-            drape(P, 'glass', gh, q.buffer(0.003), v, -0.004, cell, both=False); drape(P, seal, gh, q.buffer(sr[0]).difference(q.buffer(-sr[1])), v, 0.0012, 0.04, 0.005, both=False)
-        for q in side: drape(P, 'glass', gh, q.buffer(0.003), 'left', -0.005, cell); drape(P, seal, gh, q.buffer(sr[0]).difference(q.buffer(-sr[1])), 'left', 0.0012, 0.035, 0.006)
+            drape(P, 'glass', gh, q.buffer(lap).simplify(.002), v, -sink, cell, both=False); seal and drape(P, seal, gh, q.buffer(sr[0]).difference(q.buffer(-sr[1])), v, 0.0012, 0.04, 0.005, both=False)
+        for q in side: drape(P, 'glass', gh, q.buffer(lap).simplify(.002), 'left', -sink, cell); seal and drape(P, seal, gh, q.buffer(sr[0]).difference(q.buffer(-sr[1])), 'left', 0.0012, 0.035, 0.006)
     def mesh(b, P, n=36000, h=0.011):
         lo = (0, 0.05, min(p[1] for p in b.S['rear']) - 0.1); hi = (1.02, b.S.get('ymax', 1.5), max(p[1] for p in b.S['front']) + 0.08)
         X, F = dual_contour(b.solid, lo, hi, h); X, F = simplify(X, F, n, agg=1); X = snap(b.solid, X, 1, 0.002)

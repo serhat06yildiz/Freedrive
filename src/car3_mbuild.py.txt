@@ -1,0 +1,26 @@
+import sys, time, os, json
+from body import *
+import modern
+OUT = '/home/claude/car3/models'; TMP = '/home/claude/car3/out'; os.makedirs(TMP, exist_ok=True); os.makedirs(OUT, exist_ok=True)
+def weld(V, F):
+    u, inv = np.unique(np.round(V, 5), axis=0, return_inverse=True); F = inv.reshape(-1)[F]; ok = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2]); return u, F[ok]
+BUD = dict(paint=4000, glass=460, cav=640, under=170, trim=800, rubber=160, chrome=160, light=260, seat=120, head=260, tail=260, gloss=420, roof=160, line=400)
+KEEP = ('glass', 'line', 'head', 'tail', 'gloss', 'light', 'chrome', 'roof', 'trimk', 'seat', 'rubber', 'rim', 'sign')
+def red(ms, bud, d):
+    o = {}
+    for m, q in ms.items():
+        if m in ('plate', 'mirror', 'disc') or (m == 'cav' and 'rim' in ms): continue
+        if m in KEEP or len(q[1]) <= bud.get(m, d): o[m] = list(q[:3]); continue
+        V, F = weld(q[0], q[1]); V, F = simplify(V, F, bud.get(m, d), agg=6 if m == 'paint' else 4 if m in ('under', 'cav') else 7); V, F, N = flat_smooth(V, F, 34 if m == 'paint' else 42); o[m] = [V, F, N]
+    return o
+def merge(q): V = np.concatenate([a[0] for a in q]); o = np.cumsum([0] + [len(a[0]) for a in q[:-1]]); return V, np.concatenate([a[1] + k for a, k in zip(q, o)])
+def go(id):
+    t = time.time(); spec, b, P = modern.CARS[id](); Pw = Parts(); modern.lwheel(Pw, spec['wheels'], spec['rim']); M = P.merged(); w = Pw.merged()
+    if getattr(P, 'uv', None): V = np.concatenate([q[0] for q in P.uv]); F = np.concatenate([q[1] + 4 * i for i, q in enumerate(P.uv)]); N = np.concatenate([q[2] for q in P.uv])
+    lb = red(M, BUD, 160); lw = {k: list(v) for k, v in w.items()}; lb['plate'] = [V, F, N]
+    W = spec['wheels']
+    write_glb(f'{TMP}/{id}_lod.glb', dict(body=lb, wheel=lw)); n = pack(f'{TMP}/{id}_lod.glb', f'{OUT}/{id}_lod.json', args=('-vp', '14', '-vn', '8'))
+    fr = max(p[1] for p in spec['front']); rr = min(p[1] for p in spec['rear']); d = dict(id=id, wheels={k: W[k] for k in ('f', 'r', 'R', 'track')}, m=spec['mass'], front=round(fr, 3), rear=round(rr, 3), wid=round(2 * max(p[1] for p in spec['w']), 3), roof=round(max(p[1] for p in spec['gh']['roof']), 3))
+    json.dump(d, open(f'{OUT}/{id}.def', 'w')); print(id, 'KB', n // 1024, 'body', sum(len(q[1]) for q in lb.values()), 'wheel', sum(len(q[1]) for q in lw.values()), {m: (len(M[m][1]) if m in M else 0, len(q[1])) for m, q in lb.items()}, '%.1fs' % (time.time() - t), 'len %.2f' % (fr - rr), flush=True)
+if __name__ == '__main__':
+    for id in sys.argv[1:] or list(modern.CARS): go(id)

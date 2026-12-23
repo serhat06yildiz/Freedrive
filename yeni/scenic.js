@@ -363,7 +363,7 @@ export function parked(cy, grp, sp, dp, yaw, idx) {
   if (!cy.make) return;
   const statics = grp.userData.statics || (grp.userData.statics = []);
   Promise.resolve(cy.make(idx)).then((ob) => {
-    if (!ob || !grp.parent) return;
+    if (!ob || !grp.parent) return; ob.lights?.(false);
     const pg = new THREE.Group(); pg.userData.parked = true; const p = cy.at(sp, dp);
     pg.position.set(p[0], p[1], p[2]); pg.rotation.y = p[3] + yaw; pg.add(ob.root); ob.root.position.set(0, 0.03, 0); ob.root.rotation.set(0, 0, 0); pg.userData.c = [p[0], p[2]]; grp.add(pg);
     for (const [o, r] of ob.circles || [[1.2, 1.05], [-1.2, 1.05]]) statics.push({ x: p[0] + Math.sin(pg.rotation.y) * o, z: p[2] + Math.cos(pg.rotation.y) * o, r, name: 'Park halindeki araç' });

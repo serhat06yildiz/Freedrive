@@ -470,7 +470,7 @@ function* cell(cy, grp, c0, sg, g, U) {
     const q = seed + k * 7 + j * 3; if (hsh(q) < 0.35) continue;
     const sp = c0 + USW + 6 + j * 18 + hsh(q + 1) * 6, ap = UA0 + (k + 1) * UROW - 2.3, idx = Math.floor(hsh(q + 2) * 60) * 12 + [0, 2, 4, 6, 8, 10, 11][Math.floor(hsh(q + 3) * 7)];
     Promise.resolve(cy.make ? cy.make(idx) : null).then((ob) => {
-      if (!ob || !grp.parent) return;
+      if (!ob || !grp.parent) return; ob.lights?.(false);
       const pg = new THREE.Group(); pg.userData.parked = true;
       const p = cy.at(sp, D(sp, ap)); pg.position.set(p[0], p[1], p[2]); pg.rotation.y = p[3] + (hsh(q + 4) < 0.5 ? 0 : Math.PI);
       pg.add(ob.root); ob.root.position.set(0, 0.02, 0); ob.root.rotation.set(0, 0, 0); pg.userData.c = [p[0], p[2]];

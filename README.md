@@ -54,4 +54,8 @@ Kök klasördeki oyuna dokunmaz; yalnızca `models/` klasörünü ve simgeleri o
 - `houses.js` binaların türü, kat sayısı ve görünüşü (kat sayısı: önce haritadaki değer, sonra aynı sitenin ikiz blokları, sonra uydu yüzey modeli `fetchSurface` + çevredeki bilinen binalar, en son binanın şekli); `city.js` şehir ve kasabaların gerçek sokakları, binaları, rotaya dönüş yolu, sokak araçları (veri `route-data.js` içindeki `fetchCity` ile rota kurulurken iner); `pickmap.js` haritadan yer seçme
 - `views.js` deniz, göl ve vadi tarafındaki manzara cepleri; `walk.js` arabadan inip yürüme; `album.js` telefonda saklanan fotoğraflar
 - `journey.js` para, görevler, yakıt, ceza, rozetler, seyahat defteri, sesli yol tarifi, otopilot; `radio.js` telefonda üretilen müzik
+- `cockpit.js` araç içi: her arabaya kendi görünüşü (`LOOK`), iğneli ya da dijital kadran, orta ekran, dikiz ve yan aynalar (`rearView` game.js'te, yalnız en yüksek görüntü ayarında)
+- `trafficcars.js` hafif trafik araçları: `MODERN` listesi (ad, sınıf, ölçü), `MIX` yoldaki sıklık, `COMMON`/`OWN` renkler; yakında tekerlekler ayrı ve döner, park edenlerin lambası sönük. `vehicles.js` ağır araçlar: kabin ve otobüs modelden, dorse ve kasa kodla
+- Trafik modellerini üreten betikler: `src/car3_modern.py.txt` (otomobil, ticari), `src/car3_heavy.py.txt` (kabin, otobüs), `src/car3_mbuild.py.txt`, `src/car3_hbuild.py.txt`, uzak halleri `src/car3_mfar.mjs.txt`. Tasarımlar ve adlar oyuna özeldir, gerçek bir model taklit edilmez
+- `route.js` `_viaducts`: şehir içi köprülerde ana yol rampayla yükselir, yan yol ve göbek yerde kalır; `peel.js` `part`/`partedAt` rampanın ana yoldan ayrıldığı yükseklik farkı
 - Damga: `cd yeni && node ../src/stamp.mjs`
