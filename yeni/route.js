@@ -287,6 +287,8 @@ export class Route {
       } if (!best) return false; S.push({ kind: 'fuel', s: best.s, r, small, name: (name || '').slice(0, 34) }); return true;
     };
     const near = (found || []).map((f) => ({ ...f, ...this.near(f.at) })), mot = (s) => this.lay(this.motw, s) > 0.5, clear = (kinds, s, gap) => !S.some((q) => kinds.includes(q.kind) && Math.abs(q.s - s) < gap);
+    // one station is often on the map twice, its roof without a name and the place itself with one: the nearest name on that side of the road is meant
+    const called = (f, r) => f.name || near.filter((q) => (q.kind === 'fuel' || q.kind === 'rest') && q.name && q.side === f.side && Math.abs(q.s - f.s) < r).sort((a, b) => Math.abs(a.s - f.s) - Math.abs(b.s - f.s))[0]?.name || '';
     // toll plazas: a row of booths across the road
     const T = near.filter((f) => f.kind === 'toll' && f.d < 48).sort((a, b) => a.s - b.s), rows = []; for (const f of T) { const r = rows[rows.length - 1]; if (r && f.s - r[r.length - 1].s < 260) r.push(f); else rows.push([f]); }
     for (const r of rows) add('toll', r[Math.floor(r.length / 2)].s, r.find((f) => f.name)?.name);
@@ -296,8 +298,8 @@ export class Route {
     for (const [a, b] of Z) if (b - a > 4000) for (const s of [a + 260, b - 260]) if ((s < 700 || s > L - 700 ? found : true) && clear(['toll', 'gantry'], s, 7000)) add('toll', s);
     // rest areas (on a motorway every filling station is part of one); those on the far carriageway of a divided road belong to the others
     const R = near.filter((f) => (f.kind === 'rest' || (f.kind === 'fuel' && mot(f.s))) && f.d < 400 && (f.side < 0 || !(mot(f.s) || this.lay(this.divd, f.s) > 0.5))).sort((a, b) => a.s - b.s || (a.kind === 'rest' ? -1 : 1));
-    for (const f of R) if (clear(['rest'], f.s, 1500)) add('rest', f.s, R.find((q) => q.kind === 'rest' && q.name && Math.abs(q.s - f.s) < 700)?.name || f.name);
-    for (const f of near.filter((q) => q.kind === 'fuel' && !mot(q.s) && q.d < 160).sort((a, b) => a.d - b.d)) if ((f.side < 0 || this.lay(this.divd, f.s) < 0.5) && clear(['fuel', 'rest'], f.s, this.urb(f.s) > 0.35 ? 600 : 1300)) station(f.s, f.name);
+    for (const f of R) if (clear(['rest'], f.s, 1500)) add('rest', f.s, R.find((q) => q.kind === 'rest' && q.name && Math.abs(q.s - f.s) < 700)?.name || called(f, 600));
+    for (const f of near.filter((q) => q.kind === 'fuel' && !mot(q.s) && q.d < 160).sort((a, b) => a.d - b.d)) if ((f.side < 0 || this.lay(this.divd, f.s) < 0.5) && clear(['fuel', 'rest'], f.s, this.urb(f.s) > 0.35 ? 600 : 1300)) station(f.s, called(f, 260));
     // nothing known about stops at all: at sensible distances
     if (!found) for (let s = 14000; s < L - 6000; s += mot(s) ? 34000 : 19000) mot(s) ? add('rest', s) : station(s, '');
     S.sort((a, b) => a.s - b.s); this.stopsKnown = !!found;

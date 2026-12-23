@@ -248,7 +248,7 @@ const slotOf = (kind, q) => { let key = 0; for (let i = 0; i < q.length; i++) ke
 export async function fetchStops(coords, onStep) {
   const line = roughLine(coords), out = [];
   const q = `[out:json][timeout:25];(nwr(around:330,${line})[amenity=fuel];nwr(around:380,${line})[highway~"^(services|rest_area)$"];node(around:130,${line})[barrier=toll_booth];node(around:130,${line})[highway=toll_gantry];);out tags center;`;
-  const slot = slotOf('stops', q);
+  const slot = slotOf('stops2', q);
   try { const c = await caches.open(STORE), h = await c.match(slot); if (h) return await h.json(); } catch { /* no storage */ }
   const save = async (v) => { try { await (await caches.open(STORE)).put(slot, new Response(JSON.stringify(v))); } catch { /* no storage */ } return v; };
   for (const url of OVERPASS) {
