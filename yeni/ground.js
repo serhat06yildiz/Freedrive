@@ -43,7 +43,7 @@ const GLSL = `
         vec2 W = P + uO, q = floor(vec2(dot(W, vec2(.9, .43)) / 64., dot(W, vec2(-.43, .9)) / 46.)); float h = fract(sin(dot(mod(q, 97.), vec2(12.9898, 78.233))) * 4375.85);
         vec2 dr = h < .5 ? vec2(.9023, .4311) : vec2(-.4311, .9023); float u = dot(P, dr), far1 = smoothstep(75., 14., gd) * fld, far2 = smoothstep(520., 120., gd) * fld, w = (nF4.r - .5) * 1.2;
         float r1 = sin(u * (h < .3 ? 8.4 : 5.6) + w), tr = smoothstep(.965, .99, cos(u * .5236)) + smoothstep(.965, .99, cos((u + 1.7) * .5236));
-        g *= (1. + .26 * r1 * far1) * (1. - .28 * tr * far2) * (1. + .09 * sin(u * 1.05) * far2); n += dr * cos(u * (h < .3 ? 8.4 : 5.6) + w) * .28 * far1;
+        g *= (1. + .2 * r1 * far1) * (1. - .28 * tr * far2) * (1. + .09 * sin(u * 1.05) * far2); n += dr * cos(u * (h < .3 ? 8.4 : 5.6) + w) * .28 * far1;
       }
       n += (nF4.rg - .5) * .34 * mid;      // the ground is never quite flat
       gN = vec3(n.x, 0., n.y) * 1.35;

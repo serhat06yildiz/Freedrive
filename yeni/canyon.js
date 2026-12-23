@@ -10,6 +10,7 @@ import { buildTown, warm as warmUrban } from './urban.js';
 import { detail, asphaltTex, crackTex, SHADOW_ONLY } from './look.js';
 import { Flora, floraMat, floraFar, ID } from './flora.js';
 import { groundMaterial, poured, roadSurface } from './ground.js';
+import { facade } from './facade.js';
 import { Stub, STUB_LEN, Interchange, warm as warmJunction } from './junction.js';
 import { warm as warmScenic, SEA, scenicWork, buildScenic, Backdrop, Sea, grit, smooth } from './scenic.js';
 import { RouteLand, landMat, STEP } from './route.js';
@@ -670,7 +671,7 @@ export class Canyon {
   // no new kind of scenery stops the game while its shader is being built. The holder itself is never drawn.
   warm() {
     if (this.warmed) return this.matHolder; this.warmed = true;
-    warmUrban(this); warmLife(this); warmHighway(this); warmJunction(this); const w = warmScenic(this); this.registerMats([...routeWarm(this), landMat(this)]);
+    warmUrban(this); warmLife(this); warmHighway(this); warmJunction(this); const w = warmScenic(this); this.registerMats([...routeWarm(this), landMat(this), facade()]);
     const eg = new THREE.BufferGeometry(), col = new THREE.Color(1, 1, 1);
     for (const m of [...w.inst, floraMat(), floraFar()]) { const o = new THREE.InstancedMesh(eg, m, 1); o.setColorAt(0, col); o.frustumCulled = false; this.matHolder.add(o); }
     this.matHolder.visible = false;

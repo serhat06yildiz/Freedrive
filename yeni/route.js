@@ -10,6 +10,7 @@ import { plane, resample, onRoad } from './route-data.js';
 import { SEA, scenicMats, scenicGeos, seaMaterial, smooth } from './scenic.js';
 import { SHADOW_ONLY } from './look.js';
 import { groundMaterial } from './ground.js';
+import { facade } from './facade.js';
 import { Flora, choose, ID } from './flora.js';
 import { medianGaps, layLines, judge, layHeights, sideCells, rise } from './sideroads.js';
 import { peelWide } from './peel.js';
@@ -517,7 +518,7 @@ export class RouteLand {
       const patch = vn((x + r.ox) / 45, (z + r.oz) / 45) * 0.5 + 0.5, flat = up > 0.985 && real < 900;
       if (farm > 0.4 || flat) { const ed = field(x + r.ox, z + r.oz); if (ed < 3.2) { if (h < 0.55) { if (hash(q + 0.31) < 0.3) (hash(field.id * 9 + 1) < 0.2 + 0.45 * (1 - r.med - r.wet) ? L.pop : hash(field.id * 5) < 0.3 * r.med ? L.cyp : L.broad).push([x, y - 0.2, z, g * 0.85, h * 40, t]); else L.bush[Math.floor(hash(q + 0.21) * 4)].push([x, y - 0.1, z, 0.9 + hash(q + 0.44), h * 40, t, t, t]); } continue; } if (h < 0.05 + 0.1 * r.med * (patch > 0.55 ? 1 : 0)) L.broad.push([x, y - 0.2, z, g * 0.9, h * 40, t]); continue; }
       const scrub = (0.62 * r.med + 0.5 * r.wet + 0.1 * (1 - r.med - r.wet)) * (0.35 + patch) * (1 - ss(900, 1500, real));
-      if (h < scrub) { const v = Math.floor(hash(q + 0.21) * 4), k = (0.5 + 0.85 * hash(q + 0.44) ** 2) * (1 + 0.4 * r.med), c = [[0.88, 0.9, 0.92], [1, 1, 1], [1.16, 1.08, 0.96], [0.94, 1, 1.1]][v]; if (hash(q + 0.61) < 0.1) L.broad.push([x, y - 0.2, z, g * 0.7, h * 40, t]); else L.bush[v].push([x, y - 0.1, z, k, h * 40, c[0] * t, c[1] * t, c[2] * t]); }
+      if (h < scrub) { const v = Math.floor(hash(q + 0.21) * 4), k = (0.5 + 0.7 * hash(q + 0.44) ** 2) * (1 + 0.25 * r.med), c = [[0.88, 0.9, 0.92], [1, 1, 1], [1.16, 1.08, 0.96], [0.94, 1, 1.1]][v]; if (hash(q + 0.61) < 0.1) L.broad.push([x, y - 0.2, z, g * 0.7, h * 40, t]); else L.bush[v].push([x, y - 0.1, z, k, h * 40, c[0] * t, c[1] * t, c[2] * t]); }
       else if (h > 0.93 && up < 0.97) { const k = 0.6 + 2.0 * hash(q + 0.5) ** 3; L.rock[(Math.floor(hash(q + 0.3) * 2) + rv) % 5].push([x, y + k * 0.15, z, k, h * 40, 0.42 * t, 0.4 * t, 0.36 * t]); }
     }
     // groves planted in rows, and poplars along the edge of a field: the hand of man is a straight line
@@ -547,9 +548,12 @@ export class RouteLand {
   _townNear(ix, iz, S) { const o = this.r.o; for (const [i, j] of [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) if (this.r.cover((ix + i) * S, (iz + j) * S, o)[2] > 0.4) return true; return false; }
   _cityAt(x, z) { let v = 0; for (const p of this.r.places) if (p.kind === 'city' || p.kind === 'town') { const w = p.w ??= this.r.toWorld(p.at), R = p.kind === 'city' ? 5000 : 1300; v = Math.max(v, 1 - ss(R * 0.4, R, Math.hypot(w[0] - x, w[1] - z))); } return v; }
   _house(wall, roof, x, y, z, w, d, fl, rot, q) {
-    const h = fl * 3 + 0.4, deep = 3.5, T = [[0.95, 0.93, 0.88], [0.93, 0.87, 0.76], [0.9, 0.8, 0.68], [0.86, 0.87, 0.86], [0.94, 0.9, 0.82], [0.84, 0.72, 0.6]][Math.floor(hash(q + 0.15) * 6)], g = new THREE.BoxGeometry(w, h + deep, d).toNonIndexed(), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, C = new Float32Array(P.count * 3);
-    for (let i = 0; i < P.count; i++) { const yy = P.getY(i) + (h + deep) / 2 - deep, k = 0.7 + 0.24 * Math.min(1, Math.max(0, yy / 3)); if (Math.abs(N.getY(i)) > 0.5) U.setXY(i, 0.1, 0.1); else U.setXY(i, (Math.abs(N.getX(i)) > 0.5 ? P.getZ(i) + d / 2 : P.getX(i) + w / 2) / 3 + 0.001, yy / 3 + 0.001); C.set([T[0] * k, T[1] * k, T[2] * k], i * 3); }
-    g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.translate(0, (h + deep) / 2 - deep, 0); g.rotateY(rot); g.translate(x, y, z); wall.push(g);
+    // walls with real fronts (facade.js) in the colours of the region, on a plain footing that reaches into the slope
+    const h = fl * 3 + 0.4, deep = 3.5, r = this.r, med = r.med > 0.5, wet = r.wet > 0.5, W = med ? [[0.95, 0.94, 0.9], [0.95, 0.94, 0.9], [0.94, 0.89, 0.8], [0.95, 0.85, 0.68], [0.9, 0.72, 0.6], [0.84, 0.9, 0.92]] : wet ? [[0.88, 0.87, 0.82], [0.72, 0.82, 0.68], [0.92, 0.8, 0.5], [0.88, 0.66, 0.55], [0.66, 0.77, 0.85], [0.8, 0.72, 0.6]] : [[0.93, 0.89, 0.8], [0.9, 0.84, 0.7], [0.86, 0.68, 0.5], [0.8, 0.77, 0.72], [0.92, 0.78, 0.5], [0.85, 0.87, 0.86]], T = W[Math.floor(hash(q + 0.15) * 6)], K = hash(q + 0.33), kind = fl > 3 ? (K < 0.5 ? 1 : K < 0.8 ? 4 : 5) : med ? (K < 0.7 ? 6 : 0) : K < 0.14 ? 7 : 0, C = kind === 7 ? [[0.62, 0.34, 0.24], [0.74, 0.55, 0.4]][hash(q + 0.9) < 0.5 ? 0 : 1] : T, num = Math.floor(hash(q + 0.61) * 63) * 64, P = [], N = [], U = [], Q = [], Z = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]];
+    const face = (a, e, y0, y1, n, u, v, c) => { for (const [k, y] of [[a, y0], [e, y0], [e, y1], [a, y0], [e, y1], [a, y1]]) { P.push(k[0], y, k[1]); N.push(n[0], 0, n[1]); U.push(k === a ? u[0] : u[1], y === y0 ? v[0] : v[1]); Q.push(...c); } };
+    for (let i = 0; i < 4; i++) { const a = Z[i], e = Z[(i + 1) % 4], l = i % 2 ? d : w, n = [[0, 1], [1, 0], [0, -1], [-1, 0]][i], u0 = 256 * (kind + 1) + Math.floor(hash(q + i) * 4); face(a, e, -deep, 0.35, n, [0, 0], [0, 0], [0.44, 0.42, 0.4]); face(a, e, 0.35, h, n, [u0, u0 + Math.max(1, Math.round(l / 3.1))], [num, num + fl], C); }
+    for (const k of [0, 1, 2, 0, 2, 3]) { P.push(Z[k][0], h, Z[k][1]); N.push(0, 1, 0); U.push(0, 0); Q.push(0.5, 0.48, 0.45); }
+    const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', Q, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); g.rotateY(rot); g.translate(x, y, z); wall.push(g);
     if (fl < 4 && hash(q + 0.27) < 0.86) {
       const W = w / 2 + 0.6, D = d / 2 + 0.6, R = Math.min(W, D), rh = R * 0.46, rx = W - R, rz = D - R, V = [[-W, 0, D], [W, 0, D], [W, 0, -D], [-W, 0, -D], [-rx, rh, rz], [rx, rh, rz], [rx, rh, -rz], [-rx, rh, -rz]], F = [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], pos = [], uv = [];
       for (const f of F) for (const k of [0, 1, 2, 0, 2, 3]) { const p = V[f[k]]; pos.push(...p); uv.push((f === F[0] || f === F[2] ? p[0] : p[2]) / 3, p[1] * 2.4 / 3); }
@@ -565,7 +569,7 @@ export class RouteLand {
     const X = this.X, S = scenicGeos(), put = (m, lod) => { if (!m) return; m.userData.lod = lod; c.meshes.push(m); this.g.add(m); };
     put(this.flora.group(L.flora));
     L.rock.forEach((l, v) => { const m = this._instances(l, S.rockFar[v], X.granite, null, true); put(m, m && [S.rockFar[v], S.rockTiny[v], 120, m.count, 420]); });
-    for (const [l, m] of [[wall, this.cy.mats.house], [roof, X.tile]]) if (l.length) { const g = mergeGeometries(l), q = new THREE.Mesh(g, m); g.computeBoundingSphere(); q.receiveShadow = true; q.castShadow = false; q.matrixAutoUpdate = false; q.userData.house = true; put(q); }
+    for (const [l, m] of [[wall, facade()], [roof, X.tile]]) if (l.length) { const g = mergeGeometries(l), q = new THREE.Mesh(g, m); g.computeBoundingSphere(); q.receiveShadow = true; q.castShadow = false; q.matrixAutoUpdate = false; q.userData.house = true; put(q); }
     for (const [g, m, o] of city || []) { const q = new THREE.Mesh(g, m); q.receiveShadow = m !== this.cy.mats.pool; q.castShadow = false; q.matrixAutoUpdate = false; q.renderOrder = o.order || 0; q.userData.house = !!o.shadow; q.userData.near = o.near; put(q); }
   }
 

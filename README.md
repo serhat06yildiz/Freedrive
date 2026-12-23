@@ -59,4 +59,10 @@ Kök klasördeki oyuna dokunmaz; yalnızca `models/` klasörünü ve simgeleri o
 - Trafik modellerini üreten betikler: `src/car3_modern.py.txt` (otomobil, ticari), `src/car3_heavy.py.txt` (kabin, otobüs), `src/car3_mbuild.py.txt`, `src/car3_hbuild.py.txt`, uzak halleri `src/car3_mfar.mjs.txt`. Tasarımlar ve adlar oyuna özeldir, gerçek bir model taklit edilmez
 - `route.js` `_viaducts`: şehir içi köprülerde ana yol rampayla yükselir, yan yol ve göbek yerde kalır; `peel.js` `part`/`partedAt` rampanın ana yoldan ayrıldığı yükseklik farkı
 - `signs.js` işletme adları: `tradeOf` haritadaki türü bizim türlere çevirir, `place` işletmeyi binanın yola bakan duvarına yerleştirir, `Sheet` 200 m'lik karenin bütün tabelalarını tek resme çizer. Adlar `route-data.js` `cityTile` içinde `biz` listesine gelir; şehir dışında `fetchRoadside` yol üstündeki lokanta ve otellerin karolarını ekler. Bina çizilmemişse `city.js` `_stall` küçük bir yapı koyar, yol kenarına `_pole` tabela diker
+- `bake.js` toprak, çim, kaya, asfalt ve bulutun yakın resimleri: oyun açılırken ekran kartında bir kez çizilir, indirilmez (kırmızı-yeşil eğim, mavi parlaklık). Telefon grafik belleğini boşaltırsa `rebake` yeniden çizer
+- `ground.js` zemin malzemesi (`groundMaterial`: toprak, çim, tarla sıraları, dik yerde kaya), asfalt (`roadSurface`), kilit taşı (`paving`), dökme beton (`poured`); `setRegion` toprak ve kaya rengini bölgeye göre verir. Bölge: `route.js` `clim` (iklim ve yavaş değişen dört sayı)
+- `flora.js` bütün bitkiler: tek yaprak resmi, `KIND`/`BUSH` türler, `MIX` hangi iklimde ne büyür, `Flora` yakındakileri tam, uzaktakileri iki çapraz resim olarak çizer
+- `facade.js` bütün bina yüzleri tek malzeme: sekiz cephe türü; doku koordinatı = açıklık + 256 x tür, kat + 64 x bina numarası
+- `station.js` benzinlikler: altı renk takımı, üç çatı biçimi (adından seçilir)
+- `look.js` hazır gürültü resmi (`NT`), donanımla süzülen gölge (`shadowTarget`), ıslak ve karlı zemin; `quick.js` duran nesnelerin konumunu yeniden hesaplamaz
 - Damga: `cd yeni && node ../src/stamp.mjs`

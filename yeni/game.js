@@ -56,7 +56,13 @@ renderer.localClippingEnabled = true;   // the in-car view cuts the car's own ca
 renderer.toneMapping = THREE.AgXToneMapping;      // filmic roll-off without ACES's oversaturated, cartoonish highlights
 renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-bake(renderer, quality !== 'low'); canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { rebake(); reshoot(); }, 0)); bakeFar(renderer);      // the close-up pictures of the ground
+bake(renderer, quality !== 'low'); bakeFar(renderer);
+// a phone may throw the graphics memory away while the game waits in the background: what was drawn into it is drawn again
+canvas.addEventListener('webglcontextrestored', () => { shadowTarget(sun); setTimeout(() => {
+  rebake(); reshoot(); for (const E of [envs, carEnvs]) for (const k in E) { oldEnv.push(E[k]); delete E[k]; }
+  setTod(todMode, true); still = true;
+}, 0); });
+      // the close-up pictures of the ground
 const scene = new THREE.Scene(); quicken(scene);
 scene.fog = new THREE.Fog(0x3f2c42, 150, 500);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2000);
@@ -70,7 +76,7 @@ scene.add(sky);
 const C3 = (r, g, b) => new THREE.Color(r, g, b);
 const TOD = {
   day: { sky: { cTop: C3(0.1, 0.25, 0.58), cMid: C3(0.33, 0.5, 0.76), cHor: C3(0.86, 0.87, 0.86), cHz: C3(0.66, 0.74, 0.84), cLow: C3(0.32, 0.31, 0.3), cGlow: C3(1, 0.95, 0.85), stars: 0, glow: 0.35, moonA: 0, hazeY: 0.35, cloud: 0.5, cloudC: C3(0.97, 0.97, 0.98) },
-    sunDir: [-0.5, 0.72, -0.36], sunCol: 0xfff0d8, sunI: 4.2, hemi: [0xb4cdef, 0x6e604c, 0.95], amb: [0x5a5a5a, 0.12], fill: [0xcfe0ff, 0.22], fog: 0xb3c3d2, fogK: 0.5, exp: 1.02, sat: 1.12, glowAt: 1.75, win: 0.06, base: 0.22, pools: 0 },
+    sunDir: [-0.5, 0.72, -0.36], sunCol: 0xfff0d8, sunI: 4.2, hemi: [0xb4cdef, 0x6e604c, 0.95], amb: [0x5a5a5a, 0.12], fill: [0xcfe0ff, 0.22], fog: 0xb3c3d2, fogK: 0.5, exp: 1.14, sat: 1.2, glowAt: 1.75, win: 0.06, base: 0.22, pools: 0 },
   dusk: { sky: { cTop: C3(0.012, 0.016, 0.06), cMid: C3(0.17, 0.08, 0.21), cHor: C3(1.0, 0.42, 0.18), cHz: C3(0.42, 0.2, 0.3), cLow: C3(0.08, 0.05, 0.08), cGlow: C3(1.0, 0.55, 0.25), stars: 1, glow: 0.8, moonA: 1, hazeY: 0.22, cloud: 0.45, cloudC: C3(0.42, 0.26, 0.34) },
     sunDir: [-0.94, 0.44, -0.28], sunCol: 0xffa060, sunI: 2.7, hemi: [0x7a68b0, 0x2a1d1c, 0.85], amb: [0x3c2c3c, 0.14], fill: [0x9fb0ff, 0.38], fog: 0x3f2c42, fogK: 1, exp: 1.12, glowAt: 1.15, win: 1, base: 1, pools: 1 },
   night: { sky: { cTop: C3(0.004, 0.007, 0.028), cMid: C3(0.02, 0.03, 0.075), cHor: C3(0.09, 0.1, 0.16), cHz: C3(0.05, 0.06, 0.11), cLow: C3(0.02, 0.02, 0.03), cGlow: C3(0.5, 0.6, 0.8), stars: 1.4, glow: 0, moonA: 1.3, hazeY: 0.18, cloud: 0.3, cloudC: C3(0.05, 0.06, 0.09) },

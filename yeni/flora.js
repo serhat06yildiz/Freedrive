@@ -79,7 +79,7 @@ function core(o, k, b, det, shade, tint, seed) {
 // blobs: [x, y, z, rx, ry, rz]; n sprays of leaves over all of them, up is how much they lie flat
 function crown(o, S, n, size, det, seed) {
   const B = S.blobs, area = B.map((b) => b[3] * b[4] + b[4] * b[5]), sum = area.reduce((a, b) => a + b, 0), y0 = Math.min(...B.map((b) => b[1] - b[4])), y1 = Math.max(...B.map((b) => b[1] + b[4])), t = S.tint || [1, 1, 1];
-  if (det >= 0) for (const [i, b] of B.entries()) core(o, S.k, [b[0], b[1], b[2], b[3] * (S.core ?? 0.72), b[4] * (S.core ?? 0.72), b[5] * (S.core ?? 0.72)], det, 0.62, t, seed + i);
+  if (det >= 0) for (const [i, b] of B.entries()) core(o, S.kc ?? S.k, [b[0], b[1], b[2], b[3] * (S.core ?? 0.72), b[4] * (S.core ?? 0.72), b[5] * (S.core ?? 0.72)], det, 0.62, t, seed + i);
   let e = 0; for (let i = 0; i < n; i++) {
     let r = (i + 0.5) / n * sum, j = 0; while (j < B.length - 1 && r > area[j]) r -= area[j++]; const b = B[j], q = seed + i * 3.77; e += 2.39996; const h = 1 - 2 * hash(q), w = Math.sqrt(1 - h * h), d = [Math.cos(e) * w, h, Math.sin(e) * w], f = 0.74 + 0.26 * hash(q + 0.3), x = b[0] + d[0] * b[3] * f, y = b[1] + d[1] * b[4] * f, z = b[2] + d[2] * b[5] * f;
     const face = norm([d[0] + (hash(q + 1) - 0.5) * 1.5, d[1] * 0.8 + (hash(q + 2) - 0.5) * 1.3 + (S.flat || 0), d[2] + (hash(q + 3) - 0.5) * 1.5]); let a = norm(cross(face, S.upright ? [face[2], 0.05, -face[0]] : [hash(q + 4) - 0.5, 0.2, hash(q + 5) - 0.5])); let c = cross(face, a); if (S.upright) { c = norm([face[0] * 0.15, 1, face[2] * 0.15]); a = norm(cross(c, [face[0], 0, face[2]])); }
@@ -121,7 +121,7 @@ export function plant(kind, v = 0) {
 }
 function bush(K, v) {
   const h = (K.high || 1) * (K.low || 1), B = v === 3 ? [[0, 0.34 * h, 0, 0.82, 0.52 * h, 0.82]] : [[0, 0.42 * h, 0, 0.8, 0.6 * h, 0.8], [0.6 * Math.cos(v * 2.2), 0.28 * h, 0.6 * Math.sin(v * 2.2), 0.62, 0.45 * h, 0.62], [-0.55 * Math.cos(v * 1.7 + 1), 0.3 * h, -0.5 * Math.sin(v * 1.7 + 1), 0.58, 0.42 * h, 0.58]].slice(0, v === 2 ? 2 : 3);
-  const S = { k: K.k, k2: K.k2, blobs: B, core: 0.66, tint: K.tint }, s = v * 17.3 + K.k, a = geo(); crown(a, S, K.n, 0.34 * Math.sqrt(h), 0, s); return { g: done(a) };
+  const S = { k: K.k, k2: K.k2, kc: K.k === 14 || K.k === 8 ? 7 : K.k, blobs: B, core: 0.66, tint: K.tint }, s = v * 17.3 + K.k, a = geo(); crown(a, S, K.n, 0.34 * Math.sqrt(h), 0, s); return { g: done(a) };
 }
 // tall grass and reeds: a few upright cards through one another
 function tuft(kind, v) {
@@ -202,7 +202,7 @@ export class Flora {
   drop(im) { this.sets.delete(im); im.dispose(); this.key = ''; }
   shift() { this.key = ''; }
   _pool(i) { let p = this.pool[i]; if (!p) { const g = plant(...SHOTS[i]).g, cap = i < BUSHES ? 220 : 360, m = new THREE.InstancedMesh(g, floraMat(), cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.count = 0; m.visible = false; this.parent.add(m); p = this.pool[i] = { m, cap, n: 0 }; } return p; }
-  _shade(k) { this.shp ??= [null, null]; let m = this.shp[k]; if (!m) { m = this.shp[k] = new THREE.InstancedMesh(shades()[k], this.sm, 700); m.frustumCulled = false; m.castShadow = true; m.matrixAutoUpdate = false; m.count = 0; this.parent.add(m); m.n = 0; } return m; }
+  _shade(k) { this.shp ??= [null, null]; let m = this.shp[k]; if (!m) { m = this.shp[k] = new THREE.InstancedMesh(shades()[k], this.sm, 1000); m.frustumCulled = false; m.castShadow = true; m.matrixAutoUpdate = false; m.count = 0; this.parent.add(m); m.n = 0; } return m; }
   // x, z: the car; sh: the disc that the sun's shadows cover, or null
   update(x, z, sh, far = 1) {
     const key = Math.round(x / 4) + ',' + Math.round(z / 4) + ',' + (sh ? Math.round(sh.x / 6) + '.' + Math.round(sh.z / 6) : '') + far + ',' + this.sets.size; if (key === this.key) return; this.key = key; x = Math.round(x / 4) * 4; z = Math.round(z / 4) * 4;
@@ -212,7 +212,7 @@ export class Flora {
       for (let i = 0, o = 0; i < F.n; i++, o += 10) {
         const X = D[o + 1] + ox, Z = D[o + 3] + oz, id = D[o], a = X - x, b = Z - z, R = id < BUSHES ? RT : RB;
         if (inn && a * a + b * b < R * R) { const p = this._pool(id); if (p.n < p.cap) { const c = Math.cos(D[o + 6]), s = Math.sin(D[o + 6]), k = D[o + 4], A = p.m.instanceMatrix.array, e = p.n * 16; A[e] = c * k; A[e + 1] = 0; A[e + 2] = -s * k; A[e + 3] = 0; A[e + 4] = 0; A[e + 5] = k * D[o + 5]; A[e + 6] = 0; A[e + 7] = 0; A[e + 8] = s * k; A[e + 9] = 0; A[e + 10] = c * k; A[e + 11] = 0; A[e + 12] = X; A[e + 13] = D[o + 2]; A[e + 14] = Z; A[e + 15] = 1; p.m.instanceColor.array.set([D[o + 7], D[o + 8], D[o + 9]], p.n * 3); p.n++; } }
-        if (ins) { const u = X - sh.x, v = Z - sh.z; if (u * u + v * v < sr * sr) { const t = SHOTS[id], m = S[LOW.has(t[0]) ? 1 : 0]; if (m.n < 700) { const [w, h] = box(plant(t[0], t[1])), k = D[o + 4], A = m.instanceMatrix.array, e = m.n * 16, c = Math.cos(D[o + 6]) * w * k, s = Math.sin(D[o + 6]) * w * k; A[e] = c; A[e + 2] = -s; A[e + 5] = h * k * D[o + 5]; A[e + 8] = s; A[e + 10] = c; A[e + 12] = X; A[e + 13] = D[o + 2]; A[e + 14] = Z; A[e + 15] = 1; m.n++; } } }
+        if (ins) { const u = X - sh.x, v = Z - sh.z; if (u * u + v * v < sr * sr) { const t = SHOTS[id], m = S[LOW.has(t[0]) ? 1 : 0]; if (m.n < 1000) { const [w, h] = box(plant(t[0], t[1])), k = D[o + 4], A = m.instanceMatrix.array, e = m.n * 16, c = Math.cos(D[o + 6]) * w * k, s = Math.sin(D[o + 6]) * w * k; A[e] = c; A[e + 2] = -s; A[e + 5] = h * k * D[o + 5]; A[e + 8] = s; A[e + 10] = c; A[e + 12] = X; A[e + 13] = D[o + 2]; A[e + 14] = Z; A[e + 15] = 1; m.n++; } } }
       }
     }
     for (const p of this.pool) if (p) { p.m.count = p.n; p.m.visible = p.n > 0; if (p.n) for (const a of [p.m.instanceMatrix, p.m.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, p.n * a.itemSize); a.needsUpdate = true; } }

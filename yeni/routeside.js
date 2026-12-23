@@ -10,6 +10,8 @@ import { buildGore, partedAt, peelWide } from './peel.js';
 import { mats as houseMats } from './houses.js';
 import { powerLine, radarIn } from './scenery.js';
 import { buildView, viewSigns, viewWarm } from './views.js';
+import { detail } from './look.js';
+import { poured } from './ground.js';
 import { Kit, bandTex, canopy, extras, looks, shop, totemTex } from './station.js';
 import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, Bucket, SIGNS, buildPlaza, buildRest, canvasTex, fuelIcon } from './highway.js';
 
@@ -28,7 +30,7 @@ function chevMat() {
   if (chev) return chev; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#c8161d'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#f6f6f2'; g.beginPath(); g.moveTo(28, 14); g.lineTo(62, 14); g.lineTo(102, 64); g.lineTo(62, 114); g.lineTo(28, 114); g.lineTo(68, 64); g.fill();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; chev = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.6, side: THREE.DoubleSide }); return chev;
 }
-export function routeWarm(cy) { chevMat(); amber ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.9, 0.75) }); amber.userData.fx = true; liner ??= new THREE.MeshStandardMaterial({ color: 0xa5a29b, roughness: 0.85, side: THREE.DoubleSide, emissive: 0xffc48a, emissiveIntensity: 0.15 }); return [chev, amber, liner, ...viewWarm(cy)]; }
+export function routeWarm(cy) { chevMat(); amber ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.9, 0.75) }); amber.userData.fx = true; liner ??= poured(detail(new THREE.MeshLambertMaterial({ color: 0xa5a29b, side: THREE.DoubleSide, emissive: 0xffc48a, emissiveIntensity: 0.15 }), { macro: 0.16, macroScale: 1 / 9, fine: 0.06, snow: 0, wet: 0.1 })); return [chev, amber, liner, ...viewWarm(cy)]; }
 
 // where a guard rail is needed at a sample: the ground beside the road drops away, or there is water below
 function railAt(cy, rt, s, sg) {
