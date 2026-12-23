@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plane, resample, onRoad } from './route-data.js';
 import { SEA, scenicMats, scenicGeos, seaMaterial, smooth } from './scenic.js';
 import { detail, SHADOW_ONLY } from './look.js';
-import { layLines, judge, layHeights, sideCells } from './sideroads.js';
+import { medianGaps, layLines, judge, layHeights, sideCells } from './sideroads.js';
 import { City } from './city.js';
 
 export const STEP = 25600;        // the world is re-centred in steps of this size: a whole number of ground squares and plant cells
@@ -44,7 +44,7 @@ export class Route {
   constructor({ from, to, shape, land, map, stops = null, seed = 1 }) {
     this.from = from; this.to = to; this.seed = seed; this.land = land; this.map = map; this.ox = this.oz = 0;
     const c = shape.coords, mid = c[Math.floor(c.length / 2)]; this.pl = plane(mid[0], mid[1]);
-    this.city = map?.city ? new City(this, map.city) : null; this._line(c); this._lanes(shape); this._ends(); this._kinds(shape); this.others = layLines(this, [...(map?.side || []), ...(map?.city?.lines || [])]); this._heights(); this._features(); this._stops(stops); layHeights(this); this._index();
+    this.city = map?.city ? new City(this, map.city) : null; this._line(c); this._lanes(shape); this._ends(); this._kinds(shape); this.others = layLines(this, [...(map?.side || []), ...(map?.city?.lines || [])]); this.gaps = medianGaps(this, map?.city?.lines || []); this._heights(); this._features(); this._stops(stops); layHeights(this); this._index();
     if (this.city) { this.city.finish(); this.city.raw.lines = this.city.raw.names = this.city.raw.buildings = null; }
     this.title = from.name + ' → ' + to.name;
   }
@@ -207,10 +207,18 @@ export class Route {
   }
   // ---------------------------------------------------------------- toll plazas, rest areas, filling stations
   _stops(found) {
-    const meets = this.others.flatMap((r) => r.meet.filter((m) => m.how !== 'free').map((m) => m.s)), L = this.len, S = this.stops = [], block = [...this.tunnels, ...this.bridges], hit = (a, b) => block.some(([x, y]) => y > a && x < b) || this.villages.some((v) => v.s1 > a && v.s0 < b) || S.some((q) => q.s + q.r > a && q.s - q.r < b) || this.crossings.some((c) => (c.a > a && c.a < b) || (c.b > a && c.b < b)) || meets.some((m) => m > a && m < b);
+    const meets = this.others.flatMap((r) => r.meet.filter((m) => m.how !== 'free').map((m) => m.s)), L = this.len, S = this.stops = [], block = [...this.tunnels, ...this.bridges], hit = (a, b) => block.some(([x, y]) => y > a && x < b) || this.villages.some((v) => v.s1 > a && v.s0 < b) || S.some((q) => q.s + q.r > a && q.s - q.r < b) || this.crossings.some((c) => (c.a > a && c.a < b) || (c.b > a && c.b < b)) || meets.some((m) => m > a && m < b), streets = this.others.flatMap((r) => (r.city ? r.meet.filter((m) => m.how === 'level').map((m) => ({ s: m.s, side: m.end ? m.side : 0, big: /^(trunk|primary|secondary|tertiary)$/.test(r.cls) })) : [])).sort((p, q) => p.s - q.s), towny = new Set(streets.map((m) => m.s));
     // the free spot nearest to where it really is; r: half its length, kr / kl: sharpest bend to the right / left it stands
     const spot = (s, r, reach, kr, kl = kr) => { let best = null; for (let o = 0; o <= reach && best === null; o += 20) for (const q of o ? [s - o, s + o] : [s]) { if (q - r < 40 || q + r > L - 40 || hit(q - r, q + r)) continue; let ok = true; for (let u = q - r; u <= q + r && ok; u += 15) { const k = this.curvature(u); if (-k > kr || k > kl) ok = false; } if (ok) { best = q; break; } } return best; };
     const add = (kind, s, name) => { let r = { toll: 170, rest: 185, fuel: 85, gantry: 12 }[kind]; let q = kind === 'gantry' ? (hit(s - 12, s + 12) ? null : s) : spot(s, r, { toll: 420, rest: 700, fuel: 260 }[kind], kind === 'toll' ? 1 / 260 : kind === 'rest' ? 1 / 200 : 1 / 130, kind === 'toll' ? 1 / 260 : 1 / 110); if (q === null && kind === 'toll') { r = 90; q = spot(s, r, 520, 1 / 110); } if (q === null) return false; S.push({ kind, s: q, r, name: (name || '').slice(0, 34) }); return true; };
+    // A filling station in a town stands between the side streets, wherever there are so many of them that no place is left without: a small lane on its
+    // own side is closed for it, a real street is not, and what lies across the road does not matter. Its yard is smaller, too.
+    const hard = meets.filter((m) => !towny.has(m)), station = (s, name) => {
+      const small = this.urb(s) > 0.35, r = small ? 58 : 85; let best = null; for (let q = s - 280; q <= s + 280; q += 10) {
+        if (q - r < 40 || q + r > L - 40 || block.some(([x, y]) => y > q - r && x < q + r) || this.villages.some((v) => v.s1 > q - r && v.s0 < q + r) || S.some((e) => e.s + e.r > q - r && e.s - e.r < q + r) || this.crossings.some((c) => (c.a > q - r && c.a < q + r) || (c.b > q - r && c.b < q + r)) || hard.some((m) => m > q - r && m < q + r)) continue;
+        let c = Math.abs(q - s); for (const m of streets) if (m.side <= 0 && Math.abs(m.s - q) < r + 6) c += m.big ? 900 : Math.abs(m.s - q) < r - 14 ? 130 : 60; if (c > 860 || (best && c >= best.c)) continue; let k = 0; for (let u = q - r; u <= q + r; u += 15) k = Math.max(k, Math.abs(this.curvature(u))); if (k > 1 / (small ? 90 : 120)) continue; best = { c, s: q };
+      } if (!best) return false; S.push({ kind: 'fuel', s: best.s, r, small, name: (name || '').slice(0, 34) }); return true;
+    };
     const near = (found || []).map((f) => ({ ...f, ...this.near(f.at) })), mot = (s) => this.lay(this.motw, s) > 0.5, clear = (kinds, s, gap) => !S.some((q) => kinds.includes(q.kind) && Math.abs(q.s - s) < gap);
     // toll plazas: a row of booths across the road
     const T = near.filter((f) => f.kind === 'toll' && f.d < 48).sort((a, b) => a.s - b.s), rows = []; for (const f of T) { const r = rows[rows.length - 1]; if (r && f.s - r[r.length - 1].s < 260) r.push(f); else rows.push([f]); }
@@ -222,16 +230,20 @@ export class Route {
     // rest areas (on a motorway every filling station is part of one); those on the far carriageway of a divided road belong to the others
     const R = near.filter((f) => (f.kind === 'rest' || (f.kind === 'fuel' && mot(f.s))) && f.d < 400 && (f.side < 0 || !(mot(f.s) || this.lay(this.divd, f.s) > 0.5))).sort((a, b) => a.s - b.s || (a.kind === 'rest' ? -1 : 1));
     for (const f of R) if (clear(['rest'], f.s, 1500)) add('rest', f.s, R.find((q) => q.kind === 'rest' && q.name && Math.abs(q.s - f.s) < 700)?.name || f.name);
-    for (const f of near.filter((q) => q.kind === 'fuel' && !mot(q.s) && q.d < 160).sort((a, b) => a.d - b.d)) if ((f.side < 0 || this.lay(this.divd, f.s) < 0.5) && clear(['fuel', 'rest'], f.s, 1300)) add('fuel', f.s, f.name);
+    for (const f of near.filter((q) => q.kind === 'fuel' && !mot(q.s) && q.d < 160).sort((a, b) => a.d - b.d)) if ((f.side < 0 || this.lay(this.divd, f.s) < 0.5) && clear(['fuel', 'rest'], f.s, this.urb(f.s) > 0.35 ? 600 : 1300)) station(f.s, f.name);
     // nothing known about stops at all: at sensible distances
-    if (!found) for (let s = 14000; s < L - 6000; s += mot(s) ? 34000 : 19000) add(mot(s) ? 'rest' : 'fuel', s);
+    if (!found) for (let s = 14000; s < L - 6000; s += mot(s) ? 34000 : 19000) mot(s) ? add('rest', s) : station(s, '');
     S.sort((a, b) => a.s - b.s); this.stopsKnown = !!found;
     S.push(...placeViews(this, (a, b) => hit(a, b) || this.others.some((r) => r.meet.some((m) => m.s > a - 40 && m.s < b + 40)))); S.sort((a, b) => a.s - b.s);
   }
   stopNear(s, pad = 0) { const S = this.stops; let a = 0, b = S.length; while (a < b) { const m = (a + b) >> 1; if (S[m].s + S[m].r + pad < s) a = m + 1; else b = m; } const q = S[a]; return q && s > q.s - q.r - pad ? q : null; }
   plaza(s) { const q = this.stopNear(s); return q && q.kind === 'toll' ? 1 - ss(30, q.r - 4, Math.abs(s - q.s)) : 0; }
   view(s) { const q = this.stopNear(s); return q && q.kind === 'view' ? q : null; }
-  lot(s) { const q = this.stopNear(s); if (!q) return 0; const d = Math.abs(s - q.s); return q.kind === 'rest' ? 40 * (1 - ss(85, 175, d)) : q.kind === 'fuel' ? 25 * (1 - ss(34, 80, d)) : 0; }
+  lot(s) { const q = this.stopNear(s); if (!q) return 0; const d = Math.abs(s - q.s); return q.kind === 'rest' ? 40 * (1 - ss(85, 175, d)) : q.kind === 'fuel' ? (q.small ? 17.5 * (1 - ss(24, 54, d)) : 25 * (1 - ss(34, 80, d))) : 0; }
+  // is the median open here, for a street that crosses or a place to turn round?
+  medianOpen(s) {
+    const G = (this._mo ??= (() => { const O = []; for (const g of this.gaps || []) { if (this.lay(this.motw, g.s) > 0.3 || this.inTunnel(g.s, 14) || [...this.bridges].some(([a, b]) => g.s > a - 14 && g.s < b + 14) || this.lot(g.s) > 1) continue; const l = O[O.length - 1]; if (l && g.s - g.w < l[1] + 9) l[1] = Math.max(l[1], g.s + g.w); else O.push([g.s - g.w, g.s + g.w]); } return O; })()); let a = 0, b = G.length; while (a < b) { const m = (a + b) >> 1; if (G[m][1] < s) a = m + 1; else b = m; } return !!G[a] && s >= G[a][0];
+  }
   // everything about the cross-section at s; el/er: edge of the asphalt, hl/hr: the barrier, left and right
   sec(s, o = {}) {
     o.v = this.village(s); o.p = this.plaza(s); o.mot = this.lay(this.motw, s); o.nar = (1 - this.lay(this.wide, s)) * (1 - ss(0, 0.5, o.p)); o.dv = this.lay(this.divd, s) * (1 - ss(0, 0.05, o.v)) * (1 - ss(0, 0.3, o.p)); o.lot = this.lot(s);

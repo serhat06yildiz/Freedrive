@@ -291,7 +291,7 @@ function straightW(s) {
 }
 export function layout(s, o = {}) {
   if (RT) {
-    RT.sec(s, o); o.stone = o.v; o.l3 = Math.min(1, Math.max(0, o.lan - 2)) * (1 - o.p); o.l4 = Math.min(1, Math.max(0, o.lan - 3)) * (1 - o.p); o.uni = RT.lay(RT.uniw, s) * (1 - o.v); o.coast = o.snowy = o.lay = o.urb = o.city = o.uW = o.fkO = o.fkSide = 0; o.sT = o.sE = o.sR = o.kind = null;
+    RT.sec(s, o); o.stone = o.v; o.l3 = Math.min(1, Math.max(0, o.lan - 2)) * (1 - o.p); o.l4 = Math.min(1, Math.max(0, o.lan - 3)) * (1 - o.p); o.uni = RT.lay(RT.uniw, s) * (1 - o.v); o.gap = o.mh > 0.55 && RT.medianOpen(s) ? 1 : 0; o.coast = o.snowy = o.lay = o.urb = o.city = o.uW = o.fkO = o.fkSide = 0; o.sT = o.sE = o.sR = o.kind = null;
     o.eL = o.eR = o.e; o.rL = o.hl; o.rR = o.hr; o.n = o.l4 > 0.9 ? 4 : o.l3 > 0.9 ? 3 : o.nar > 0.35 ? 1 : 2; return o;
   }
   const m = motorNear(s);
@@ -939,7 +939,7 @@ export class Canyon {
     const road = (ly) => ly.p < 0.3;
     // centre: double yellow on the two-way road, opening out into yellow median edge lines on divided stretches
     for (const sg of [1, -1]) {
-      solid((ly) => sg * Math.max(0.13, ly.mh - 0.25), L.yellow, (ly) => road(ly) && ly.nar < 0.6 && !(ly.uni > 0.5));
+      solid((ly) => sg * Math.max(0.13, ly.mh - 0.25), L.yellow, (ly) => road(ly) && ly.nar < 0.6 && !(ly.uni > 0.5) && !ly.gap);
       if (sg > 0) dashed(() => 0, L.white, (ly) => road(ly) && ly.nar < 0.6 && ly.uni > 0.5);
       // coast road: white double line in the middle, yellow edge lines; the village street has no paint at all
       solid(() => sg * 0.12, L.white, (ly) => ly.nar >= 0.6 && ly.stone < 0.5 && !(ly.uni > 0.5));
@@ -1272,7 +1272,7 @@ export class Canyon {
     const yr = this.yRef, C = RT.city, ly = layout(L.s, this._lyC || (this._lyC = {})), sg = L.d >= 0 ? 1 : -1, a = Math.abs(L.d), h = sg > 0 ? ly.rL : ly.rR, on = this._on(L) && (yr === undefined || Math.abs(this.yAt(L.s) - yr) < 3.2), b = C.hit(cx, cz, r), th = this.th[Math.min(this.th.length - 1, L.k)], X = Math.cos(th) * sg, Z = -Math.sin(th) * sg;
     if (!on || a > h + 1.3) { if (b) return b; const st = C.street(cx, cz, yr ?? null, 4.6); if (st && st.q.br) { const o = Math.abs(st.lat) + r - (st.q.w - 0.35), g = Math.sign(st.lat); if (o > 0 && o < r + 0.8) return [-st.q.cs * g, st.q.sn * g, o]; } else if (st && st.q.r.city && st.t > 0.5) { const g = Math.sign(st.lat), i = Math.floor(st.q.i + st.al / 8), f = C.fence(st.q.r, i, g); if (f) { const a0 = st.q.r.hw + WALK + 0.35, a1 = a0 + (f === 2 ? 0.24 : 0.85), q = Math.abs(st.lat); if (q < (a0 + a1) / 2) { if (q + r > a0) return [-st.q.cs * g, st.q.sn * g, q + r - a0]; } else if (q - r < a1) return [st.q.cs * g, -st.q.sn * g, a1 - q + r]; } } return null; }
     if (b) return b; const free = RT.soft(L.s) || streetOpen(RT, L.s, sg); if (!free && a > h) return h + r - a > 0 ? [X, Z, h + r - a] : null; if (!free) return undefined;
-    if (ly.mh > 0.55 && ly.p < 0.25) { const o = 0.45 + r - a; if (o > 0) return [X, Z, o]; } return null;
+    if (ly.mh > 0.55 && ly.p < 0.25 && !ly.gap) { const o = 0.45 + r - a; if (o > 0) return [X, Z, o]; } return null;
   }
   // off the route? what street one is on, and which way it is back
   _where(x, z, L) {
@@ -1288,7 +1288,7 @@ export class Canyon {
   wallDist(x, z) {
     const L = this.locate(x, z); if (RT && RT.city && (this.off || RT.soft(L.s))) return 6; const ly = layout(L.s, this._lyW || (this._lyW = {})), sg = L.d >= 0 ? 1 : -1;
     let d = (sg > 0 ? ly.rL : ly.rR) - Math.abs(L.d);
-    if (ly.mh > 0.55 && ly.p < 0.25) d = Math.min(d, Math.abs(L.d) - 0.45);
+    if (ly.mh > 0.55 && ly.p < 0.25 && !ly.gap) d = Math.min(d, Math.abs(L.d) - 0.45);
     return d;
   }
   // outer walls follow the road width (and open around a rest area); a divided road adds the median barrier
@@ -1312,7 +1312,7 @@ export class Canyon {
       if (this.ix) { const p = this.at(L.s, sg * (sg > 0 ? ly.rL : ly.rR)); if (this.ix.railOpen(p[0], p[2], p[1])) return null; }
       return [-Math.cos(th) * sg, Math.sin(th) * sg, over];
     }
-    if (ly.mh > 0.55 && ly.p < 0.25) { const o2 = 0.45 + r - Math.abs(L.d); if (o2 > 0) return [Math.cos(th) * sg, -Math.sin(th) * sg, o2]; }
+    if (ly.mh > 0.55 && ly.p < 0.25 && !ly.gap) { const o2 = 0.45 + r - Math.abs(L.d); if (o2 > 0) return [Math.cos(th) * sg, -Math.sin(th) * sg, o2]; }
     if (ly.urb > 0.5) {
       // town blocks: rectangles in (s, d) — the front row has side streets every 48 m, the back row is continuous
       const a = Math.abs(L.d) - ly.eL, fx = Math.sin(th), fz = Math.cos(th), lx = Math.cos(th) * sg, lz = -Math.sin(th) * sg;

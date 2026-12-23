@@ -19,8 +19,8 @@ export async function makeRoute(from, to, onStep) {
   if (km < 1.5) throw new RouteError('near', 'Bu iki yer birbirine çok yakın.');
   let a = 0, b = 0; const show = () => onStep(`Dağlar, deniz ve kasabalar indiriliyor… ${Math.round((a + b) * 50)}%`, 0.08 + (a + b) * 0.36);
   const n = tilesAlong(shape.coords, 12, 1500).length; void n;
-  const [land, map] = await Promise.all([fetchLand(shape.coords, (i, m) => { a = i / m; show(); }, { pad: 1500 }), fetchMap(shape.coords, (i, m) => { b = i / m; show(); }, { areas: false, mainOnly: true }).catch((e) => { console.warn('harita', e); b = 1; return null; })]);
-  onStep('Gişeler, tesisler ve benzinlikler aranıyor…', 0.8); const stops = await fetchStops(shape.coords, (i, m) => onStep(`Gişeler, tesisler ve benzinlikler aranıyor… ${Math.round(i / m * 100)}%`, 0.8 + 0.05 * i / m)).catch((e) => { console.warn('tesis', e); return null; });
+  const [land, map] = await Promise.all([fetchLand(shape.coords, (p) => { a = p; show(); }, { pad: 1500 }), fetchMap(shape.coords, (p) => { b = p; show(); }, { areas: false, mainOnly: true }).catch((e) => { console.warn('harita', e); b = 1; return null; })]);
+  onStep('Gişeler, tesisler ve benzinlikler aranıyor…', 0.8); const stops = await fetchStops(shape.coords, (p) => onStep(`Gişeler, tesisler ve benzinlikler aranıyor… ${Math.round(p * 100)}%`, 0.8 + 0.05 * p)).catch((e) => { console.warn('tesis', e); return null; });
   onStep('Yol kuruluyor…', 0.86); await nextPaint(); tidyStore();
   let seed = 7; for (const c of from.name + to.name) seed = (seed * 31 + c.charCodeAt(0)) % 9973;
   const r = new Route({ from, to, shape, land, map, stops, seed: seed / 100 }); r.noMap = !map; return r;

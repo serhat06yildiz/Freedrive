@@ -6,6 +6,7 @@ import { buildScenic, SEA } from './scenic.js';
 import { buildSide, closures, openAt, covered, streetOpen } from './sideroads.js';
 import { mats as urbanMats } from './urban.js';
 import { WALK } from './city.js';
+import { mats as houseMats } from './houses.js';
 import { powerLine, radarIn } from './scenery.js';
 import { buildView, viewSigns, viewWarm } from './views.js';
 import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, Bucket, SIGNS, buildPlaza, buildRest, canvasTex, fuelIcon, tree } from './highway.js';
@@ -65,7 +66,13 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
     yield 'rail';
   }
   // ---- divided road and motorway: the concrete median
-  for (const [r0, r1] of runs((s) => { const l = cy.lyK(Math.round(s / DS) + cy.k0); return l.mh > 0.55 && l.p < 0.25; })) cy._ribbon(k0, r0, r1, 0, [[0.03, -0.42], [0.28, -0.3], [0.82, -0.11], [0.82, 0.11], [0.28, 0.3], [0.03, 0.42]], L.concrete);
+  // (in a town a kerb with a clipped hedge on it), open where a street or a place to turn round crosses it
+  const mid = (s) => { const l = cy.lyK(Math.round(s / DS) + cy.k0); return l.mh > 0.55 && l.p < 0.25 && !l.gap ? (rt.soft(s) ? 2 : 1) : 0; }, hedge = [], tops = [];
+  for (const [r0, r1] of runs((s) => mid(s) === 1)) cy._ribbon(k0, r0, r1, 0, [[0.03, -0.42], [0.28, -0.3], [0.82, -0.11], [0.82, 0.11], [0.28, 0.3], [0.03, 0.42]], L.concrete);
+  for (const [r0, r1] of runs((s) => mid(s) === 2)) { cy._ribbon(k0, r0, r1, 0, [[0.02, -0.62], [0.17, -0.6], [0.17, 0.6], [0.02, 0.62]], L.concrete); cy._ribbon(k0, r0, r1, 0, [[0.16, -0.36], [0.62, -0.39], [0.86, -0.3], [0.9, 0], [0.86, 0.3], [0.62, 0.39], [0.16, 0.36]], hedge); }
+  for (let r = 0; r < CH; r++) { const s = cy.sAt(k0 + r); for (const e of [-1, 1]) { const m = mid(s); if (!m || mid(s + e * DS) || s < 4 || s > rt.len - 4) continue; tops.push([s + (e < 0 ? 0 : DS), e, m]); } }
+  for (const [s, e, m] of tops) { cy._box(L.concrete, s + e * 0.3, 0, m === 2 ? 1.24 : 0.86, m === 2 ? 0.17 : 0.55, 0.7, 0); const l = cy.lyK(Math.round((s + e * 6) / DS) + cy.k0); if (l.gap) { cy._box(L.post, s, 0, 0.09, 2.5, 0.09, 0); keepRight(cy, grp, s, e); } }
+  if (hedge.length) { const g = merge(hedge), p = g.attributes.position, n = p.count, col = new Float32Array(n * 3), uv = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const k = 0.85 + 0.2 * Math.sin(p.getX(i) * 0.9 + p.getZ(i) * 0.7); col[i * 3] = 0.29 * k; col[i * 3 + 1] = 0.37 * k; col[i * 3 + 2] = 0.19 * k; uv[i * 2] = (p.getX(i) + p.getZ(i)) / 2.2; uv[i * 2 + 1] = p.getY(i) / 1.1; } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); add(g, houseMats(cy).leaf, false); }
   add(cy._lot(k0), M.road, false, 2);
   // ---- bridges: a deck with parapets, on piers down to whatever is below
   for (const [r0, r1] of runs((s) => rt.onBridge(s))) {
@@ -108,6 +115,11 @@ function* tunnel(cy, rt, grp, k0, s0, s1, runs, add) {
   }
 }
 
+// the blue disc on the nose of a median: pass on the right
+function keepRight(cy, grp, s, e) {
+  const t = canvasTex('sagdan', 128, 128, (g, w) => { g.clearRect(0, 0, w, w); g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.fillStyle = '#1a55a8'; g.beginPath(); g.arc(64, 64, 57, 0, 7); g.fill(); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 13; g.beginPath(); g.moveTo(38, 36); g.lineTo(78, 78); g.stroke(); g.beginPath(); g.moveTo(94, 94); g.lineTo(88, 56); g.lineTo(56, 88); g.fill(); }), p = cy.at(s, 0), m = new THREE.Mesh(new THREE.CircleGeometry(0.36, 20), signMat(t)); m.position.set(p[0] + Math.sin(p[3]) * e * 0.07, p[1] + 2.2, p[2] + Math.cos(p[3]) * e * 0.07); m.rotation.y = p[3] + (e > 0 ? 0 : Math.PI); m.userData.c = [p[0], p[2]]; grp.add(m);
+}
+
 // ---------------------------------------------------------------- filling stations
 // the tall sign at the way in, readable from far off
 function totem(cy, grp, s, name) {
@@ -116,15 +128,15 @@ function totem(cy, grp, s, name) {
   for (const r of [0, Math.PI]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 5), signMat(t)); f.position.set(0, 6.6, r ? -0.18 : 0.18); f.rotation.y = r; o.add(f); } o.userData.c = [p[0], p[2]]; grp.add(o); (grp.userData.statics ||= []).push({ x: p[0], z: p[2], r: 1, name: 'Tabela' });
 }
 function filling(cy, grp, q) {
-  const m = signMats(cy), S = grp.userData.statics || (grp.userData.statics = []), s = q.s, l = cy.layout(s), din = -(l.eR + 0.6), dF = din - 9, dM = -(l.rR - 4.2);
+  const m = signMats(cy), S = grp.userData.statics || (grp.userData.statics = []), s = q.s, l = cy.layout(s), din = -(l.eR + 0.6), sm = q.small, dF = din - (sm ? 7.4 : 9), dM = -(l.rR - (sm ? 3.6 : 4.2)), sS = s + (sm ? 21 : 2);
   const put = (s1, d, f) => { const o = new THREE.Group(), p = cy.at(s1, d), b = new Bucket(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3]; f(b); b.flush(o); o.userData.c = [p[0], p[2]]; grp.add(o); return o; }, stop = (s1, d, r, name) => { const p = cy.at(s1, d); S.push({ x: p[0], z: p[2], r, name }); };
   put(s, dF, (b) => { b.box(m.canopy, 11, 0.8, 19, 0, 5.2, 0); b.box(m.green, 11.1, 0.32, 19.1, 0, 4.92, 0); b.box(m.under, 10, 0.04, 17, 0, 4.74, 0); for (const z of [-6.5, 6.5]) b.box(m.steel, 0.42, 4.9, 0.42, 0, 2.45, z); b.box(m.white, 1.3, 0.2, 15, 0, 0.1, 0); for (const z of [-4, 0, 4]) { b.box(m.pump, 0.7, 1.7, 1.0, 0, 1.05, z); b.box(m.green, 0.72, 0.3, 1.02, 0, 1.75, z); } });
   for (const z of [-7, -5.5, -4, -2, 0, 2, 4, 5.5, 7]) stop(s + z, dF, 0.7, 'Pompa');
-  const sh = put(s + 2, dM, (b) => { b.box(m.wall, 6, 3.8, 15, 0, 1.9, 0); b.box(m.canopy, 7.2, 0.4, 16, 0.4, 4, 0); b.box(m.glassLit, 0.1, 2.5, 12, 3.02, 1.4, 0); for (let z = -6; z <= 6; z += 2.4) b.box(m.steel, 0.12, 2.6, 0.1, 3.07, 1.4, z); });
+  const sh = put(sS, dM, (b) => { b.box(m.wall, 6, 3.8, 15, 0, 1.9, 0); b.box(m.canopy, 7.2, 0.4, 16, 0.4, 4, 0); b.box(m.glassLit, 0.1, 2.5, 12, 3.02, 1.4, 0); for (let z = -6; z <= 6; z += 2.4) b.box(m.steel, 0.12, 2.6, 0.1, 3.07, 1.4, z); });
   const f = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.7), signMat(canvasTex('fuelshop', 768, 60, (g, w, h) => { g.fillStyle = GREEN; g.fillRect(0, 0, w, h); text(g, 'MARKET  ·  ÇAY  ·  WC', w / 2, 32, 36); }))); f.position.set(4.02, 4.0, 0); f.rotation.y = Math.PI / 2; sh.add(f);
-  for (let z = -7; z <= 7; z += 1.6) stop(s + 2 + z, dM + 2.6, 0.9, 'Market');
-  for (const z of [-26, 27]) { put(s + z, dM + 1, (b) => tree(b, m, 0, 0, 0, 0.85)); stop(s + z, dM + 1, 0.4, 'Ağaç'); put(s + z * 0.8, din - 3.5, (b) => { b.box(m.steel, 0.14, 7, 0.14, 0, 3.5, 0); b.box(m.steel, 1.6, 0.1, 0.1, -0.7, 7, 0); b.box(cy.mats.lampHead, 0.6, 0.12, 0.3, -1.3, 6.92, 0); }); }
-  totem(cy, grp, s - 38, q.name);
+  for (let z = -7; z <= 7; z += 1.6) stop(sS + z, dM + 2.6, 0.9, 'Market');
+  for (const z of sm ? [-20] : [-26, 27]) { put(s + z, dM + 1, (b) => tree(b, m, 0, 0, 0, 0.85)); stop(s + z, dM + 1, 0.4, 'Ağaç'); put(s + z * 0.8, din - 3.5, (b) => { b.box(m.steel, 0.14, 7, 0.14, 0, 3.5, 0); b.box(m.steel, 1.6, 0.1, 0.1, -0.7, 7, 0); b.box(cy.mats.lampHead, 0.6, 0.12, 0.3, -1.3, 6.92, 0); }); }
+  totem(cy, grp, s - (sm ? 27 : 38), q.name);
 }
 
 // ---------------------------------------------------------------- signs

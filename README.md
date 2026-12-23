@@ -46,7 +46,7 @@ Kök klasördeki oyuna dokunmaz; yalnızca `models/` klasörünü ve simgeleri o
 
 - `atmos.js` hava, akan zaman, lambalar; `farland.js` ufuktaki gerçek dağlar, uzak kasaba ışıkları, ot; `scenery.js` elektrik hatları, rüzgâr gülleri, radarlar
 - `wonders.js` sürüler, tekneler, balonlar, yamaç paraşütü, uçak
-- `houses.js` binaların türü, kat sayısı ve görünüşü; `city.js` şehir ve kasabaların gerçek sokakları, binaları, rotaya dönüş yolu, sokak araçları (veri `route-data.js` içindeki `fetchCity` ile rota kurulurken iner); `pickmap.js` haritadan yer seçme
+- `houses.js` binaların türü, kat sayısı ve görünüşü (kat sayısı: önce haritadaki değer, sonra aynı sitenin ikiz blokları, sonra uydu yüzey modeli `fetchSurface` + çevredeki bilinen binalar, en son binanın şekli); `city.js` şehir ve kasabaların gerçek sokakları, binaları, rotaya dönüş yolu, sokak araçları (veri `route-data.js` içindeki `fetchCity` ile rota kurulurken iner); `pickmap.js` haritadan yer seçme
 - `views.js` deniz, göl ve vadi tarafındaki manzara cepleri; `walk.js` arabadan inip yürüme; `album.js` telefonda saklanan fotoğraflar
 - `journey.js` para, görevler, yakıt, ceza, rozetler, seyahat defteri, sesli yol tarifi, otopilot; `radio.js` telefonda üretilen müzik
 - Damga: `cd yeni && node ../src/stamp.mjs`

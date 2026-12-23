@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { TX, TY } from './route-data.js';
 import { covered } from './sideroads.js';
 import { mats as urbanMats, SHOPS } from './urban.js';
-import { boxOf, read, parts, dress, mats as houseMats } from './houses.js';
+import { boxOf, read, parts, dress, told, nameBoard, mats as houseMats } from './houses.js';
 import { scenicMats } from './scenic.js';
 
 const ST = 8, G = 24, hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -21,7 +21,11 @@ export class City {
     this.rt = rt; this.raw = raw; this.ground = raw.ground || new Map(); this.cov = new Map(); this.kn = new Map(); this.W = new Map(); this.cnt = new Map(); this.B = []; this.grid = new Map();
     const abs = (l) => { const p = rt.toWorld(l); return [p[0] + rt.ox, p[1] + rt.oz]; };
     for (const b of raw.buildings) this._add(b.ring.map(abs), b.h, b.y0);
-    for (const p of raw.pois) { const [x, z] = abs(p.at); let best = null, bd = 26; for (const b of this.around(x, z, 1)) { const d = this._dist(b, x, z); if (d < bd && b.area > (p.kind === 'cami' ? 60 : 200)) { bd = d; best = b; } } if (best) best.kind = p.kind; }
+    // what stands on the map as a sign belongs to the building under it: of several the weightier one, and a supermarket or a shop makes no building of a big one, but many shops do
+    const RANK = { market: 1, cami: 2, okul: 3, avm: 4, hastane: 5 }; for (const p of raw.pois) {
+      const [x, z] = abs(p.at), wide = p.kind === 'avm' || p.kind === 'hastane'; let best = null, bd = 1e9; for (const b of this.around(x, z, wide ? 3 : 1)) { const d = this._dist(b, x, z); if (d > (wide ? 45 : 26) || b.area < (p.kind === 'cami' ? 60 : 200)) continue; const c = wide ? Math.max(0, d) - Math.sqrt(b.area) * 0.6 : d; if (c < bd) { bd = c; best = b; } } if (!best) continue;
+      if (p.kind === 'dukkan' || p.kind === 'market') best.shops = (best.shops || 0) + 1; if (p.kind === 'dukkan' || (p.kind === 'market' && best.area > 2600) || (RANK[best.kind] || 0) >= RANK[p.kind]) continue; best.kind = p.kind; best.name = (p.name || '').trim().slice(0, 40); }
+    for (const b of this.B) if (!b.kind && b.shops > 5 && b.area > 4000) b.kind = 'avm';
     raw.names = raw.names.map((n) => ({ name: n.name, line: n.line.map(abs) }));
   }
   _add(P, h, y0 = 0, made = false) {
@@ -52,7 +56,33 @@ export class City {
 
   // ---------------------------------------------------------------- once the streets are laid (sideroads.js)
   finish() {
-    const rt = this.rt; this.R = rt.others.filter((r) => r.city); this._names(); this._clear(); this._fill(); this._nav(); this._cells();
+    const rt = this.rt; this.R = rt.others.filter((r) => r.city); this._names(); this._clear(); this._fill(); this._twins(); this._trust(); this._nav(); this._cells();
+  }
+  // Blocks of the same outline standing close together were built as one estate: they get one height and one look
+  _twins() {
+    const G = new Map(), C = 110, L = this.B.filter((b) => !b.kind && !b.made && b.area > 110 && b.area < 1600 && b.box.w > 8); for (const b of L) { const k = Math.floor(b.cx / C) * 100003 + Math.floor(b.cz / C), g = G.get(k); if (g) g.push(b); else G.set(k, [b]); }
+    for (const b of L) {
+      if (b.tw) continue; const i0 = Math.floor(b.cx / C), j0 = Math.floor(b.cz / C), l = [b]; let p = told(b.h);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of G.get((i0 + i) * 100003 + j0 + j) || []) { if (q === b || q.tw || Math.abs(q.box.w - b.box.w) > 0.7 || Math.abs(q.box.l - b.box.l) > 1.1 || Math.abs(q.area - b.area) > b.area * 0.05 || Math.hypot(q.cx - b.cx, q.cz - b.cz) > C) continue; const r = told(q.h); if (p && r && Math.abs(p.m - r.m) > 1.6) continue; p ||= r; l.push(q); }
+      if (l.length > 2) { const o = { B: l, fl: p ? p.fl || Math.max(1, Math.round(p.m / 3.05)) : 0 }; for (const q of l) { q.tw = o; q.gs = b.seed; } }
+    }
+  }
+  // How high the houses round a building are on average, by the satellites' surface model. The ground there: a plane through what the model says of the open
+  // places round about, some hundred metres each way. What lies above it is spread over the share that is built on (the outlines, blurred as the model is). [metres, how far off that may be], or null
+  _shares() {
+    const U = this.share = new Map(), rt = this.rt; for (const b of this.B) { if (b.made) continue; const B = b.box, n = Math.max(1, Math.round(B.l / 8)), m = Math.max(1, Math.round(B.w / 8)), P = []; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const u = (i + 0.5) / n * B.l - B.l / 2, v = (j + 0.5) / m * B.w - B.w / 2, um = (B.u0 + B.u1) / 2 + u, vm = (B.v0 + B.v1) / 2 + v, X = um * B.ux - vm * B.uz, Z = um * B.uz + vm * B.ux; if (n * m < 3 || b.area > 0.85 * B.A || this._dist(b, X, Z) < 1) P.push([X, Z]); } if (!P.length) P.push([b.cx, b.cz]);
+      for (const [X, Z] of P) { const q = rt.pl.from([-X, Z]), x = TX(q[0], 14) * 128 - 0.5, y = TY(q[1], 14) * 128 - 0.5, i0 = Math.round(x), j0 = Math.round(y), px = this.px ??= 40075016.7 * Math.cos(q[1] * Math.PI / 180) / 16384 / 128, a = b.area / P.length / (px * px); let w = 0; const K = []; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const e = Math.exp(-((i0 + i - x) ** 2 + (j0 + j - y) ** 2) / 2.42); K.push(e); w += e; } let k = 0; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const I = i0 + i, J = j0 + j, c = (I >> 7) * 65536 + (J >> 7); let t = U.get(c); if (!t) U.set(c, t = new Float32Array(16384)); t[(J & 127) * 128 + (I & 127)] += a * K[k++] / w; } } }
+  }
+  _seen(b) {
+    if (b.sn !== undefined) return b.sn; const up = this.raw.up; b.sn = null; if (!up) return null; if (!this.share) this._shares(); const q = this.rt.pl.from([-b.cx, b.cz]), i0 = Math.round(TX(q[0], 14) * 128 - 0.5), j0 = Math.round(TY(q[1], 14) * 128 - 0.5), V = (i, j) => { const t = this.share.get((i >> 7) * 65536 + (j >> 7)); return t ? t[(j & 127) * 128 + (i & 127)] : 0; }, h0 = up(i0, j0); if (h0 !== h0) return null;
+    let W = 0, W2 = 0, x = 0, y = 0, h = 0, xx = 0, xy = 0, yy = 0, xh = 0, yh = 0; const O = []; for (let j = -16; j <= 16; j += 2) for (let i = -16; i <= 16; i += 2) { const v = V(i0 + i, j0 + j) / 0.05, w = Math.exp(-(i * i + j * j) / 98 - v * v); if (w < 1e-4) continue; const z = up(i0 + i, j0 + j) - h0; if (z !== z) continue; W += w; W2 += w * w; x += w * i; y += w * j; h += w * z; xx += w * i * i; xy += w * i * j; yy += w * j * j; xh += w * i * z; yh += w * j * z; O.push(w, i, j, z); }
+    if (W < 0.6 || O.length < 40) return null; x /= W; y /= W; h /= W; xx = xx / W - x * x + 0.5; yy = yy / W - y * y + 0.5; xy = xy / W - x * y; xh = xh / W - x * h; yh = yh / W - y * h; const D = xx * yy - xy * xy, a = (xh * yy - yh * xy) / D, c = (yh * xx - xh * xy) / D, G = (i, j) => h + a * (i - x) + c * (j - y); let E = 0; for (let k = 0; k < O.length; k += 4) E += O[k] * (O[k + 3] - G(O[k + 1], O[k + 2])) ** 2; const s2 = E / W, free = Math.max(1.5, W * W / W2), lever = 1 + (x * x * yy + y * y * xx - 2 * x * y * xy) / D;
+    let u = 0, v = 0, w = 0; for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { const z = up(i0 + i, j0 + j) - h0; if (z !== z) continue; const e = Math.exp(-(i * i + j * j) / 12.5); w += e; u += e * (z - G(i, j)); v += e * V(i0 + i, j0 + j); } if (v / w < 0.03) return null; return (b.sn = [u / v, Math.sqrt(s2 * lever / free + s2 / 9) * w / v]);
+  }
+  // how far to believe it: against the buildings whose height the map does know
+  _trust() {
+    this.sure = 0; this.ratio = 1; if (!this.raw.up) return; const K = this.B.filter((b) => b.area > 90 && b.area < 6000 && (told(b.h)?.m || 0) > 5.5), step = Math.max(1, Math.floor(K.length / 260)), S = []; for (let i = 0; i < K.length; i += step) { const v = this._seen(K[i]); if (v && v[0] > 4 && v[1] < v[0] * 0.6) S.push([Math.min(80, told(K[i].h).m), v[0]]); }
+    this.sure = 0.8; const N = S.length; if (N > 11) { const R = S.map(([m, v]) => m / v).sort((a, b) => a - b); this.ratio = Math.min(1.8, Math.max(0.6, R[N >> 1])) ** (N / (N + 25)); const mean = (k) => S.reduce((s, q) => s + q[k], 0) / S.length, a = mean(0), b = mean(1); let ab = 0, aa = 0, bb = 0; for (const [m, v] of S) { ab += (m - a) * (v - b); aa += (m - a) ** 2; bb += (v - b) ** 2; } const r = ab / Math.sqrt(aa * bb + 1e-9); this.corr = r; if (Math.sqrt(aa / N) > 4) this.sure = r < 0.15 && N > 70 ? 0.15 : Math.min(1, Math.max(0.5, 0.45 + 0.75 * r)); } this.checked = S.length;
   }
   _names() {
     const H = new Map(), C = 40; for (const n of this.raw.names) for (let i = 1; i < n.line.length; i++) { const a = n.line[i - 1], b = n.line[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(L / 14)); for (let k = 0; k <= m; k++) { const x = a[0] + (b[0] - a[0]) * k / m, z = a[1] + (b[1] - a[1]) * k / m, q = Math.floor(x / C) * 100003 + Math.floor(z / C), l = H.get(q); const e = [x, z, n.name]; if (l) l.push(e); else H.set(q, [e]); } }
@@ -80,9 +110,10 @@ export class City {
   // what a building probably is, and how high, from its shape and its surroundings (houses.js)
   kind(b) {
     if (b.fl) return b; const rt = this.rt, i0 = Math.floor(b.cx / 50), j0 = Math.floor(b.cz / 50); let a = 0, n = 0, c = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const o = this.cov.get((i0 + i) * 100003 + j0 + j); if (o) { a += o[0]; n += o[1]; } }
-    const known = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of this.kn.get((Math.floor(b.cx / 200) + i) * 100003 + Math.floor(b.cz / 200) + j) || []) if (q !== b && Math.hypot(q.cx - b.cx, q.cz - b.cz) < 240 && q.area > b.area * 0.5 && q.area < b.area * 2 && Math.abs(q.box.w - b.box.w) < 6) known.push(Math.max(1, Math.round(q.h / 3.1)));
+    const known = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of this.kn.get((Math.floor(b.cx / 200) + i) * 100003 + Math.floor(b.cz / 200) + j) || []) if (q !== b && Math.hypot(q.cx - b.cx, q.cz - b.cz) < 240 && q.area > b.area * 0.5 && q.area < b.area * 2 && Math.abs(q.box.w - b.box.w) < 6) known.push(told(q.h).fl || Math.max(1, Math.round(q.h / 3.05)));
     for (const p of rt.places) if (p.kind === 'city' || p.kind === 'town') { const w = p.w ??= rt.toWorld(p.at); c = Math.max(c, 1 - ss(900, p.kind === 'city' ? 6000 : 1500, Math.hypot(w[0] + rt.ox - b.cx, w[1] + rt.oz - b.cz))); }
-    read(b, { cover: Math.min(0.8, a / 62500), n, known, centre: c, works: this.land(b.cx, b.cz, 2), public: this.land(b.cx, b.cz, 1) }); b.parts = parts(b); return b;
+    const T = b.tw, same = T ? T.fl : 0; let seen = null; if (this.sure && !same && !told(b.h) && !b.made && b.area > 60) { if (T) { if (T.sn === undefined) { const st = Math.max(1, Math.floor(T.B.length / 9)), V = T.B.filter((_, i) => i % st === 0).map((q) => this._seen(q)).filter(Boolean).sort((x, y) => x[0] - y[0]); T.sn = V[V.length >> 1] || null; } seen = T.sn; } else seen = this._seen(b); }
+    read(b, { same, seen: seen ? seen[0] * this.ratio : 0, off: seen ? seen[1] * this.ratio : 99, sure: this.sure, cover: Math.min(0.8, a / 62500), n, known, centre: c, works: this.land(b.cx, b.cz, 2), public: this.land(b.cx, b.cz, 1) }); b.parts = parts(b); return b;
   }
   // along the pavement, plot by plot: 0 open, 1 hedge, 2 low wall, 3 wall with a hedge on it
   fence(r, i, sg) {
@@ -98,7 +129,7 @@ export class City {
     for (const r of R) { const n = r.x.length; for (let i = 0; i < n; i++) { const end = i === 0 || i === n - 1, far = end ? 9.5 : 5.8, best = new Map(); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const g of cells.get((Math.floor(r.x[i] / C) + u) * 100003 + Math.floor(r.z[i] / C) + v) || []) { const q = R[own[g]]; if (q === r) continue; const j = g - q.g0, d = Math.hypot(q.x[j] - r.x[i], q.z[j] - r.z[i]); if (d > far || Math.abs(q.y[j] - r.y[i]) > 2.4) continue; const b = best.get(q); if (!b || d < b[0]) best.set(q, [d, g]); } for (const [, g] of best.values()) link(r.g0 + i, g); } }
     this.links = LN; const H = [], up = (d, g) => { let i = H.length; H.push([d, g]); while (i) { const p = (i - 1) >> 1; if (H[p][0] <= H[i][0]) break; [H[p], H[i]] = [H[i], H[p]]; i = p; } }, pop = () => { const t = H[0], l = H.pop(); if (H.length) { H[0] = l; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= H.length) break; if (c + 1 < H.length && H[c + 1][0] < H[c][0]) c++; if (H[i][0] <= H[c][0]) break; [H[c], H[i]] = [H[i], H[c]]; i = c; } } return t; };
     const put = (g, d, to, s) => { if (d < D[g]) { D[g] = d; nx[g] = to; S[g] = s; up(d, g); } };
-    for (const r of R) { for (const m of r.meet) if (m.how === 'level') put(r.g0 + m.i, m.end && m.side > 0 && rt.lay(rt.divd, m.s) > 0.4 ? 500 : 0, -2, m.s); if (r.tip) put(r.g0 + r.tip.i, 0, -2, r.tip.s); }
+    for (const r of R) { for (const m of r.meet) if (m.how === 'level') put(r.g0 + m.i, m.end && m.side > 0 && rt.lay(rt.divd, m.s) > 0.4 && !rt.medianOpen(m.s) ? 500 : 0, -2, m.s); if (r.tip) put(r.g0 + r.tip.i, 0, -2, r.tip.s); }
     while (H.length) { const [d, g] = pop(); if (d > D[g]) continue; const r = R[own[g]], i = g - r.g0; if (i > 0) put(g - 1, d + ST, g, S[g]); if (i < r.x.length - 1) put(g + 1, d + ST * (r.one ? 6 : 1), g, S[g]); for (const q of LN.get(g) || []) put(q, d + 6, g, S[g]); }
   }
   // from a spot on a street: { d: metres to the route, aim: a world point some way along, s: where one gets back on }
@@ -150,21 +181,22 @@ export class City {
     const rail = (k, r, i, d0, d1, h0, h1, c, sg0 = 0) => { const B = buf(k), a = Math.min(d0, d1), b = Math.max(d0, d1); for (const [u, v, hu, hv, s] of [[a, a, h0, h1, 0.8], [a, b, h1, h1, 1], [b, b, h1, h0, 0.86]]) { for (const f of [i, i + 1]) for (const [d, h] of [[u, hu], [v, hv]]) { const p = P(r, f, d, h > 0.8 && k === 'leaf' ? h + 0.16 * hash((r.x[f] + rt.ox) * 0.9 + sg0) : h); B.p.push(p[0], p[1], p[2]); B.u.push(f * ST / 2.2, (h + Math.abs(d)) / 1.1); B.c.push(c[0] * s, c[1] * s, c[2] * s); } B.i.push(B.n, B.n + 1, B.n + 2, B.n + 1, B.n + 3, B.n + 2); B.n += 4; } };
     for (const [r, i] of c.S) for (const sg of [1, -1]) { const f = this.fence(r, i, sg); if (!f) continue; const d = r.hw + WALK + 0.35, g = 0.85 + 0.3 * hash(i * 3.1 + r.id), stone = [0.66, 0.62, 0.55], leaf = [0.3 * g, 0.37 * g, 0.2 * g]; if (f === 1) rail('leaf', r, i, sg * d, sg * (d + 0.75), -0.3, 0.85, leaf); else { rail('plain', r, i, sg * d, sg * (d + 0.24), -0.5, f === 2 ? 0.95 : 0.55, stone); if (f === 3) rail('leaf', r, i, sg * (d + 0.26), sg * (d + 0.85), -0.3, 1.15, leaf); } if (++done % 24 === 0) yield; }
     // ---- buildings
-    const HM = houseMats(cy), region = rt.med > 0.5 ? 'ak' : rt.wet > 0.5 ? 'ka' : 'ic';
+    const MT0 = {}, HM = houseMats(cy), region = rt.med > 0.5 ? 'ak' : rt.wet > 0.5 ? 'ka' : 'ic';
     for (const b of c.B) {
       this.kind(b); const here = (V) => V.map((p) => [p[0] - rt.ox, p[1] - rt.oz]), level = (Q) => { let lo = 1e9, hi = -1e9; for (const p of Q) { const y = rt.ground(p[0], p[1], 6); lo = Math.min(lo, y); hi = Math.max(hi, y); } return [lerp(lo, hi, 0.7) + 0.1, lo]; };
       if (b.kind === 'cami') { const Q = here(b.P), [y0, lo] = level(Q); this._mosque(b, Q, y0, lo - 1.2, buf); if (++done % 6 === 0) yield; continue; }
-      const front = this._front(b), o = { front, shops: !!(front && front.big && b.area > 90), nb: vn(b.cx / 170, b.cz / 170), region, SIGNS: SHOPS.length, dist: this._dist(b, b.cx, b.cz) };
+      const front = this._front(b), o = { front, shops: !!(front && front.big && b.area > 90), nb: vn(b.cx / 170, b.cz / 170), region, SIGNS: SHOPS.length, dist: this._dist(b, b.cx, b.cz), board: null };
+      if (b.name && (b.kind === 'avm' || b.kind === 'okul' || b.kind === 'hastane')) { const n = Math.floor(b.seed * 5), k = 'ad:' + b.name + n; if (MT0[k] || (MT0[k] = nameBoard(b.name, n))) o.board = k; }
       if (b.parts) b.parts.forEach((q, i) => { const Q = here(q.P), [y0, lo] = level(Q); dress(buf, { ...b, P: q.P, fl: q.fl, H: q.H, part: i, last: i === b.parts.length - 1, area: b.area / b.parts.length }, Q, y0, lo, { ...o, dist: -3 }); }); else { const Q = here(b.P), [y0, lo] = level(Q); dress(buf, b, Q, y0, lo, o); }
       if (++done % 3 === 0) yield;
     }
     // ---- to the graphics chip
-    const MT = { road: [M.road, { order: 2 }], pave: [U.pave, { order: 2, near: 420 }], dirt: [M.gravel, { order: 2, near: 420 }], white: [M.paintW, { order: 3, near: 160 }], concrete: [M.concrete, { shadow: true }], post: [M.post, { near: 260 }], lampHead: [M.lampHead, { near: 420 }], pool: [M.pool, { near: 300 }], fac0: [HM.F[0], { shadow: true }], fac1: [HM.F[1], { shadow: true }], fac2: [HM.F[2], { shadow: true }], fac3: [HM.F[3], { shadow: true }], plain: [HM.plain, { shadow: true }], leaf: [HM.leaf, { near: 260 }], shop: [U.shop, { near: 420 }], sign: [U.sign, { near: 260 }], tile: [T.tile, {}] }, out = [];
-    for (const [k, b] of K) { if (!b.i.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(k === 'dirt' ? b.c.map((v, i) => v * [1.05, 0.96, 0.8][i % 3]) : b.c, 3)); g.setIndex(b.i); g.computeVertexNormals(); g.computeBoundingSphere(); out.push([g, ...MT[k]]); yield; }
+    const MT = { road: [M.road, { order: 2 }], pave: [U.pave, { order: 2, near: 420 }], dirt: [M.gravel, { order: 2, near: 420 }], white: [M.paintW, { order: 3, near: 160 }], concrete: [M.concrete, { shadow: true }], post: [M.post, { near: 260 }], lampHead: [M.lampHead, { near: 420 }], pool: [M.pool, { near: 300 }], fac0: [HM.F[0], { shadow: true }], fac1: [HM.F[1], { shadow: true }], fac2: [HM.F[2], { shadow: true }], fac3: [HM.F[3], { shadow: true }], pan: [HM.pan, { shadow: true }], rib: [HM.rib, { shadow: true }], plain: [HM.plain, { shadow: true }], leaf: [HM.leaf, { near: 260 }], shop: [U.shop, { near: 420 }], sign: [U.sign, { near: 260 }], tile: [T.tile, {}] }, out = [];
+    for (const [k, b] of K) { if (!b.i.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(k === 'dirt' ? b.c.map((v, i) => v * [1.05, 0.96, 0.8][i % 3]) : b.c, 3)); g.setIndex(b.i); g.computeVertexNormals(); g.computeBoundingSphere(); out.push([g, ...(MT[k] || [MT0[k], { near: 420 }])]); yield; }
     return out;
   }
   // the street a building faces: its direction from the building, and whether it is one with shops
-  _front(b) { if (b.fr !== undefined) return b.fr; const rt = this.rt, x = b.cx - rt.ox, z = b.cz - rt.oz, C = rt.cells2; let d = 45 * 45, o = null; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of C.get((Math.floor(x / 48) + i) * 100003 + Math.floor(z / 48) + j) || []) { const e = (q.x - x) ** 2 + (q.z - z) ** 2; if (e < d) { d = e; o = q; } } if (!o) return (b.fr = null); const l = Math.sqrt(d) || 1; return (b.fr = { nx: (o.x - x) / l, nz: (o.z - z) / l, big: ['primary', 'secondary', 'tertiary'].includes(o.r.cls) }); }
+  _front(b) { if (b.fr !== undefined) return b.fr; const rt = this.rt, x = b.cx - rt.ox, z = b.cz - rt.oz, C = rt.cells2; const reach = b.r > 30 ? 45 + b.r : 45, m = Math.ceil(reach / 48); let d = reach * reach, o = null; for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (const q of C.get((Math.floor(x / 48) + i) * 100003 + Math.floor(z / 48) + j) || []) { const e = (q.x - x) ** 2 + (q.z - z) ** 2; if (e < d) { d = e; o = q; } } if (!o) return (b.fr = null); const l = Math.sqrt(d) || 1; return (b.fr = { nx: (o.x - x) / l, nz: (o.z - z) / l, big: ['primary', 'secondary', 'tertiary'].includes(o.r.cls) }); }
   _mosque(b, Q, y0, dn, buf) {
     const rt = this.rt, B = buf('plain'), n = Q.length, H = Math.min(9, 4.5 + Math.sqrt(b.area) * 0.18), w = [0.86, 0.84, 0.78], cx = b.cx - rt.ox, cz = b.cz - rt.oz, quad = (p, q, ya, yb, k = 1) => { B.p.push(p[0], ya, p[1], p[0], yb, p[1], q[0], ya, q[1], q[0], yb, q[1]); B.u.push(0, 0, 0, 0, 0, 0, 0, 0); for (let i = 0; i < 4; i++) B.c.push(w[0] * k, w[1] * k, w[2] * k); B.i.push(B.n, B.n + 1, B.n + 2, B.n + 2, B.n + 1, B.n + 3); B.n += 4; };
     for (let i = 0; i < n; i++) quad(Q[i], Q[(i + 1) % n], dn, y0 + H); const o = B.n; for (const p of Q) { B.p.push(p[0], y0 + H, p[1]); B.u.push(0, 0); B.c.push(0.7, 0.68, 0.62); } for (const f of THREE.ShapeUtils.triangulateShape(Q.map((p) => new THREE.Vector2(p[0], p[1])), [])) B.i.push(o + f[0], o + f[2], o + f[1]); B.n += n;
@@ -210,6 +242,8 @@ export class StreetCars {
     if (!onIt) for (const k of [0.9, 1.7, 2.4]) { const o = own(c.f + c.dir * k); if (o && Math.hypot(o.s !== undefined ? rt.pos(o.s)[0] - me.x : 99, rt.pos(o.s)[1] - me.z) < 16 + me.speed * 2.6 && me.speed > 0.6) { want = Math.min(want, Math.max(0, (k - 0.75) * ST * 0.6)); break; } }
     if (c.stuck > 5 && pd > 6) c.go = 4; c.go = Math.max(0, (c.go || 0) - dt); if (c.x < 1e8) { if (!(onIt && pd > 6.5) && !(c.go > 0 && pd > 5.4)) ahead(me.x, me.z, 2.1); if (!(c.go > 0)) for (const o of this.M) if (o !== c && o.x < 1e8) ahead(o.x, o.z, 1.6); if (!(c.go > 0)) for (const o of this.P) if (o.x < 1e8) ahead(o.x, o.z, 1.15); }
     const left = (c.dir > 0 ? n - 1 - c.f : c.f) * ST; if (left < 14) want = Math.min(want, 4.5); c.v += Math.max(-7 * dt, Math.min(2.2 * dt, want - c.v)); c.stuck = c.v < 0.3 ? (c.stuck || 0) + dt : 0; if (c.stuck > 14 && Math.hypot(c.x - me.x, c.z - me.z) > 50) { c.r = null; return; }
+    // nose to nose with him on his road: out of his way, backwards
+    if (onIt && c.stuck > 2.5 && pd < 7 && me.speed < 0.8) c.back = 6; if (c.back > 0) { c.back -= dt; c.v = -1.9; if (!onIt && pd > 6.4) { c.back = 0; c.v = 0; } if (c.f - c.dir * 0.05 <= 0 || c.f - c.dir * 0.05 >= n - 1) { c.back = 0; c.v = 0; } }
     c.f += c.dir * c.v * dt / ST;
     if (c.f <= 0 || c.f >= n - 1) {      // the end of this street: on into one that joins it, or round and back
       const g = r.g0 + (c.f <= 0 ? 0 : n - 1), O = (city.links.get(g) || []).map((q) => [city.R[city.of[q]], q]).filter(([R]) => R.cls !== 'trunk' && R.cls !== 'motorway' && !R.ramp), e = O[Math.floor(Math.random() * O.length)]; if (!e) { if (Math.hypot(c.x - me.x, c.z - me.z) > 70) { c.r = null; return; } c.dir = -c.dir; c.f = Math.min(n - 1.01, Math.max(0.01, c.f)); if (r.one) { c.r = null; return; } } else { const [R, q] = e, i = q - R.g0; c.dir = R.one ? 1 : i < 2 ? 1 : i > R.x.length - 3 ? -1 : Math.random() < 0.5 ? 1 : -1; if (R.one && i > R.x.length - 3) { c.r = null; return; } c.r = R; c.f = Math.min(R.x.length - 1.01, Math.max(0.01, i)); c.mix = 1; c.mx = c.x; c.mz = c.z; c.mp = c.psi; }
