@@ -6,9 +6,11 @@ import { sprout, settle } from './flora.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const GREEN = '#0d6b3c', BLUE = '#1c4f9e';
-const texCache = new Map();
+// The pictures of signs are kept for the next sign of the same kind, but only the last few dozen: a long road has hundreds.
+const texCache = new Map(), KEEP = 56;
 export function canvasTex(key, w, h, draw) {
-  if (texCache.has(key)) return texCache.get(key);
+  const old = texCache.get(key); if (old) { texCache.delete(key); texCache.set(key, old); return old; }
+  if (texCache.size >= KEEP) { const [k, t] = texCache.entries().next().value; texCache.delete(k); matCache.get(t)?.dispose(); matCache.delete(t); t.dispose(); }
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;

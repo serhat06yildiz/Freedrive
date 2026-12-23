@@ -1003,7 +1003,7 @@ export class Canyon {
     for (const q of g.userData.crowd || []) if (q.id >= 0) { this.crowd.remove(q.id); q.id = -1; }
     for (const c of g.children.filter((c) => c.userData.parked)) g.remove(c);      // parked cars share the traffic models
     g.traverse((o) => {
-      if (o.isInstancedMesh) o.dispose();                                          // its per-instance buffers are not part of the geometry
+      if (o.userData.flora) this.flora.drop(o); else if (o.isInstancedMesh) o.dispose();                                          // its per-instance buffers are not part of the geometry
       if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
       const mp = o.material && o.material.map; if (mp && mp.userData && mp.userData.c) { mp.dispose(); o.material.dispose(); }
     });
