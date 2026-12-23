@@ -26,7 +26,7 @@ const RISE = [[2, 1], [5, 1.8], [7, 2.4], [9, 3.6], [11, 4.6], [14, 5], [17, 5.6
 export const risen = (h) => { for (let i = 1; i < RISE.length; i++) if (h < RISE[i][0]) { const [a, p] = RISE[i - 1], [b, r] = RISE[i]; return p + (r - p) * Math.max(0, h - a) / (b - a); } return 38; };
 // b: { P, area, h (metres, 5 = nobody knows), kind (from a sign on the map), seed }; q: { cover: share of the ground built on round about,
 // n: how many buildings that is, known: storeys of such buildings near by, same: storeys of its twins, seen: how high the houses about here are as a satellite saw them, off: how far
-// off that may be, sure: how far to believe it at all, centre 0..1, guess: metres as the newer satellites have it, 0 if they do not, works: 1 industry, 0.7 offices, 0.5 shops, public: what the land is used for }
+// off that may be, sure: how far to believe it at all, centre 0..1, guess: metres as the newer satellites have it, 0 if they do not, other: storeys by the older way without them, works: 1 industry, 0.7 offices, 0.5 shops, public: what the land is used for }
 export function read(b, q) {
   const B = b.box, a = b.area, w = B.w, asp = B.l / Math.max(1, B.w), full = a / B.A, s = b.gs ?? b.seed, T0 = told(b.h) || (q.same ? { fl: q.same, m: q.same * 3.05 } : null), big = a > 1500 && w > 26 && full > 0.55, trade = q.works > 0.8 ? 3 : q.works > 0.6 ? 2 : q.works > 0.35 ? 1 : 0; let t, f;
   if (b.kind === 'okul' || b.kind === 'hastane' || (q.public > 0.5 && a > 260)) { t = 'okul'; f = b.kind === 'hastane' && a > 1500 ? 5 : a > 2500 ? 3 : 3 + Math.floor(s * 2); }
@@ -54,7 +54,7 @@ export function read(b, q) {
     const h = FH[t] || 3.05; f = T0.fl ? T0.fl : Math.max(1, Math.round(T0.m / h)); if (t === 'avm') f = Math.min(f, T0.fl ? 5 : 6); if (t === 'depo') f = Math.min(f, 2); if (t === 'okul') f = Math.min(f, 10); if (t === 'sundurma' || t === 'kulube') f = Math.min(f, 2);
   } else if (q.guess > 0) {
     // the satellites' guess, a little of what the shape suggests, and the houses near by that are known to the map
-    let n = Math.exp(0.8 * Math.log(risen(q.guess)) + 0.2 * Math.log(Math.max(1, f))); if (q.known.length > 1) n = Math.exp(0.45 * Math.log(n) + 0.55 * Math.log(q.known.slice().sort((x, y) => x - y)[q.known.length >> 1])); b.why = 'uydu2';
+    let n = Math.exp(0.8 * Math.log(risen(q.guess)) + 0.2 * Math.log(Math.max(1, f))); if (q.known.length > 1) n = Math.exp(0.45 * Math.log(n) + 0.55 * Math.log(q.known.slice().sort((x, y) => x - y)[q.known.length >> 1])); if (q.other) n = Math.exp(0.65 * Math.log(n) + 0.35 * Math.log(q.other)); b.why = 'uydu2';
     if (t === 'depo' && n >= 5 && !say) t = 'ofis'; if (t === 'avm' && !b.kind && !say && q.guess > 24) t = trade ? 'ofis' : 'apt';
     if (t === 'avm') f = b.kind === 'market' ? Math.min(2, Math.max(1, Math.round(q.guess / 7))) : Math.max(1, Math.min(5, Math.round(q.guess / FH.avm))); else if (t === 'depo') f = q.guess > 10.5 ? 2 : 1; else if (t === 'okul') f = Math.max(1, Math.min(b.kind === 'hastane' ? 12 : 7, Math.round(n * 3.05 / FH.okul))); else if (t === 'dukkan') f = n > 2.7 ? 2 : 1; else if (t === 'kulube' || t === 'sundurma') f = 1;
     else {

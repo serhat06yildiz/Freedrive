@@ -129,7 +129,9 @@ export class City {
     for (const p of rt.places) if (p.kind === 'city' || p.kind === 'town') { const w = p.w ??= rt.toWorld(p.at); c = Math.max(c, 1 - ss(900, p.kind === 'city' ? 6000 : 1500, Math.hypot(w[0] + rt.ox - b.cx, w[1] + rt.oz - b.cz))); }
     const T = b.tw, same = T ? T.fl : 0; let seen = null; if (this.sure && !same && !told(b.h) && !b.made && b.area > 60) { if (T) { if (T.sn === undefined) { const st = Math.max(1, Math.floor(T.B.length / 9)), V = T.B.filter((_, i) => i % st === 0).map((q) => this._seen(q)).filter(Boolean).sort((x, y) => x[0] - y[0]); T.sn = V[V.length >> 1] || null; } seen = T.sn; } else seen = this._seen(b); }
     if (T && T.g === undefined) { const V = T.B.map((q) => q.g).filter((v) => v > 0).sort((x, y) => x - y); T.g = V.length > 1 ? V[V.length >> 1] : 0; }      // the blocks of an estate are guessed one by one but are all the same
-    read(b, { same, guess: (T && T.g) || b.g || 0, seen: seen ? seen[0] * this.ratio : 0, off: seen ? seen[1] * this.ratio : 99, sure: this.sure, cover: Math.min(0.8, a / 62500), n, rural: n < 9 && !told(b.h) && this.w(b.cx - rt.ox, b.cz - rt.oz) < 0.3, inn: b.biz?.some((z) => z.c === 'otel'), known, centre: c, works: this.land(b.cx, b.cz, 2), public: this.land(b.cx, b.cz, 1) }); b.parts = parts(b); return b;
+    const q = { same, guess: (T && T.g) || b.g || 0, seen: seen ? seen[0] * this.ratio : 0, off: seen ? seen[1] * this.ratio : 99, sure: this.sure, cover: Math.min(0.8, a / 62500), n, rural: n < 9 && !told(b.h) && this.w(b.cx - rt.ox, b.cz - rt.oz) < 0.3, inn: b.biz?.some((z) => z.c === 'otel'), known, centre: c, works: this.land(b.cx, b.cz, 2), public: this.land(b.cx, b.cz, 1) };
+    if (q.guess > 0 && this.raw.up) { read(b, { ...q, guess: 0 }); q.other = b.fl; }      // what the older way says, to be weighed with the newer
+    read(b, q); b.parts = parts(b); return b;
   }
   // along the pavement, plot by plot: 0 open, 1 hedge, 2 low wall, 3 wall with a hedge on it
   fence(r, i, sg) {
