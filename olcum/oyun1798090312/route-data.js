@@ -231,12 +231,13 @@ export async function findPlace(q) {
   q = q.trim(); if (q.length < 2) return [];
   // names in English, and what the player's own language calls a place (Selanik finds Thessaloniki)
   const own = (navigator.language || 'en').slice(0, 2).toLowerCase(), langs = [...new Set(['en', own, ...(/[ğışĞİŞ]/.test(q) ? ['tr'] : [])])];
+  const home = langs.includes('tr') && own !== 'tr' ? 'TR' : (navigator.language || '').slice(3, 5).toUpperCase() || { tr: 'TR', it: 'IT', fr: 'FR', de: 'DE', es: 'ES', pt: 'PT', pl: 'PL', el: 'GR' }[own];
   try {
     const A = await Promise.allSettled(langs.map((l) => getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=${q.length < 6 ? 60 : 20}&language=${l}&format=json`, { timeout: 9000 })));
     if (A.every((a) => a.status === 'rejected')) throw A[0].reason;
     const M = new Map(), fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').toLowerCase(), f = fold(q.split(',')[0].trim());
-    A.forEach((a, k) => (a.value?.results || []).forEach((r, i) => { const o = M.get(r.id) || { r, at: i + k * 0.1, hit: 0 }; if (fold(r.name) === f) o.hit = Math.max(o.hit, r.name.toLowerCase() === q.toLowerCase() ? 2 : 1); o.at = Math.min(o.at, i + k * 0.1); M.set(r.id, o); }));
-    const R = [...M.values()].sort((a, b) => (b.hit - a.hit) || (a.hit ? (b.r.population || 0) - (a.r.population || 0) : a.at - b.at)).slice(0, 8);
+    A.forEach((a, k) => (a.value?.results || []).forEach((r, i) => { const o = M.get(r.id) || { r, at: i + k * 0.1, hit: 0 }; if (fold(r.name) === f) o.hit = Math.max(o.hit, Math.log10(10 + (r.population || 0)) + (r.name.toLowerCase() === q.toLowerCase() ? 0.5 : 0) + (r.country_code === home ? 1.5 : 0)); o.at = Math.min(o.at, i + k * 0.1); M.set(r.id, o); }));
+    const R = [...M.values()].sort((a, b) => (b.hit - a.hit) || (a.at - b.at)).slice(0, 8);
     if (R.length) return R.map(({ r }) => ({ name: r.name, where: [r.admin2 !== r.name && r.admin2, r.admin1 !== r.name && r.admin1, r.country].filter(Boolean).join(', '), cc: r.country_code, at: [r.longitude, r.latitude] }));
   } catch (e) { if (e.kind !== 'network' && e.kind !== 'http' && e.kind !== 'timeout' && e.kind !== 'limit') throw e; }
   const d = await getJson(`https://photon.komoot.io/api/?limit=8&lang=en&q=${encodeURIComponent(q)}`, { timeout: 9000 });

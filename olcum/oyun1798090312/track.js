@@ -244,7 +244,7 @@ export class Track {
         c.save(); c.translate(128, j * 256 + 128); c.rotate(Math.PI / 2);
         c.fillStyle = bg; c.fillRect(-128, -128, 256, 256);
         c.fillStyle = fg; c.globalAlpha = 0.18; c.fillRect(-128, 70, 256, 14); c.globalAlpha = 1;
-        c.font = `900 ${txt.length > 8 ? 44 : 58}px "Exo 2", Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.font = `900 ${txt.length > 8 ? 44 : 58}px Overpass, Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
         c.save(); c.scale(1, 2.2); c.fillText(txt, 0, -2); c.restore();
         c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(-128, -128, 3, 256);
         c.restore();

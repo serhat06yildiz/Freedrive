@@ -3,7 +3,7 @@
 // Meter counts how often an advert was really seen, the way the trade counts it: for a second at a stretch, half of it on the screen, at least
 // 1.5 % of the screen large. The count stays on this device; nothing is sent.
 import * as THREE from 'three';
-import { NAME } from './brand.js';
+import { NAME, WORDW, drawRoad, drawWord } from './brand.js';
 
 const W = 2048, H = 1024;
 // where each format lies in the picture [x, y, w, h], by poster
@@ -15,28 +15,28 @@ const RECT = {
   flat: [0, 1, 2].map((c) => [20 + 60 * c, 952, 40, 40]),       // the bare ground colour
 };
 const POSTERS = [
-  { base: '#0f3a44', ink: '#ffffff', mark: '#ff8a1f', big: [NAME.toLocaleUpperCase('en')], small: 'Drive your own street', road: true },
-  { base: '#ffc31f', ink: '#1a1a1a', mark: '#1a1a1a', big: ['YOUR AD', 'GOES HERE'], high: ['YOUR', 'AD', 'GOES HERE'], small: NAME + ' ad space' },
-  { base: '#a8231c', ink: '#ffffff', mark: '#ffd36b', big: ['TAKE IT SLOW,', 'ENJOY THE VIEW'], high: ['TAKE IT', 'SLOW,', 'ENJOY', 'THE VIEW'], small: NAME },
+  { base: '#10263a', ink: '#ffffff', mark: '#ffc21c', small: 'Drive any road on Earth', word: true },
+  { base: '#ffc21c', ink: '#10263a', mark: '#10263a', big: ['YOUR AD', 'GOES HERE'], high: ['YOUR', 'AD', 'GOES HERE'], small: NAME + ' ad space' },
+  { base: '#1d6b5a', ink: '#ffffff', mark: '#ffc21c', big: ['TAKE IT SLOW,', 'ENJOY THE VIEW'], high: ['TAKE IT', 'SLOW,', 'ENJOY', 'THE VIEW'], small: NAME },
 ];
-const FONT = (px, it = true) => `${it ? 'italic ' : ''}900 ${px}px "Exo 2", system-ui, "Segoe UI", Roboto, Arial, sans-serif`;
+const FONT = (px) => `900 ${px}px Overpass, system-ui, "Segoe UI", Roboto, Arial, sans-serif`;
 
 function fit(g, t, w, px) { g.font = FONT(px); const m = g.measureText(t).width; if (m > w) g.font = FONT(px = px * w / m); return px; }
 function poster(g, [x, y, w, h], P, f) {
   g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); g.fillStyle = P.base; g.fillRect(0, 0, w, h);
-  const tall = f === 'tail', wide = f === 'side' || f === 'bus', L = tall ? w * 0.07 : h * 0.16, tw = tall ? w * 0.86 : f === 'rear' ? w * 0.88 : P.road ? w * 0.6 : w * 0.92;
-  if (P.road) {      // a road running to the horizon, and the sun
-    const cx = tall || f === 'rear' ? w * 0.5 : w * 0.82, hy = tall ? h * 0.36 : f === 'rear' ? h * 0.3 : h * 0.34, r = tall ? w * 0.2 : h * 0.26;
-    g.fillStyle = P.mark; g.beginPath(); g.arc(cx, hy, r, Math.PI, 0); g.fill(); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(wide ? w * 0.64 : 0, hy, w, 2);
-    const yb = tall ? h * 0.5 : f === 'rear' ? h * 0.42 : h, k = tall || f === 'rear' ? w * 0.3 : h * 0.75; g.fillStyle = '#081f25'; g.beginPath(); g.moveTo(cx - 4, hy); g.lineTo(cx + 4, hy); g.lineTo(cx + k, yb); g.lineTo(cx - k, yb); g.fill();
-    g.fillStyle = '#fff'; for (const [a, b] of [[0.12, 0.26], [0.38, 0.58], [0.74, 1]]) { const ya = hy + (yb - hy) * a, yc = hy + (yb - hy) * b, e = k * 0.035; g.beginPath(); g.moveTo(cx - e * a, ya); g.lineTo(cx + e * a, ya); g.lineTo(cx + e * b + 1, yc); g.lineTo(cx - e * b - 1, yc); g.fill(); }
-  } else if (tall) { g.fillStyle = P.mark; g.fillRect(L, h * 0.14, w * 0.2, h * 0.022); }
-  g.textBaseline = 'alphabetic'; g.fillStyle = P.ink; const big = tall && P.high || P.big, n = big.length, top = tall ? (P.road ? h * 0.52 : h * 0.2) : f === 'rear' ? h * (P.road ? 0.44 : 0.12) : h * 0.1, room = (tall ? h * 0.8 : h * 0.72) - top, px = Math.min(room / n / 1.02, tall ? h * 0.23 : h), S = Math.min(...big.map((t) => fit(g, t, tw, px)));
+  const tall = f === 'tail', L = tall ? w * 0.07 : h * 0.16, tw = tall ? w * 0.86 : f === 'rear' ? w * 0.88 : w * 0.92;
+  if (P.word) {      // our own: the wordmark, and on the narrow ones the road above it
+    const nar = tall || f === 'rear', S = (nar ? w * 0.86 : Math.min(w * 0.9, h * 0.5 * WORDW)) / WORDW, x = nar ? w * 0.07 : (w - S * WORDW) / 2, y = tall ? h * 0.64 : f === 'rear' ? h * 0.6 : h * 0.2, q = tall ? h * 0.068 : f === 'rear' ? h * 0.105 : h * 0.17; if (nar) drawRoad(g, w / 2, h * 0.12, h * (tall ? 0.44 : 0.38), P.mark, P.base);
+    drawWord(g, x, y, S, P.ink, P.mark, P.base); g.fillStyle = P.ink; g.textBaseline = 'alphabetic'; g.textAlign = nar ? 'center' : 'left'; g.font = FONT(q).replace('900', '700'); g.fillText(P.small, nar ? w / 2 : x, y + S + q * 1.35); return tag(g, P, w, h, tall);
+  }
+  if (tall) { g.fillStyle = P.mark; g.fillRect(L, h * 0.14, w * 0.2, h * 0.022); }
+  g.textBaseline = 'alphabetic'; g.fillStyle = P.ink; const big = tall && P.high || P.big, n = big.length, top = tall ? h * 0.2 : f === 'rear' ? h * 0.12 : h * 0.1, room = (tall ? h * 0.8 : h * 0.72) - top, px = Math.min(room / n / 1.02, tall ? h * 0.23 : h), S = Math.min(...big.map((t) => fit(g, t, tw, px)));
   let ty = top + (room - S * n * 1.02) / 2; g.font = FONT(S); for (const t of big) { ty += S * 1.02; g.fillText(t, L, ty - S * 0.2); }
-  fit(g, P.small, tw, tall ? h * 0.075 : h * 0.15); g.fillStyle = P.road ? P.mark : P.ink; g.fillText(P.small, L, tall ? h * 0.9 : h * 0.9);
-  // everybody has to be able to tell that it is an advert
-  const q = tall ? h * 0.042 : h * 0.085; g.font = FONT(q, false).replace('900', '700'); g.globalAlpha = 0.85; g.textAlign = 'right'; g.fillStyle = P.ink; g.fillText('Ad', w - q * 0.9, q * 1.7); g.restore();
+  fit(g, P.small, tw, tall ? h * 0.075 : h * 0.15); g.fillStyle = P.ink; g.fillText(P.small, L, tall ? h * 0.9 : h * 0.9);
+  tag(g, P, w, h, tall);
 }
+// everybody has to be able to tell that it is an advert
+function tag(g, P, w, h, tall) { const q = tall ? h * 0.042 : h * 0.085; g.font = FONT(q).replace('900', '700'); g.globalAlpha = 0.85; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillStyle = P.ink; g.fillText('Ad', w - q * 0.9, q * 1.7); g.restore(); }
 
 let shown = true, cv = null, tex = null, mat = null; const BOARDS = [];
 function paint() {

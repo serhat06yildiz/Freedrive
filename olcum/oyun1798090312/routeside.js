@@ -20,7 +20,7 @@ import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, 
 const CH = 50, DS = 2, BLUE = '#1c4f9e', GREEN = '#0d6b3c', WHITE = '#f4f4f0';
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const merge = (l) => (l.length ? mergeGeometries(l) : null);
-const fitText = (g, t, x, y, px, w, align = 'center', col = '#fff') => { let p = px; g.font = `700 ${p}px sans-serif`; while (p > 26 && g.measureText(t).width > w) { p -= 4; g.font = `700 ${p}px sans-serif`; } text(g, t, x, y, p, align, col); };
+const fitText = (g, t, x, y, px, w, align = 'center', col = '#fff') => { let p = px; g.font = `800 ${p}px Overpass, sans-serif`; while (p > 26 && g.measureText(t).width > w) { p -= 4; g.font = `800 ${p}px Overpass, sans-serif`; } text(g, t, x, y, p, align, col); };
 const SIGN = {
   place: (n) => signTex('rplace' + n, 768, 300, WHITE, (g, w, h) => { fitText(g, up(n), w / 2, h / 2 + 4, 120, w - 90, 'center', '#111'); }),
   dist: (L, green) => signTex('rdist' + L.map((l) => l.join('')).join() + green, 768, 130 * L.length + 40, green ? GREEN : BLUE, (g, w) => { L.forEach(([n, k], i) => { fitText(g, up(n), 50, 85 + i * 130, 76, w - 260, 'left'); text(g, String(k), w - 50, 85 + i * 130, 76, 'right'); }); }),

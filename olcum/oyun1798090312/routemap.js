@@ -19,16 +19,16 @@ export function smallMap(g, rt, W, H, X, Z, s, px) {
 }
 // all of it, start to finish, on a canvas of its own
 export function wholeMap(cv, rt, s) {
-  const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight; if (!W) return; cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight; if (!W) return; cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr); const cs = getComputedStyle(cv), C = (n) => cs.getPropertyValue(n).trim(), paper = C('--sea'), ink = C('--ink'), road = '#ffc21c', navy = '#10263a';
   let a = 1e9, b = -1e9, c = 1e9, d = -1e9; const st = Math.max(5, Math.floor(rt.n / 1500)); for (let i = 0; i < rt.n; i += st) { a = Math.min(a, rt.x[i]); b = Math.max(b, rt.x[i]); c = Math.min(c, rt.z[i]); d = Math.max(d, rt.z[i]); }
   const P = 26, k = Math.min((W - 2 * P) / (b - a + 1), (H - 2 * P) / (d - c + 1)), X = (x) => W / 2 - (x - (a + b) / 2) * k, Y = (z) => H / 2 - (z - (c + d) / 2) * k, line = (i0, i1, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; g.beginPath(); for (let i = i0; i < i1; i += st) i === i0 ? g.moveTo(X(rt.x[i]), Y(rt.z[i])) : g.lineTo(X(rt.x[i]), Y(rt.z[i])); g.stroke(); };
-  line(0, rt.n, 'rgba(0,0,0,.45)', 7); line(0, rt.n, '#f2eee9', 3.6); const me = Math.max(0, Math.min(rt.n - 1, Math.round(s / 2))); if (me > st) line(0, me, '#ff5a3c', 3.6);
+  line(0, rt.n, navy, 8); line(0, rt.n, road, 4.4); const me = Math.max(0, Math.min(rt.n - 1, Math.round(s / 2))); if (me > st) line(0, me, '#8fa3ae', 4.4);
   // symbols first where they matter most, and never on top of each other
   const used = [], free = (x, y, r) => used.every((u) => Math.hypot(u[0] - x, u[1] - y) > u[2] + r), at = (q) => { const p = rt.pos(q); return [X(p[0]), Y(p[1])]; };
-  const name = (t, x, y, bold) => { g.font = `${bold ? 800 : 600} ${bold ? 13 : 11.5}px "Exo 2",sans-serif`; const w = g.measureText(t).width, l = x + 9 + w > W - 4 ? x - 9 - w : x + 9; if (!free(l + w / 2, y, w / 2.6)) return; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(18,13,20,.85)'; g.strokeText(t, l, y); g.fillStyle = bold ? '#fff' : 'rgba(255,255,255,.8)'; g.fillText(t, l, y); used.push([l + w / 2, y, w / 2.6]); };
+  const name = (t, x, y, bold) => { g.font = `${bold ? 800 : 600} ${bold ? 13 : 11.5}px Overpass,sans-serif`; const w = g.measureText(t).width, T = [[x + 10, y], [x - 10 - w, y], [x - w / 2, y - 15], [x - w / 2, y + 16]].filter(([a]) => a > 3 && a + w < W - 3), q = T.find(([a, b]) => free(a + w / 2, b, w / 2.6)) || (bold && T[0]); if (!q) return; const l = q[0]; y = q[1]; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = paper; g.strokeText(t, l, y); g.fillStyle = ink; g.fillText(t, l, y); used.push([l + w / 2, y, w / 2.6]); };
   const [x0, y0] = at(0), [x1, y1] = at(rt.len); used.push([x0, y0, 8], [x1, y1, 8]);
   for (const kind of ['toll', 'rest', 'fuel', 'view', 'gantry']) for (const q of rt.stops) if (q.kind === kind) { const [x, y] = at(q.s); if (free(x, y, 8)) { stopIcon(g, kind, x, y, 7.5); used.push([x, y, 8]); } else if (free(x, y, 2)) { g.fillStyle = STOPCOL[kind]; g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); } }
-  for (const [x, y, col] of [[x0, y0, '#fff'], [x1, y1, '#e3242b']]) { g.fillStyle = col; g.strokeStyle = '#120d14'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.stroke(); }
+  for (const [x, y, col] of [[x0, y0, '#fff'], [x1, y1, road]]) { g.fillStyle = col; g.strokeStyle = navy; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.stroke(); }
   name(rt.from.name, x0, y0, true); name(rt.to.name, x1, y1, true); for (const kind of ['city', 'town']) for (const p of rt.places) if (p.kind === kind && p.name !== rt.from.name && p.name !== rt.to.name) { const [x, y] = at(p.s); name(p.name, x, y); }
-  const [mx, my] = at(Math.max(0, s)); g.fillStyle = '#ffcf4a'; g.strokeStyle = '#120d14'; g.lineWidth = 2.5; g.beginPath(); g.arc(mx, my, 7, 0, 7); g.fill(); g.stroke();
+  const [mx, my] = at(Math.max(0, s)); g.fillStyle = '#1e5aa8'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(mx, my, 7, 0, 7); g.fill(); g.stroke();
 }

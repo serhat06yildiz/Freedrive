@@ -84,23 +84,25 @@ export class Trip {
     $('rgo').addEventListener('click', () => this.build()); $('rcont').addEventListener('click', () => { const v = read('fd-route', null); if (v) { this.pick = { from: v.from, to: v.to }; $('rfrom').value = v.from.name; $('rto').value = v.to.name; this.build(v.s); } });
     this.show();
   }
+  // both ends are filled in, and it is not the road that is there now
+  get other() { const r = this.route, P = this.pick; return !!($('rfrom').value.trim() && $('rto').value.trim()) && !(r && P.from?.name === r.from.name && P.to?.name === r.to.name); }
   msg(t, bad) { const m = $('rmsg'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); }
   show() {
-    const ok = $('rfrom').value.trim() && $('rto').value.trim(); $('rgo').disabled = !ok || this.working;
-    const v = read('fd-route', null), c = $('rcont'), r = this.route; c.hidden = !(v && v.s > 400 && !(r && r.from.name === v.from.name && r.to.name === v.to.name)); if (!c.hidden) c.textContent = `Continue ${v.from.name} to ${v.to.name} at km ${Math.round(v.s / 1000)}`;
+    const ok = $('rfrom').value.trim() && $('rto').value.trim(), r = this.route; $('rgo').disabled = !ok || this.working; $('rgo').hidden = !this.other;
+    const v = read('fd-route', null), c = $('rcont'); c.hidden = !(v && v.s > 400 && !(r && r.from.name === v.from.name && r.to.name === v.to.name)); if (!c.hidden) c.textContent = `Continue ${v.from.name} to ${v.to.name} at km ${Math.round(v.s / 1000)}`;
   }
   count(r) { const n = (k) => r.stops.filter((q) => q.kind === k).length, L = [[n('toll'), 'toll'], [n('rest'), 'rest area'], [n('fuel'), 'petrol station'], [n('view'), 'viewpoint']].filter((q) => q[0]).map((q) => q.join(' ') + (q[0] > 1 ? 's' : '')); return L.length ? L.join(', ') + (r.stopsKnown ? '.' : ' (their real places did not load, so they are spread out).') : ''; }
   info(r) { let bends = 0, on = false; for (let s = 0; s < r.len; s += 10) { const k = Math.abs(r.curvature(s)) > 1 / 90; if (k && !on) bends++; on = k; } return `${Math.round(r.len / 1000)} km, ${bends} bends, highest point ${Math.round(r.top)} m. ${this.count(r)}${r.noMap ? ' Towns and woods did not load, so the road is without them.' : ''}`; }
   async build(s = 0) {
-    if (this.working || this.guest()) return; this.working = true; this.show(); this.msg(''); document.activeElement?.blur?.();
+    if (this.working || this.guest()) return false; let made = false; this.working = true; this.show(); this.msg(''); document.activeElement?.blur?.();
     try {
       for (const k of ['from', 'to']) if (!this.pick[k]) {      // a typed name that was not picked from the list: the best match
         const q = $('r' + k).value.trim(); this.busy(`Looking for ${q}…`, 0.01); const R = await findPlace(q); if (!R.length) throw Object.assign(new Error(q), { say: `"${q}" was not found. Check the name or pick it from the list.` }); this.pick[k] = R[0]; $('r' + k).value = R[0].name;
       }
       const { from, to } = this.pick, r = await makeRoute(from, to, this.busy);
-      this.route = r; this.save(s); await this.go(r, s); this.msg(this.info(r));
+      this.route = r; this.save(s); await this.go(r, s); this.msg(this.info(r)); made = true;
     } catch (e) { console.warn('route', e); this.busy(null); this.msg(e.say || reason(e), true); }
-    this.working = false; this.show();
+    this.working = false; this.show(); return made;
   }
   save(s) { const r = this.route; if (r) write('fd-route', { from: r.from, to: r.to, s: Math.round(Math.max(0, s)) }); }
 }

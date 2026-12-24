@@ -32,17 +32,17 @@ export class Tuner {
   country(cc) { this.auto = !cc; this.store.set('fd-radiocc', cc || ''); return this._to(cc || this.road || this.store.get('fd-roadcc', '') || homeCountry()); }
   // the country the car is in now; null: a road that is nowhere. The station goes on at the border like the road does: with one from there
   follow(cc) { if (cc) { this.road = cc; this.store.set('fd-roadcc', cc); } if (this.auto && cc) return this._to(cc); }
-  _to(cc) { if (cc === this.cc && (this.list || this.state === 'load')) { this._local(); return this.load(); } this.cc = cc; this.list = null; this.state = ''; this.on?.(); return this.load().then((L) => { if (this.cc === cc) this._local(); return L; }); }
+  _to(cc) { if (cc === this.cc && (this.list || this.state === 'load')) { this._local(); return this.list; } this.cc = cc; this.list = null; this.state = ''; this.on?.(); return this.load(); }
   // a station from another country is on: change to the one last heard in this country, or to its first
-  _local() { const s = this.s, L = this.list; if (s.mode !== 'live' || s.cc === this.cc || !L) return; const i = L.findIndex((q) => q.id === (this.store.get('fd-radiomem', {}) || {})[this.cc]), on = this.live_ || this.due; if (on) this.live(Math.max(0, i)); else { const q = L[Math.max(0, i)]; this._set({ mode: 'live', id: q.id, name: q.name, url: q.url, cc: this.cc }); } }
+  _local() { const s = this.s, L = this.list; if (s.mode !== 'live' || s.cc === this.cc || !L) return; if (L.some((q) => q.id === s.id)) { this._set({ ...s, cc: this.cc }); return; } const i = L.findIndex((q) => q.id === (this.store.get('fd-radiomem', {}) || {})[this.cc]), on = this.live_ || this.due; if (on) this.live(Math.max(0, i)); else { const q = L[Math.max(0, i)]; this._set({ mode: 'live', id: q.id, name: q.name, url: q.url, cc: this.cc }); } }
   // ---------------------------------------------------------------- the ten stations
   async load() {
-    if (this.list || this.state === 'load') return this.list; const cc = this.cc, had = this.store.get('fd-stations', null); if (had && had.cc === cc && Date.now() - had.t < KEEP && had.list?.length) { this.list = had.list; this.on?.(); return this.list; }
+    if (this.list || this.state === 'load') return this.list; const cc = this.cc, had = this.store.get('fd-stations', null); if (had && had.cc === cc && Date.now() - had.t < KEEP && had.list?.length) { this.list = had.list; this.on?.(); this._local(); return this.list; }
     this.state = 'load'; this.on?.(); let L = null; try {
       let S = []; try { S = [...new Set((await json(ALL + '/json/servers', 5000)).map((q) => 'https://' + q.name))]; } catch { /* the ones known by heart */ } S = [...mix(S), ...mix(SPARE.slice())].filter((v, i, A) => A.indexOf(v) === i).slice(0, 5);
       for (const h of S) { try { const d = await json(`${h}/json/stations/search?countrycode=${cc}&order=clickcount&reverse=true&hidebroken=true&is_https=true&limit=80`); L = this._pick(d); this.host = h; if (L.length) break; } catch { /* the next one */ } }
     } catch { L = null; }
-    if (this.cc !== cc) { this.state = ''; return this.load(); } this.state = L ? (L.length ? '' : 'none') : 'fail'; this.list = L && L.length ? L : null; if (this.list) this.store.set('fd-stations', { cc, t: Date.now(), list: this.list }); this.on?.(); return this.list;
+    if (this.cc !== cc) { this.state = ''; return this.load(); } this.state = L ? (L.length ? '' : 'none') : 'fail'; this.list = L && L.length ? L : null; if (this.list) this.store.set('fd-stations', { cc, t: Date.now(), list: this.list }); this.on?.(); this._local(); return this.list;
   }
   // only what a web page may play, each station once (the directory often has one in several qualities)
   _pick(d) {
@@ -60,7 +60,7 @@ export class Tuner {
   // ---------------------------------------------------------------- sound. start() has to come from a touch
   start() {
     const s = this.s; if (s.mode === 'made') { const a = this.sound?.(); if (!a) return; this.made ??= new Radio(a.ctx, a.master); this.made.tune(s.i); return; } if (s.mode !== 'live' || this.live_) return;
-    if (s.cc !== undefined && s.cc !== this.cc && (this.list || !/fail|none/.test(this.state))) { this.due = true; if (this.list) this._local(); else this.load().then(() => this.due && this._local()); return; } this.due = false;
+    if (s.cc !== undefined && s.cc !== this.cc && (this.list || !/fail|none/.test(this.state))) { this.due = true; if (this.list) this._local(); else this.load(); return; } this.due = false;
     const el = this.el ??= new Audio(), my = ++this.no; this.live_ = true; el.preload = 'none'; this.level(); this.wait = true; const bad = () => { if (my !== this.no) return; this.no++; this._drop(); if (this.list && this.tries < 3) { const i = this.list.findIndex((q) => q.id === s.id); this.say?.(s.name + ' did not open, trying the next one'); this.live(i + 1, this.tries + 1); } else { this.say?.('The radio did not open. Check your connection.'); this._set({ mode: 'off' }); } };
     clearTimeout(this.tm); this.tm = setTimeout(() => { if (my === this.no && this.wait) bad(); }, 14000); el.onplaying = () => { if (my !== this.no || !this.wait) return; this.wait = false; clearTimeout(this.tm); this.tries = 0; this.say?.('♪ ' + s.name); this.on?.(); this._media(s.name); }; el.onerror = () => { if (el.getAttribute('src')) bad(); };
     el.src = s.url; el.play().catch((e) => { if (my !== this.no) return; if (e.name === 'NotAllowedError') { this.no++; this._drop(); this.due = true; } else if (e.name !== 'AbortError') bad(); }); this.on?.();

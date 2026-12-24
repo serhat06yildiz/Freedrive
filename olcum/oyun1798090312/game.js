@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { NAME, setCC } from './brand.js';
+import { drawWord, setCC, WORDW } from './brand.js';
 import { Meter, ADKEY, showAds } from './ads.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -797,27 +797,29 @@ function drawTach() {
   const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, ang = (r) => a0 + (a1 - a0) * Math.min(r, top * 1000) / (top * 1000);
   g.lineWidth = S * 0.05; g.lineCap = 'butt';
   g.strokeStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.arc(cx, cy, R, a0, a1); g.stroke();
-  g.strokeStyle = 'rgba(230,40,40,0.55)'; g.beginPath(); g.arc(cx, cy, R, ang(L - 600), a1); g.stroke();
+  g.strokeStyle = 'rgba(255,74,60,0.6)'; g.beginPath(); g.arc(cx, cy, R, ang(L - 600), a1); g.stroke();
   const rpm = sim.rpm;
-  g.strokeStyle = rpm > L - 600 ? '#ff3b30' : '#fff'; g.beginPath(); g.arc(cx, cy, R, a0, ang(rpm)); g.stroke();
-  g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = `700 ${S * 0.07}px "Exo 2", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.strokeStyle = rpm > L - 600 ? '#ff4a3c' : '#ffc21c'; g.beginPath(); g.arc(cx, cy, R, a0, ang(rpm)); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = `700 ${S * 0.07}px Overpass, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let i = 0; i <= top; i++) { const a = ang(i * 1000); g.fillText(i, cx + Math.cos(a) * R * 0.76, cy + Math.sin(a) * R * 0.76); }
-  g.fillStyle = '#fff'; g.font = `italic 900 ${S * 0.25}px "Exo 2", sans-serif`;
+  g.fillStyle = '#fff'; g.font = `800 ${S * 0.25}px Overpass, sans-serif`;
   g.fillText(Math.round(sim.speed * 3.6), cx, cy + S * 0.02);
-  g.font = `700 ${S * 0.065}px "Exo 2", sans-serif`; g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillText('km/h', cx, cy + S * 0.17);
-  g.font = `italic 900 ${S * 0.13}px "Exo 2", sans-serif`; g.fillStyle = sim.cutting ? '#ff3b30' : '#ffcf4a';
+  g.font = `700 ${S * 0.065}px Overpass, sans-serif`; g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillText('km/h', cx, cy + S * 0.17);
+  g.font = `800 ${S * 0.13}px Overpass, sans-serif`; g.fillStyle = sim.cutting ? '#ff4a3c' : '#ffd35c';
   g.fillText(sim.reverse ? 'R' : String(sim.gear + 1), cx, cy + S * 0.33);
-  g.font = `700 ${S * 0.055}px "Exo 2", sans-serif`; g.fillStyle = 'rgba(255,255,255,0.55)';
-  g.fillText(sim.manual ? 'MANUAL' : 'AUTO', cx, cy - S * 0.2);
+  g.font = `700 ${S * 0.055}px Overpass, sans-serif`; g.fillStyle = 'rgba(255,255,255,0.55)';
+  g.fillText(sim.manual ? 'Manual' : 'Auto', cx, cy - S * 0.2);
   if (physMode === 'real' && tcLevel) {   // traction control lamp: dim when armed, amber flashing when it is cutting
     const on = sim.tcOn && (performance.now() / 90 | 0) % 2;
-    g.font = `800 ${S * 0.06}px "Exo 2", sans-serif`; g.fillStyle = on ? '#ffb020' : 'rgba(255,255,255,0.3)';
+    g.font = `800 ${S * 0.06}px Overpass, sans-serif`; g.fillStyle = on ? '#ffb020' : 'rgba(255,255,255,0.3)';
     g.fillText(tcLevel === 1 ? 'TC S' : 'TC', cx + S * 0.26, cy + S * 0.33);
   }
   if (sim.manual && rpm > L - 550 && !sim.reverse && sim.gear < sim.P.gears.length - 1 && (performance.now() / 70 | 0) % 2) {
     g.fillStyle = '#4dd2ff'; for (const dx of [-0.12, 0, 0.12]) { g.beginPath(); g.arc(cx + dx * S, cy - S * 0.31, S * 0.03, 0, 7); g.fill(); }
   }
 }
+// the car on the small map
+function arrow(g) { g.fillStyle = '#fff'; g.strokeStyle = '#10263a'; g.lineWidth = 2.5; g.lineJoin = 'round'; g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7.5); g.lineTo(0, 4); g.lineTo(-6.5, 7.5); g.closePath(); g.stroke(); g.fill(); }
 function drawMap() {
   const dpr = Math.min(2, devicePixelRatio), W = hudSize.w, H = hudSize.h;
   if (map.width !== W * dpr) { map.width = W * dpr; map.height = H * dpr; }
@@ -826,19 +828,19 @@ function drawMap() {
     if (!track.bb) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < track.N; i++) { a = Math.min(a, track.px[i]); b = Math.max(b, track.px[i]); c = Math.min(c, track.pz[i]); d = Math.max(d, track.pz[i]); } track.bb = [a, b, c, d]; }
     const [x0, x1, z0, z1] = track.bb, sc = Math.min((W - 12) / (x1 - x0), (H - 12) / (z1 - z0));
     const X = (x) => W / 2 - (x - (x0 + x1) / 2) * sc, Z = (z) => H / 2 - (z - (z0 + z1) / 2) * sc;
-    g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3; g.beginPath();
+    g.strokeStyle = '#ffc21c'; g.lineWidth = 3.5; g.beginPath();
     for (let i = 0; i <= track.N; i += 8) { const k = i % track.N; i ? g.lineTo(X(track.px[k]), Z(track.pz[k])) : g.moveTo(X(track.px[k]), Z(track.pz[k])); }
     g.closePath(); g.stroke();
     g.fillStyle = '#fff'; g.fillRect(X(track.px[0]) - 3, Z(track.pz[0]) - 3, 6, 6);
     g.fillStyle = '#4fc3ff';
   for (const r of remotes.values()) if (r.car.root.visible) { g.beginPath(); g.arc(X(r.car.root.position.x), Z(r.car.root.position.z), 3.5, 0, 7); g.fill(); }
   g.save(); g.translate(X(sim.x), Z(sim.z)); g.rotate(sim.psi + Math.PI);
-    g.fillStyle = '#ff3b30'; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(-5, 6); g.closePath(); g.fill(); g.restore();
+    arrow(g); g.restore();
     return;
   }
   canyon.drawMap(g, W, H, { x: sim.x, z: sim.z }, canyon.route ? (canyon.route.city && (canyon.off || canyon.route.urb(canyon.sAt(canyon.ni)) > 0.4) ? 440 : 1100) : isTouch ? 260 : 340);
   g.save(); g.translate(W / 2, H / 2); g.rotate((canyon.route ? 0 : Math.PI) - sim.psi);
-  g.fillStyle = '#ff3b30'; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(-5, 6); g.closePath(); g.fill(); g.restore();
+  arrow(g); g.restore();
 }
 let hudT = 0, hudN = 0, shownT = -1, shownB = -1;
 function updateHud(dt = 1 / 60) {
@@ -1053,7 +1055,8 @@ function weatherSound() {
   if (atm.bolt && running) { const t = T + atm.bolt, s = ctx.createBufferSource(), l = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = rainSnd.b; s.playbackRate.value = 0.3; l.type = 'lowpass'; l.frequency.setValueAtTime(420, t); l.frequency.exponentialRampToValueAtTime(70, t + 3); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.08); g.gain.exponentialRampToValueAtTime(0.001, t + 3.8); s.connect(l); l.connect(g); g.connect(audio.master); s.start(t); s.stop(t + 4); }
 }
 // the radio's list: on the road it opens over the picture, before that it lies among the settings
-let rTick = 0; function drawRadio() { if (rTick) return; rTick = 1; queueMicrotask(() => { rTick = 0; $('radio').classList.toggle('lit', tuner.lit); const open = !$('rbox').hidden; if (open) $('rlist').innerHTML = tuner.html(); if (!$('intro').hidden) { $('radioRow').innerHTML = tuner.html(); if (!$('radiocc').options.length) $('radiocc').innerHTML = tuner.options(); } }); }
+document.fonts?.load?.('800 20px Overpass', 'Ağşı').catch(() => {});      // road signs and dials are painted with it
+let rTick = 0; function drawRadio() { if (rTick) return; rTick = 1; queueMicrotask(() => { rTick = 0; $('radio').classList.toggle('lit', tuner.lit); const open = !$('rbox').hidden; if (open) $('rlist').innerHTML = tuner.html(); if (!$('intro').hidden) { $('radioRow').innerHTML = tuner.html(); $('ccwhy').textContent = tuner.auto ? (landNow ? 'Changes at the border. Now: ' : 'The country your route runs through. Now: ') + countryName(tuner.cc) : 'Stays with this country wherever you drive'; if (!$('radiocc').options.length) $('radiocc').innerHTML = tuner.options(); } }); }
 function radioBox(on) { $('rbox').hidden = !on; $('radio').setAttribute('aria-expanded', on); if (on) { tuner.load(); drawRadio(); } }
 
 // ------------------------------------------------------------ the pilot, the journey, the instruments that belong to them
@@ -1071,7 +1074,7 @@ function journeyStep(dt) {
   if (journey.flash) { journey.flash = 0; const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 }
 function miniHud() {
-  if (loc !== 'canyon') return; const j = journey, h = atm.hour, t = atm.live ? String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') : TODNAME[atm.time]; setText('jlim', String(j.limit ?? '')); $('jlim').classList.toggle('over', !!j.over); setText('jinfo', t + (atm.pick !== 'acik' || atm.live ? '\n' + (atm.name() || WXNAME[atm.pick]) : '')); setText('jcash', '₺' + fmt(j.j.money)); { const q = canyon.route ? j.jobText() : null; $('jjob').hidden = !q; if (q) { setText('jjob', q[0]); $('jjob').classList.toggle('low', !!q[1]); } }
+  if (loc !== 'canyon') return; const j = journey, h = atm.hour, t = atm.live ? String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') : TODNAME[atm.time]; setText('jlim', String(j.limit ?? '')); $('jlim').classList.toggle('over', !!j.over); setText('jinfo', t + (atm.pick !== 'acik' || atm.live ? '\n' + (atm.name() || WXNAME[atm.pick]) : '')); setText('jcash', fmt(j.j.money) + ' cr'); { const q = canyon.route ? j.jobText() : null; $('jjob').hidden = !q; if (q) { setText('jjob', q[0]); $('jjob').classList.toggle('low', !!q[1]); } }
   const f = canyon.route && j.useFuel; $('jfuel').hidden = !f; if (f) { $('jfuel').firstElementChild.style.width = Math.round(j.j.fuel * 100) + '%'; $('jfuel').classList.toggle('low', j.j.fuel < 0.15); $('jfuel').classList.toggle('fill', !!j.pumping); } const sos = !!(f && j.empty && sim.speed < 1.5); if ($('sos').hidden === sos) $('sos').hidden = !sos;
 }
 
@@ -1115,7 +1118,7 @@ function footPhoto(on, glass = false) {
   $('pfov').addEventListener('input', () => { photo.fov = +$('pfov').value; still = true; }); $('plook').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; photo.look = +b.dataset.v; for (const q of $('plook').children) q.classList.toggle('sel', q === b); still = true; });
   $('pclose').addEventListener('click', () => setPhoto(false)); $('pshare').addEventListener('click', () => photo.last && sharePhoto(photo.last)); $('pself').addEventListener('click', () => { photo.self = !photo.self; walk.arm(photo.self); walk.yaw += Math.PI; $('pself').classList.toggle('sel', photo.self); photo.fov = photo.self ? 64 : 58; $('pfov').value = photo.fov; }); $('pshot').addEventListener('click', async () => {
     if (photo.busy) return; photo.busy = true; walk.snd('shutter'); const fl = $('flash'); const pr = renderer.getPixelRatio(); renderer.setPixelRatio(Math.min(3, Math.max(2, devicePixelRatio))); renderer.setSize(innerWidth, innerHeight, false); if (quality !== 'low') { composer._pixelRatio = renderer.getPixelRatio(); composer.setSize(innerWidth, innerHeight); } visuals(0.0001, tAll); render(); const c = renderer.domElement; PH.width = c.width; PH.height = c.height; const g = PH.getContext('2d'); g.drawImage(c, 0, 0); renderer.setPixelRatio(pr); resize();
-    const u = c.width / 1000; g.font = `italic 900 ${Math.max(16, 22 * u)}px "Exo 2",sans-serif`; g.textAlign = 'right'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8 * u; g.fillStyle = '#fff'; g.fillText(NAME.toLocaleUpperCase('en'), PH.width - 24 * u, PH.height - 24 * u); { const T = photoPlace(); if (T) { g.font = `600 ${Math.max(11, 14 * u)}px "Exo 2",sans-serif`; g.fillText(T, PH.width - 24 * u, PH.height - 50 * u); } } fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+    const u = c.width / 1000; g.textAlign = 'right'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8 * u; g.fillStyle = '#fff'; { const h = Math.max(13, 17 * u); drawWord(g, PH.width - 24 * u - h * WORDW, PH.height - 24 * u - h, h); } { const T = photoPlace(); if (T) { g.font = `600 ${Math.max(11, 14 * u)}px Overpass,sans-serif`; g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.fillText(T, PH.width - 24 * u, PH.height - 24 * u - Math.max(13, 17 * u) - 9 * u); } } fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
     const b = await new Promise((r) => PH.toBlob(r, 'image/jpeg', 0.92)), t = document.createElement('canvas'), k = 420 / PH.width; t.width = 420; t.height = Math.round(PH.height * k); t.getContext('2d').drawImage(PH, 0, 0, t.width, t.height); photo.last = b; photo.busy = false; $('pshare').hidden = false; $('pthumb').src = t.toDataURL('image/jpeg', 0.75);
     try { await album.add({ t: Date.now(), place: photoPlace(), blob: b, thumb: $('pthumb').src }); journey.shot(); } catch (e) { console.warn('album', e); sharePhoto(b); }
   }); }
@@ -1334,11 +1337,15 @@ function tripHud() {
 const TODNAME = { day: 'Day', dusk: 'Sunset', night: 'Night', flow: 'Day and night', real: 'Right now' }, WXNAME = { ...Object.fromEntries(Object.entries(WEATHER).map(([k, v]) => [k, v.ad])), degisken: 'Changing', canli: 'Live weather' };
 let btnSize = store.get('sd-bsize', 1), steerKind = store.get('sd-steer', 'keys');
 let routeOpen = false;
+const PLACEWHY = { route: 'Pick any two places. The real road between them is fetched and built while you wait.', canyon: 'Coast, villages, a small town, motorway and canyon. A new road every time.', track: 'A closed 2 km circuit. Drive for the best lap.' };
+// the sheet is printed for day or for night, like the sky over the car
+function paper() { const h = atm.hour, n = atm.time === 'night' || (atm.live && (h < 6.5 || h > 19.5)); if (n === document.body.classList.contains('night')) return; document.body.classList.toggle('night', n); document.querySelector('meta[name=theme-color]').content = n ? '#10202d' : '#10263a'; }
 function renderGarage() {
+  paper();
   $('cars').innerHTML = CARS.map((c, i) => `<button class="opt carb${i === carIdx ? ' sel' : ''}" data-i="${i}" aria-pressed="${i === carIdx}"><b>${c.name}</b><span>${tune(c, stageOf(i)).hp} hp</span></button>`).join('');
   const d = def(), st = stageOf();
   const eng = !CARS[carIdx].phys.turbo && st === 3 ? d.engine.replace('naturally aspirated', 'turbo kit') : d.engine;
-  $('carinfo').textContent = `${eng} · ${tuned.hp} hp · ${d.kg - 20 * st} kg · ${CARS[carIdx].awd ? 'all-wheel drive' : CARS[carIdx].fwd ? 'front-wheel drive' : 'rear-wheel drive'}`;
+  $('carinfo').textContent = `${eng}, ${tuned.hp} hp, ${d.kg - 20 * st} kg, ${CARS[carIdx].awd ? 'all-wheel drive' : CARS[carIdx].fwd ? 'front-wheel drive' : 'rear-wheel drive'}`;
   $('stages').innerHTML = segHTML(STAGES.map(([n], k) => [k, n]), st);
   $('stagewhy').textContent = st ? STAGES[st][1] + (!CARS[carIdx].phys.turbo && st === 3 ? ', turbo kit' : '') : 'As it left the factory';
   $('swatches').innerHTML = [null, ...COLORS.map((_, i) => i)].map((ci) => {
@@ -1348,11 +1355,11 @@ function renderGarage() {
   $('livs').innerHTML = segHTML(LIVERIES, livery);
   const guest = !!(net.game && !net.game.isHost);
   for (const b of document.querySelectorAll('.place')) { const on = b.dataset.l === (routeOpen ? 'route' : place()); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.disabled = guest || !!(net.game && b.dataset.l !== 'track'); }
-  $('route').hidden = !routeOpen && place() !== 'route'; showRouteMap();
+  const RP = routeOpen || place() === 'route'; $('route').hidden = !RP; $('placewhy').textContent = PLACEWHY[RP ? 'route' : loc] || ''; $('placewhy').hidden = RP && !!canyon.route; showRouteMap();
   $('todRow').innerHTML = segHTML(Object.entries(TODNAME), atm.time); $('wxRow').innerHTML = segHTML(Object.entries(WXNAME), atm.pick); $('wxwhy').textContent = atm.pick === 'canli' ? 'Uses the weather right now at the place you are driving through.' : atm.pick === 'degisken' ? 'Clears, clouds over and rains by itself along the way.' : atm.time === 'flow' ? 'A day in the game takes about an hour.' : ''; $('neon').innerHTML = [['', 'None'], ...NEON.map(([k, n]) => [k, n + (journey.j.neon.includes(k) ? '' : ', ' + fmt(NEONTL) + ' cr')])].map(([k, n]) => `<button class="opt${neon === k ? ' sel' : ''}" data-v="${k}">${n}</button>`).join('')
   $('physRow').innerHTML = segHTML([['drift', 'Drift'], ['real', 'Realistic']], physMode);
   $('optwhy').textContent = physMode === 'real' ? 'The car behaves as it would in real life. Traction control is in Settings.' : 'Easy to slide. Hold the angle with the throttle.';
-  $('sumcar').textContent = CARS[carIdx].name; $('sumloc').textContent = placeName() + ' · ' + TODNAME[atm.time] + (atm.pick === 'acik' ? '' : ' · ' + WXNAME[atm.pick]);
+  $('sumcar').textContent = CARS[carIdx].name; $('sumloc').textContent = (routeOpen && place() !== 'route' ? 'Real route' : placeName()) + ', ' + TODNAME[atm.time].toLowerCase() + (atm.pick === 'acik' ? '' : ', ' + WXNAME[atm.pick].toLowerCase());
   renderMod(); renderSettings();
 }
 function renderSettings() {
@@ -1382,7 +1389,7 @@ function showTab(t) {
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t);
   for (const p of document.querySelectorAll('#panes section')) p.hidden = p.dataset.pane !== t;
   $('panes').scrollTop = 0;
-  if (t === 'online') renderOnline(); if (t === 'settings' && !tuner.list) tuner.load();
+  if (t === 'online') renderOnline(); if (t === 'settings') { renderSettings(); if (!tuner.list) tuner.load(); }
   if (t === 'book') { $('book').innerHTML = '<div id="shots"></div>' + journey.book(); renderAlbum(); }
   showRouteMap();
 }
@@ -1480,7 +1487,7 @@ const trip = new Trip({
 
 // ---- menu <-> play <-> pause
 const relax = () => { held.clear(); slide = null; for (const b of document.querySelectorAll('.btn.on')) b.classList.remove('on'); audio?.send({ p: { thr: 0 } }); };
-function openPanel(play, tab) { document.body.classList.toggle('inplay', play); $('start').textContent = play ? 'Resume' : 'Drive'; $('intro').hidden = false; $('hud').hidden = true; menuBox.w = 0; showTab(tab); showRouteMap(); }
+function openPanel(play, tab) { document.body.classList.toggle('inplay', play); paper(); $('start').textContent = play ? 'Resume' : 'Drive'; $('intro').hidden = false; $('hud').hidden = true; menuBox.w = 0; showTab(tab); showRouteMap(); }
 function pause() { radioBox(false);
   if (!running || paused) return;
   relax(); paused = !net.game;                  // with friends in the game the world keeps going, only the panel opens
@@ -1501,9 +1508,9 @@ function resume() { fullScreen(); paused = false; $('intro').hidden = true; $('h
 function toMenu() { getIn(true); if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
 async function startGame() {
   if (!car || loc === 'none') return;
-  if (!running && routeOpen && place() !== 'route') {      // "Rota" is open but no road has been built yet
-    if (!$('rfrom').value.trim() || !$('rto').value.trim()) { showTab('drive'); trip.msg('First type where you start and where you are going.', true); $('route').scrollIntoView({ block: 'nearest' }); return; }
-    fullScreen(); await trip.build(); if (!canyon.route) return;
+  if (!running && ((routeOpen && place() !== 'route') || (place() === 'route' && trip.other))) {      // the form is open, but the road in it has not been built yet
+    if (!$('rfrom').value.trim() || !$('rto').value.trim()) { showTab('drive'); trip.msg('Fill in where you start and where you are going, or pick a road below.', true); $('route').scrollIntoView({ block: 'nearest' }); return; }
+    fullScreen(); if (!await trip.build()) return;
   }
   fullScreen(); $('intro').hidden = true; $('hud').hidden = false; measureHud();
   if (running) { resume(); return; }
@@ -1543,9 +1550,9 @@ const net = typeof window.claude?.use === 'function' ? new Net() : new P2PNet(te
 const remotes = new Map();   // peer -> rendered car of another player
 function nameTag(text) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
-  g.font = '800 30px "Exo 2", Arial, sans-serif';
+  g.font = '800 30px Overpass, Arial, sans-serif';
   const w = Math.min(248, g.measureText(text).width + 30);
-  g.fillStyle = 'rgba(10,8,20,.66)'; g.beginPath(); g.roundRect((256 - w) / 2, 10, w, 44, 12); g.fill();
+  g.fillStyle = 'rgba(16,38,58,.8)'; g.beginPath(); g.roundRect((256 - w) / 2, 10, w, 44, 9); g.fill();
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 33, 232);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));

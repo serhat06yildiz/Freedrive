@@ -1,0 +1,18 @@
+// The game's name, for everything that is drawn at run time (adverts, photos, radio). The logo and the page title are in index.html
+export const NAME = 'Driveatlas';
+// The country the car is in (two letters), as far as it matters to words: capitals follow the rules of its language (i, İ). country.js finds it.
+export let CC = 'TR';
+export const setCC = (cc) => { if (/^[A-Z]{2}$/.test(cc || '')) CC = cc; };
+export const up = (s) => String(s).toLocaleUpperCase(CC === 'TR' || CC === 'AZ' ? 'tr' : 'en');
+
+// the wordmark for whatever is painted on a canvas: letters 100 high, and the A that is a road
+const WORD = [944.7, 'M10.4 100V0H48.4Q61.6 0 70.9 4.2Q80.1 8.4 86 15.6Q91.9 22.8 94.6 31.7Q97.3 40.6 97.3 50Q97.3 58.5 94.7 67.3Q92.1 76.1 86.3 83.5Q80.6 90.9 71.1 95.5Q61.6 100 47.9 100ZM33 78.4H50Q56.5 78.4 61 75.9Q65.6 73.4 68.4 69.1Q71.2 64.9 72.5 59.9Q73.9 54.9 73.9 50Q73.9 44.9 72.5 39.8Q71.2 34.7 68.5 30.6Q65.8 26.4 61.6 23.9Q57.4 21.4 51.6 21.4H33ZM117.6 100V0H167.1Q179.9 0 187.4 4.5Q194.9 8.9 198.2 16.4Q201.4 23.8 201.4 32.6Q201.4 38.1 199.4 43.9Q197.3 49.7 193.3 54.5Q189.4 59.4 183.7 61.9L202.3 100H177L159.1 65.4H140.1V100ZM140.1 44.1H167.4Q171.4 44.1 173.8 42.5Q176.1 40.9 177 38.3Q178 35.6 178 32.6Q178 29.7 177.1 27.1Q176.1 24.6 173.8 22.9Q171.5 21.3 167.4 21.3H140.1ZM221.4 100V0H244V100ZM297 100 260.7 0H285.1L306.6 62.1Q307 63.3 307.3 64.2Q307.6 65.1 307.7 65.6Q307.7 65.4 308 64.4Q308.3 63.4 308.7 62.1L330.3 0H354.4L318.3 100ZM371.1 100V0H444.1V21.4H393.7V37.7H421.4V59.1H393.7V78.4H447V100Z', 'M596.9 100V21.7H568.1V0H648.3V21.7H619.4V100ZM665.6 100V0H688.1V78.1H736V100ZM742 100 781.9 0H803.4L843.4 100H818.7L811.3 81H774L766.7 100ZM781.6 60.1H803.6L795.4 40.1Q795 39.1 794.5 37.9Q793.9 36.6 793.4 35.3Q792.9 34 792.6 32.9Q792.2 34 791.7 35.3Q791.2 36.6 790.7 37.9Q790.1 39.1 789.7 40.1ZM894 101.7Q884.2 101.7 876.2 98.1Q868.1 94.6 862.3 87.9Q856.5 81.2 853.4 71.9L873.6 64.3Q876.9 71.4 882.4 75.9Q887.9 80.4 894.6 80.4Q901.2 80.4 905.2 78Q909.3 75.5 909.3 70.7Q909.3 67.6 907 65.5Q904.6 63.4 900.5 61.8Q896.3 60.2 890.7 58.4Q885.1 56.6 879.2 54.4Q873.4 52.1 868.5 48.8Q863.6 45.4 860.6 40.1Q857.6 34.8 857.6 26.9Q857.6 19.1 861.7 12.6Q865.9 6.1 873.8 2.2Q881.6 -1.7 892.9 -1.7Q902.1 -1.7 909.4 1.7Q916.6 5.1 921.3 10.9Q926.1 16.6 928 23.9L908 30.4Q905.9 25.8 902.2 22.7Q898.5 19.6 891.7 19.6Q886.1 19.6 883 21.5Q880 23.5 880 27.3Q880 29.6 882.1 31.2Q884.1 32.9 887.9 34.4Q891.6 35.8 896.6 37.4Q902.9 39.5 909.2 42Q915.4 44.5 920.5 48.1Q925.6 51.8 928.7 57.3Q931.7 62.8 931.7 70.9Q931.7 80.6 926.7 87.5Q921.6 94.4 913.1 98.1Q904.6 101.7 894 101.7Z', 7, 'M495.9 0H532.6L568.3 100H460.3z', 'M512.5 11H516.1L516.6 25H512zM511.4 38H517.2L518.1 58H510.5zM509.6 73H519L520.3 100H508.3z'];
+// x, y: top left; h: height of the letters. Returns the width
+export function drawWord(g, x, y, h, ink = '#fff', road = '#ffc21c', lane = '#10263a') {
+  const [w, a, b, d, r, l] = WORD, k = h / 100; g.save(); g.translate(x, y); g.scale(k, k); g.fillStyle = ink; g.fill(new Path2D(a)); g.fillStyle = road; g.fill(new Path2D(r)); g.fillStyle = lane; g.fill(new Path2D(l)); g.translate(d, 0); g.fillStyle = ink; g.fill(new Path2D(b)); g.restore(); return w * k;
+}
+export const WORDW = WORD[0] / 100;
+// only the road that is an A, x: its middle
+export function drawRoad(g, x, y, h, road = '#ffc21c', lane = '#10263a') {
+  const k = h / 100, P = (L, c) => { g.fillStyle = c; for (const [y0, y1, a, b] of L) { g.beginPath(); g.moveTo(-a, y0); g.lineTo(a, y0); g.lineTo(b, y1); g.lineTo(-b, y1); g.fill(); } }; g.save(); g.translate(x, y); g.scale(k, k); P([[0, 100, 15, 48]], road); P([[10, 24, 1.8, 2.4], [37, 57, 2.9, 3.9], [72, 100, 4.7, 6]], lane); g.restore();
+}

@@ -1519,13 +1519,13 @@ export class Canyon {
   drawMap(g, W, H, me, span = 300, box = false) {
     const sc = Math.min(W, H) / span, up = RT ? -1 : 1, X = (x) => W / 2 + (x - me.x) * sc * up, Z = (z) => H / 2 + (z - me.z) * sc * up;
     g.save(); g.beginPath(); box ? g.rect(0, 0, W, H) : g.arc(W / 2, H / 2, Math.min(W, H) / 2, 0, 7); g.clip();
-    g.fillStyle = RT ? 'rgba(38,48,34,0.85)' : 'rgba(70,40,24,0.85)'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(20,42,60,0.88)'; g.fillRect(0, 0, W, H);
     const k = this.ni, n = this.px.length, span2 = RT ? Math.min(900, Math.round(span * 0.6)) : 200;
-    g.strokeStyle = 'rgba(30,60,70,0.9)'; g.lineWidth = 30 * sc; g.beginPath();
+    g.strokeStyle = 'rgba(64,128,160,0.75)'; g.lineWidth = 30 * sc; g.beginPath();
     for (let i = Math.max(0, k - span2); i < Math.min(n, k + span2); i += 2) { const x = this.px[i] - Math.cos(this.th[i]) * 45, z = this.pz[i] + Math.sin(this.th[i]) * 45; i === Math.max(0, k - span2) ? g.moveTo(X(x), Z(z)) : g.lineTo(X(x), Z(z)); }
     if (!RT) g.stroke();
     if (RT && RT.city) RT.city.draw(g, X, Z, me, span * (box ? 1.1 : 0.75), this.off && this.off.way);
-    g.strokeStyle = 'rgba(235,235,235,0.9)'; g.lineWidth = Math.max(3, 14 * sc); g.lineJoin = 'round'; g.beginPath();
+    g.strokeStyle = '#ffc21c'; g.lineWidth = Math.max(3, 14 * sc); g.lineJoin = 'round'; g.beginPath();
     for (let i = Math.max(0, k - span2); i < Math.min(RT && RT.openB ? this.k0 + RT.n : n, k + span2); i += 2) i === Math.max(0, k - span2) ? g.moveTo(X(this.px[i]), Z(this.pz[i])) : g.lineTo(X(this.px[i]), Z(this.pz[i]));
     g.stroke();
     if (this.stub) { const st = this.stub; g.beginPath(); for (let i = 0; i < st.n; i += 2) i ? g.lineTo(X(st.px[i]), Z(st.pz[i])) : g.moveTo(X(st.px[i]), Z(st.pz[i])); g.stroke(); }
