@@ -384,12 +384,12 @@ export const mapTile = async (tpl, z, x, y, layers) => readTile(await kept(tpl.r
 export async function fetchLanes(coords) {
   const q = `[out:json][timeout:20];way(around:90,${roughLine(coords)})[highway~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$"](if:is_tag("lanes")||is_tag("maxspeed"));out tags geom qt;`, slot = slotOf('lanes2', q);
   try { const c = await caches.open(STORE), h = await c.match(slot); if (h) return await h.json(); } catch { /* no storage */ }
-  for (const url of OVERPASS) {
+  let ask = q; for (const url of OVERPASS) {
     try {
-      const d = await getJson(url, { timeout: 15000, method: 'POST', body: new URLSearchParams({ data: q }) }); if (!Array.isArray(d.elements) || (d.remark && !d.elements.length)) continue;
+      const d = await getJson(url, { timeout: 15000, method: 'POST', body: new URLSearchParams({ data: ask }) }); if (!Array.isArray(d.elements) || (d.remark && !d.elements.length)) continue;
       const out = []; for (const e of d.elements) { const t = e.tags || {}, n = parseInt(t.lanes, 10); const ok = n > 0 && n < 13, vf = readTag(t['maxspeed:forward'] || t.maxspeed), vb = readTag(t['maxspeed:backward'] || t.maxspeed); if (!(ok || vf || vb) || !e.geometry || e.geometry.length < 2) continue; const one = t.oneway === 'yes' || t.oneway === '1' || t.oneway === '-1' || t.highway === 'motorway' || t.junction === 'roundabout', f = parseInt(t['lanes:forward'], 10), b = parseInt(t['lanes:backward'], 10); out.push({ cls: String(t.highway).replace('_link', ''), ramp: /_link$/.test(t.highway), n: !ok ? 0 : one ? n : Math.max(1, f || Math.floor((n + 1) / 2)), m: !ok ? 0 : one ? n : Math.max(1, b || Math.floor((n + 1) / 2)), v: vf === Infinity ? -1 : vf || 0, w: vb === Infinity ? -1 : vb || 0, one, back: t.oneway === '-1', line: e.geometry.map((p) => [+p.lon.toFixed(6), +p.lat.toFixed(6)]) }); }
       try { await (await caches.open(STORE)).put(slot, new Response(JSON.stringify(out))); } catch { /* no storage */ } return out;
-    } catch { /* the next one */ }
+    } catch (e) { if (/ 400$/.test(e.message)) ask = q.replace(/\(if:.*?\)\);out/, '[lanes];out'); /* the next one; a server that does not know the question is asked the older, plainer one */ }
   }
   return null;
 }
