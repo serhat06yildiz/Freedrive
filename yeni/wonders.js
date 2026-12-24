@@ -17,7 +17,7 @@ function cow() {
   return mergeGeometries([tint(N, (v, i) => (hash(Math.floor(i / 6) * 1.7) < 0.34 ? 0xf4efe6 : 0xffffff)), box(0.3, 0.46, 0.52, 0, 1.2, 1.06, 0xffffff), tint(head, 0xffffff), box(0.2, 0.14, 0.12, 0, 1.08, 1.7, 0xc9a090), box(0.72, 0.07, 0.12, 0, 1.44, 1.24, 0xddccb8), box(0.05, 0.75, 0.05, 0, 0.95, -1.02, 0x2a2320), box(0.3, 0.2, 0.34, 0, 0.68, -0.45, 0xd9a99a), ...L]);
 }
 function balloon() {
-  const P = []; for (let i = 0; i <= 14; i++) { const t = i / 14, a = t * Math.PI; P.push(new THREE.Vector2(i === 14 ? 0.01 : Math.max(1.1, Math.sin(Math.pow(t, 0.72) * Math.PI) * 9), 7.5 + 10.5 * (1 - Math.cos(a)))); }
+  const P = []; for (let i = 0; i <= 14; i++) { const t = i / 14, a = t * Math.PI; P.push(new THREE.Vector2(i === 14 ? 0.01 : Math.max(1.1, Math.sin(Math.pow(t, 1.4) * Math.PI) * 9), 7.5 + 10.5 * (1 - Math.cos(a)))); }
   const S = new THREE.LatheGeometry(P, 20), env = S.toNonIndexed(), Q = env.attributes.position, mid = (i, f) => { const b = i - (i % 3); return (f(b) + f(b + 1) + f(b + 2)) / 3; };
   tint(env, (p, i) => { const a = Math.atan2(mid(i, (k) => Q.getX(k)), mid(i, (k) => Q.getZ(k))), y = mid(i, (k) => Q.getY(k)); return (Math.floor((a + Math.PI) / (Math.PI / 5)) + (y > 17 && y < 21 ? 1 : 0)) % 2 ? 0xffffff : 0xf3e6c8; }); env.computeVertexNormals();
   const ropes = [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]].map(([x, z]) => box(0.05, 7, 0.05, x, 4.4, z, 0x222222));
