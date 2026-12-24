@@ -48,16 +48,19 @@ class Bag {      // geometry by material; one mesh each in the end
   constructor() { this.m = new Map(); this.v = new THREE.Matrix4(); }
   add(k, g, ao = 1, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { if (x || y || z || rx || ry || rz) g.applyMatrix4(this.v.makeRotationFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')).setPosition(x, y, z)); return this.put(k, g, ao); }
   put(k, g, ao = 1) { if (g.index) g = g.toNonIndexed(); const n = g.attributes.position.count; if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(ao), 3)); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(a)) g.deleteAttribute(a); (this.m.get(k) || this.m.set(k, []).get(k)).push(g); return g; }
-  into(o, mats) { for (const [k, L] of this.m) { const g = mergeGeometries(L); for (const q of L) q.dispose(); const e = new THREE.Mesh(g, mats[k]); e.name = k; e.castShadow = false; e.receiveShadow = !mats[k].isMeshBasicMaterial; o.add(e); } this.m.clear(); }
+  into(o, mats) { for (const _ of this.each(o, mats)) void _; }
+  *each(o, mats) { for (const [k, L] of this.m) { const g = mergeGeometries(L); for (const q of L) q.dispose(); const e = new THREE.Mesh(g, mats[k]); e.name = k; e.castShadow = false; e.receiveShadow = !mats[k].isMeshBasicMaterial; o.add(e); yield; } this.m.clear(); }
 }
 
 export class Cockpit {
   constructor(def, car) { this.def = def; this.car = car; this.t = this.t2 = 0; this.eye = new THREE.Vector3(0.36, def.glass.roof - 0.262, def.glass.ws1 - 0.6); }
-  // made when it is first looked at (or a quiet moment before)
-  build() {
-    if (this.g) return; const { def, car } = this, S = this.S = LOOK[def.id] || LOOK.kartal, G = def.glass, st = def.body.stations, belt = (st[st.length >> 1][3] || 0.87) - 0.075, roof = G.roof, ws0 = G.ws0, ws1 = G.ws1, hw = Math.min(0.86, (G.gw || 0.82) + 0.035);
+  // made bit by bit in quiet moments (step), or at once when somebody already wants to look at it (build)
+  build() { while (!this.step()); }
+  step() { if (!this.done) this.done = !!(this.it ??= this._make()).next().done; return this.done; }
+  *_make() {
+    const { def, car } = this, S = this.S = LOOK[def.id] || LOOK.kartal, G = def.glass, st = def.body.stations, belt = (st[st.length >> 1][3] || 0.87) - 0.075, roof = G.roof, ws0 = G.ws0, ws1 = G.ws1, hw = Math.min(0.86, (G.gw || 0.82) + 0.035);
     const eye = this.eye, g = this.g = new THREE.Group(); g.visible = false; g.name = 'cockpit';
-    const yD = eye.y - clamp(eye.y - belt - 0.02, 0.2, 0.265), zF = eye.z + 0.66, C = new THREE.Vector3(eye.x, eye.y - 0.196, eye.z + 0.565); this.C = C; this._mats(S, C); const M = this.M, B = new Bag(), zW = Math.max(ws0 + 0.02, zF + 0.2);
+    const yD = eye.y - clamp(eye.y - belt - 0.02, 0.2, 0.265), zF = eye.z + 0.74, C = new THREE.Vector3(eye.x, eye.y - 0.251, eye.z + 0.665); this.C = C; this._mats(S, C); yield; const M = this.M, B = new Bag(), zW = Math.max(ws0 + 0.02, zF + 0.2);
     const k4 = (x) => (Math.abs(x) / hw) ** 4, crown = (x) => -0.014 * (x / hw) ** 2, mid = (x) => Math.exp(-((x / 0.19) ** 4)), wrap = (x) => -0.085 * k4(x) - 0.01 * mid(x);
 
     // ---- dashboard: from the windscreen over the padded top, round the edge, the trim band, and down to the knees
@@ -76,24 +79,28 @@ export class Cockpit {
     for (let j = 0; j < 7; j++) for (let i = 0; i < 17; i++) { if (((i - 8) / 8.6) ** 2 + ((j - 3) / 3.7) ** 2 > 1) continue; const p = on(-0.01 + (i - 8 + (j % 2) * 0.5) * 0.0092, 0.42 + j * 0.017, 0.0008); B.add('cav', new THREE.CylinderGeometry(0.0028, 0.0028, 0.0016, 6), 0.3, p[0], p[1], p[2]); }
     B.put('cav', tube([on(-0.27, 0.36), on(-0.6, 0.36), on(-0.64, 0.42), on(-0.64, 0.66), on(-0.6, 0.72), on(-0.27, 0.72), on(-0.235, 0.66), on(-0.235, 0.42)], 0.0013, 90, 5, true), 0.35);
 
+    yield;
     // ---- the cowl over the instruments
-    const W = 0.223, arch = this.arch = (a, s, z, cy, h) => { const t = PI * a, c = Math.cos(t), n = Math.sin(t); return [C.x + W * s * Math.sign(c) * Math.abs(c) ** 0.72, cy + h * n ** 0.8, z]; }, yb = C.y - 0.095, hb = 0.194, back = yD - 0.03;
+    const W = 0.219, arch = this.arch = (a, s, z, cy, h) => { const t = PI * a, c = Math.cos(t), n = Math.sin(t); return [C.x + W * s * Math.sign(c) * Math.abs(c) ** 0.72, cy + h * n ** 0.8, z]; }, yb = C.y - 0.094, hb = 0.191, back = yD - 0.03;
     B.put('up', loft((u, v) => { const e = ss(0.05, 1, v), roll = v < 0.06 ? (1 - v / 0.06) * 0.006 : 0, h = lerp(hb, 0.034, e) - roll; return arch(u, 1 - roll / W + 0.05 * e, C.z - 0.062 + 0.36 * v, lerp(yb, back, e), h); }, 40, 18, { ao: (u, v) => 0.75 + 0.25 * Math.sin(u * PI) }));
     B.put('cav', loft((u, v) => arch(u, 0.965 - 0.03 * v, C.z - 0.062 + 0.075 * v, yb, hb - 0.008 - 0.012 * v), 40, 4, { ao: (u, v) => 1 - 0.6 * v }));
     { const P = []; for (let i = 0; i <= 24; i++) P.push(arch(0.02 + 0.96 * i / 24, 0.982, C.z - 0.0625, yb, hb - 0.004)); B.put('up', tube(P, 0.0062, 60, 8)); const Q = []; for (let i = 0; i <= 20; i++) { const a = 0.06 + 0.88 * i / 20, p = arch(a, 1.004, C.z - 0.038, yb, hb + 0.0012); Q.push(p); } seam(Q, 78); }
     B.put('up', loft((u, v) => { const x = 1 - 2 * u; return [C.x + (W + 0.004) * x * (1 - 0.1 * v * v), yb + 0.012 - 0.075 * v, C.z - 0.056 + 0.02 * v + 0.05 * v * v + 0.03 * Math.abs(x) ** 6]; }, 24, 6, { ao: (u, v) => 0.85 - 0.45 * v }));
-    this._dials(S, g, M);
+    yield; this._dials(S, g, M);
 
+    yield;
     // ---- vents: a frame, slats, a little wheel
     const vent = (x, y, z, w, h, ry = 0) => { const q = new Bag(), P = [[-w / 2, -h / 2 + 0.008], [-w / 2, h / 2 - 0.008], [-w / 2 + 0.008, h / 2, -w / 2, h / 2], [w / 2 - 0.008, h / 2], [w / 2, h / 2 - 0.008, w / 2, h / 2], [w / 2, -h / 2 + 0.008], [w / 2 - 0.008, -h / 2, w / 2, -h / 2], [-w / 2 + 0.008, -h / 2], [-w / 2, -h / 2 + 0.008, -w / 2, -h / 2]]; const s = plate(P, 0.004, 0.0015); q.add('cav', s, 0.3, 0, 0, 0.006); const T = P.filter((p) => p.length === 2 || p.length === 4).map((p) => [p[0], p[1], -0.002]); T.pop(); q.put('frame', tube(T, 0.0032, 48, 6, true)); for (let i = 0; i < 4; i++) q.add('dark', rbox(w - 0.008, 0.0022, 0.012, 0.001, 1), 0.8, 0, -h / 2 + h * (i + 0.5) / 4, 0.002, 0.35); q.add('alu', rbox(0.012, 0.007, 0.012, 0.002, 1), 1, w * 0.16, 0, -0.003); for (const [k, L] of q.m) for (const e of L) { e.rotateY(ry); e.translate(x, y, z); B.put(k, e); } };
     const yv = yD - 0.074; for (const s of [1, -1]) vent(s * (hw - 0.155), yv + crown(hw - 0.15), zF + wrap(hw - 0.155) - 0.003, 0.125, 0.045, s * 0.15);
     const tab = S.centre === 'tablet', cx = -0.015; for (const s of [1, -1]) vent(cx + s * 0.062, yv, zF + wrap(0) - 0.002, 0.112, 0.044);
 
+    yield;
     // ---- centre: a tablet standing on the dashboard, a screen in a housing, or a radio below the vents; climate dials underneath
     this._centre(S, B, g, M, { cx, yD, zF: zF + wrap(0), tab });
     // glove box: a joint and a handle; the passenger's side of the band stays clear
     { const y0 = yD - 0.15, zq = (y) => { let b = 0, d = 9; for (let i = 0; i <= 40; i++) { const p = low(i / 40); const e = Math.abs(yD + p.y - y); if (e < d) { d = e; b = p.x; } } return zF + b - 0.0016; }, P = []; for (const [x, y] of [[-0.26, y0], [-0.62, y0], [-0.64, y0 - 0.02], [-0.6, y0 - 0.13], [-0.58, y0 - 0.14], [-0.3, y0 - 0.14], [-0.28, y0 - 0.13], [-0.255, y0 - 0.02]]) P.push([x, y, zq(y) + wrap(x)]); B.put('cav', tube(P, 0.0016, 90, 5, true), 0.4); B.add('alu', rbox(0.09, 0.012, 0.01, 0.004), 1, -0.44, y0 - 0.022, zq(y0 - 0.022) + wrap(-0.44) - 0.003); }
 
+    yield;
     // ---- doors: a padded sill, the card with an armrest, a pull handle, window switches, a loudspeaker
     const z1 = zW - 0.015, z0 = eye.z - 0.55, zl = z1 - z0; for (const s of [1, -1]) {
       const X = (d) => s * (hw + 0.004 - d), sill = line([[0.0, 0.05], [0.026, 0.056], [0.055, 0.045], [0.066, 0.018], [0.055, -0.03]]), card = line([[0.055, -0.03], [0.05, -0.1], [0.062, -0.15], [0.115, -0.168], [0.12, -0.195], [0.07, -0.225], [0.045, -0.3], [0.05, -0.5]]);
@@ -105,6 +112,7 @@ export class Cockpit {
     }
     B.put('carpet', loft((u, v) => [hw * (1 - 2 * u), belt - 0.52, z0 + (zF + 0.3 - z0) * v], 2, 2), 0.35);
 
+    yield;
     // ---- pillars, roof edge, lining, visors, mirror
     const pil = (s) => { const a = [s * (hw - 0.012), belt + 0.05, zW - 0.02], b = [s * (hw - 0.085), roof - 0.05, ws1 + 0.03], f = line([a, [lerp(a[0], b[0], 0.5) + s * 0.012, lerp(a[1], b[1], 0.52), lerp(a[2], b[2], 0.48)], b]); return loft((u, v) => { const p = f(v), t = u * 2 * PI, w = 0.031 + 0.008 * v, d = 0.021; const cc = Math.sign(Math.cos(t)) * Math.abs(Math.cos(t)) ** 0.7, sn = Math.sign(Math.sin(t)) * Math.abs(Math.sin(t)) ** 0.7; return [p.x + cc * w - s * 0.008, p.y + sn * d * 0.5 - cc * s * 0.014, p.z + sn * d + cc * s * 0.012]; }, 18, 16, { ring: true, ao: (u, v) => 0.75 + 0.25 * v }); };
     B.put('pil', pil(1)); B.put('pil', pil(-1)); const yr = (x) => roof - 0.032 - 0.03 * (Math.abs(x) / hw) ** 3;
@@ -117,12 +125,13 @@ export class Cockpit {
     { const o = this.bead = new THREE.Group(); o.position.set(0.004, roof - 0.152, ws1 - 0.058); const q = new Bag(); q.add('thread', new THREE.CylinderGeometry(0.0008, 0.0008, 0.05, 5), 1, 0, -0.025, 0); const f = (r, z, c) => { const e = new THREE.Mesh(new THREE.CircleGeometry(r, 26), new THREE.MeshStandardMaterial({ color: c, roughness: 0.12, envMap: M.alu.envMap, envMapIntensity: 0.4 })); e.material.userData.cab = true; e.position.set(0, -0.062, z); e.rotation.y = PI; o.add(e); (this.extra ??= []).push(e.material); }; q.add('bead', new THREE.SphereGeometry(0.0135, 24, 14).scale(1, 1, 0.42), 1, 0, -0.062, 0); q.into(o, M); f(0.0088, -0.0059, 0xf2f4f6); f(0.0062, -0.0063, 0x4fb0e8); f(0.0032, -0.0067, 0x0b1020); g.add(o); this.sw = [0, 0, 0, 0]; }
     B.add('dark', rbox(0.13, 0.016, 0.09, 0.008), 1, 0, roof - 0.045, ws1 - 0.16); for (const s of [1, -1]) B.add('lamp', rbox(0.035, 0.004, 0.03, 0.002, 1), 1, s * 0.035, roof - 0.054, ws1 - 0.165);
 
+    yield;
     // ---- tunnel, gear lever, handbrake, seats
     const yT = Math.min(yD - 0.33, belt - 0.2); B.put('low', loft((u, v) => { const t = PI * u, c = Math.cos(t), q = Math.sin(t); return [0.115 * Math.sign(c) * Math.abs(c) ** 0.4, yT - 0.16 + 0.16 * q ** 0.35, zF + 0.05 - 0.8 * v]; }, 20, 10, { ao: (u, v) => 0.45 + 0.4 * Math.sin(u * PI) })); B.put('band', loft((u, v) => [0.075 * (1 - 2 * u), yT + 0.002, zF + 0.02 - 0.34 * v], 4, 4, { tile: 0.2 }), 0.8);
     { const o = this.lever = new THREE.Group(), hi = S.wheel === 'race' ? 0.24 : 0.15; o.position.set(0, yT, zF - 0.15); const q = new Bag(); q.put('low', loft((u, v) => { const t = u * 2 * PI, r = lerp(0.05, 0.014, v ** 0.6) * (1 + 0.05 * Math.sin(v * 20)); return [Math.cos(t) * r, 0.075 * v, Math.sin(t) * r * 1.15]; }, 18, 12, { ring: true }), 0.8); q.add('alu', new THREE.CylinderGeometry(0.006, 0.007, hi - 0.06, 12), 1, 0, 0.06 + (hi - 0.06) / 2, 0); q.add(S.band === 'wood' ? 'band' : 'alu', new THREE.SphereGeometry(0.024, 22, 16).scale(1, 1.12, 1), 1, 0, hi + 0.015, 0); q.into(o, M); g.add(o); }
     { const o = this.brake = new THREE.Group(); o.position.set(0.045, yT + 0.01, zF - 0.62); const q = new Bag(); q.put('grip', tube([[0, 0, 0], [0, 0.012, 0.09], [0, 0.03, 0.2], [0, 0.034, 0.27]], 0.014, 20, 10)); q.add('alu', new THREE.SphereGeometry(0.0135, 12, 8), 1, 0, 0.035, 0.278); q.into(o, M); g.add(o); }
     { const sx = -0.37, sz = eye.z - 0.12, by = eye.y - 0.44; B.put('seat', loft((u, v) => { const x = (u - 0.5) * 2, w = lerp(0.25, 0.2, v), side = Math.abs(x) ** 3; return [sx - x * w, by + 0.62 * v - 0.02 * side * v, sz - 0.14 * v - 0.02 + 0.085 * side * (1 - 0.6 * v)]; }, 20, 14, { ao: (u, v) => 0.5 + 0.4 * v })); B.put('seat', loft((u, v) => { const x = (u - 0.5) * 2, side = Math.abs(x) ** 4; return [sx - x * 0.26, by + 0.03 + 0.05 * side - 0.05 * ss(0.8, 1, v), sz + 0.46 * v]; }, 20, 10, { ao: () => 0.5 })); B.add('seat', rbox(0.2, 0.15, 0.07, 0.03, 3), 0.9, sx, by + 0.7, sz - 0.17, -0.1); seam([[sx + 0.14, by + 0.1, sz - 0.028], [sx + 0.13, by + 0.35, sz - 0.082], [sx + 0.12, by + 0.55, sz - 0.128]], 40); seam([[sx - 0.14, by + 0.1, sz - 0.028], [sx - 0.13, by + 0.35, sz - 0.082], [sx - 0.12, by + 0.55, sz - 0.128]], 40); }
-    B.into(g, M); this._wheel(S, g, M);
+    yield* B.each(g, M); this._wheel(S, g, M); yield;
 
     g.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) m.userData.noTod = true; }); car.body.add(g);
     const zr = Math.min(G.rb, G.rf1) - 0.1, x1 = hw + 0.045, y0 = belt - 0.04, y1 = roof + 0.06, zc = ws0 + 0.03;
@@ -145,7 +154,7 @@ export class Cockpit {
 
   // ---------------------------------------------------------------- instruments
   _dials(S, g, M) {
-    const cl = this.cl = new THREE.Group(), P = this.def.phys, lim = P.rpmLimit, rTop = Math.ceil((lim + 400) / 1000) * 1000, vTop = this.def.hp > 380 ? 300 : 260; cl.position.copy(this.C); cl.lookAt(this.eye.x, this.eye.y - 0.045, this.eye.z); cl.scale.setScalar(1.14); g.add(cl); this.needles = []; this.bright = [];
+    const cl = this.cl = new THREE.Group(), P = this.def.phys, lim = P.rpmLimit, rTop = Math.ceil((lim + 400) / 1000) * 1000, vTop = this.def.hp > 380 ? 300 : 260; cl.position.copy(this.C); cl.lookAt(this.eye.x, this.eye.y - 0.045, this.eye.z); cl.scale.setScalar(1.15); g.add(cl); this.needles = []; this.bright = [];
     const W = 0.345, H = 0.135, K = 1280 / W, cw = 1280, ch = Math.round(H * K), cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }, basic = (t, o = {}) => { const m = new THREE.MeshBasicMaterial({ map: t, toneMapped: false, ...o }); m.userData.cab = true; this.bright.push([m, new THREE.Color(1, 1, 1)]); return m; }, put = (w, h, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, y, z); cl.add(o); return o; }, mapOf = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; (this.tex ??= []).push(t); return t; };
     this.mode = S.dial; if (S.dial === 'digital') { this.dc = cv(1024, Math.round(1024 * H / W)); this.dt = mapOf(this.dc); this.dt.generateMipmaps = false; this.dt.minFilter = THREE.LinearFilter; put(W, H, basic(this.dt)); this.rTop = rTop; const q = new Bag(); q.put('dark', tube([[-W / 2, -H / 2, 0], [-W / 2, H / 2, 0], [W / 2, H / 2, 0], [W / 2, -H / 2, 0]].flatMap((p, i, A) => { const n = A[(i + 1) % 4]; return [0.03, 0.5, 0.97].map((t) => [lerp(p[0], n[0], t), lerp(p[1], n[1], t), 0.001]); }), 0.0035, 80, 6, true)); q.into(cl, M); this._digital(null); return; }
     // printed faces: one picture for all of them
@@ -195,7 +204,7 @@ export class Cockpit {
 
   // ---------------------------------------------------------------- steering wheel, column, stalks
   _wheel(S, g, M) {
-    const col = this.col = new THREE.Group(), E = this.eye; col.position.set(E.x, E.y - 0.408, E.z + 0.42); col.rotation.x = 0.42; g.add(col); const w = this.wheel = new THREE.Group(); col.add(w); const q = new Bag(), s = new Bag(), R = 0.182, flat = S.wheel === 'sport' || S.wheel === 'race' ? 1 : 0;
+    const col = this.col = new THREE.Group(), E = this.eye; col.position.set(E.x, E.y - 0.287, E.z + 0.44); col.rotation.x = 0.38; g.add(col); const w = this.wheel = new THREE.Group(); col.add(w); const q = new Bag(), s = new Bag(), R = 0.19, flat = S.wheel === 'sport' || S.wheel === 'race' ? 1 : 0;
     const rho = (t) => { const y = Math.sin(t); return R * (flat && y < -0.8 ? 0.8 / -y : 1) * (1 + 0.004 * Math.cos(2 * t)); }, rad = (t) => { const d = Math.min(Math.abs(Math.atan2(Math.sin(t - 0.62), Math.cos(t - 0.62))), Math.abs(Math.atan2(Math.sin(t - PI + 0.62), Math.cos(t - PI + 0.62)))); return (S.wheel === 'dish' ? 0.0148 : 0.0155) + (S.wheel === 'dish' ? 0 : 0.0032 * Math.exp(-((d / 0.2) ** 2))); };
     q.put('grip', loft((u, v) => { const t = v * 2 * PI, p = u * 2 * PI, a = rad(t), r = rho(t) + Math.cos(p) * a; return [Math.cos(t) * r, Math.sin(t) * r, Math.sin(p) * a * 1.08]; }, 14, 96, { ring: true, tile: 0.07, ao: (u) => 0.85 + 0.15 * Math.cos(u * 2 * PI) }));
     for (let i = 0; i < 132; i++) { const t = i / 132 * 2 * PI + 0.01, r = rho(t) - rad(t) * 0.99; if (S.wheel === 'sport' && i % 1) continue; q.add('thread', new THREE.BoxGeometry(0.0013, 0.0052, 0.0022), 1, Math.cos(t) * r, Math.sin(t) * r, 0, 0, 0, t + 0.5); }
@@ -213,7 +222,7 @@ export class Cockpit {
 
   set active(on) {
     if (!!this.on === on) return; this.on = on; if (on) this.build(); else this.rear(null); this.g.visible = on; for (const o of this.cabin) o.visible = !on;
-    for (const m of this.carMats) { m.clippingPlanes = on ? this.planes : null; m.clipIntersection = true; m.needsUpdate = true; }
+    for (const m of this.carMats) { m.clippingPlanes = on ? this.planes : null; m.clipIntersection = true; }      // (three.js notices the planes by itself; the shaders for both views are ready: warmCabin in game.js)
     if (this.car.custom) for (const c of this.car.body.children) if (c !== this.g && !c.isLight) c.visible = !on;
   }
   // what the mirror shows: a picture taken from there, or, without one, a reflection of the sky
@@ -242,5 +251,5 @@ export class Cockpit {
       const n = info.dark ?? 0, tn = info.tunnel ? Math.max(n, 0.8) : n; if (Math.abs(tn - (this.dk ?? -1)) > 0.01) { this.dk = tn; const b = this.mode === 'digital' ? lerp(1.0, 0.8, tn) : lerp(0.82, 0.92, tn); for (const [m, c] of this.bright) m.color.copy(c).multiplyScalar(b); this.U.uGl.value.set(this.S.glow).multiplyScalar(0.34 * tn); this.U.uAm.value = 0.15 * (1 - tn) + 0.012; for (const [m, k] of this.env) m.envMapIntensity = k * (1 - 0.8 * tn); this.M.strip.color.set(this.S.strip || this.S.glow).multiplyScalar(lerp(0.2, 0.5, tn)); } }
     if ((this.t2 += dt) >= 0.22) { this.t2 = 0; this._screen(info); }
   }
-  dispose() { if (!this.g) return; this.rear(null); this.g.removeFromParent(); this.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); for (const t of this.tex || []) t.dispose(); for (const m of [...Object.values(this.M), ...(this.extra || [])]) m.dispose(); for (const [m] of this.bright) m.dispose(); }
+  dispose() { this.gone = true; if (!this.g) return; this.rear(null); this.g.removeFromParent(); this.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); for (const t of this.tex || []) t.dispose(); for (const m of [...Object.values(this.M || {}), ...(this.extra || [])]) m.dispose(); for (const [m] of this.bright || []) m.dispose(); }
 }

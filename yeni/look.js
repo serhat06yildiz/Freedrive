@@ -76,7 +76,7 @@ export function detail(m, opt = {}) {
     totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .9, .72) * b * wxL.w * (1. - .15 * wWet); } }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = clamp(roughnessFactor * (1.0 + (nF4.g - 0.5) * dR), 0.04, 1.0);
-  roughnessFactor = mix(roughnessFactor, mix(.46, .09, min(1., wPud * 1.6)), wWet);`);
+  roughnessFactor = mix(roughnessFactor, mix(.46, .15, min(1., wPud * 1.6)), wWet);`);
   };
   const key = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : () => '';
   m.customProgramCacheKey = () => key() + '|det';

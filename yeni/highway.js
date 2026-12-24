@@ -92,11 +92,14 @@ export const SIGNS = {
   fuel: (dist) => signTex('fuel' + dist, 512, 420, BLUE, (g, w, h) => { fuelIcon(g, w / 2, 160, 2.2); text(g, dist, w / 2, 350, 76); }),
   hgsFree: () => signTex('hgsfree', 1536, 320, GREEN, (g, w, h) => { g.fillStyle = '#fff'; rounded(g, 90, 80, 300, 160, 22); g.fill(); text(g, 'TAG', 240, 164, 104, 'center', GREEN, 800); text(g, 'FREE FLOW', w / 2 + 190, 164, 104); }),
   named: (n, dist, green) => signTex('named' + n + dist + green, 768, 420, green ? GREEN : BLUE, (g, w, h) => { fuelIcon(g, 150, 130, 1.35); cutleryIcon(g, 330, 133, 1.3); text(g, 'WC', 520, 133, 84); let p = 66; g.font = FONT(p); while (p > 30 && g.measureText(n).width > w - 70) { p -= 3; g.font = FONT(p); } text(g, n, w / 2, 262, p); text(g, dist, w / 2, 360, 66); }),
-  speed: (v) => canvasTex('speed' + v, 256, 256, (g, w, h) => {
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(128, 128, 124, 0, 7); g.fill();
-    g.fillStyle = '#d0202a'; g.beginPath(); g.arc(128, 128, 124, 0, 7); g.arc(128, 128, 96, 0, 7, true); g.fill();
-    text(g, String(v), 128, 134, v >= 100 ? 92 : 110, 'center', '#111', 800);
+  // v: the number, '' for the end of every limit: a white disc with three black stripes
+  speed: (v, style = '') => canvasTex('speed' + v + style, 256, 256, (g, w, h) => {
+    if (v === '' || style === 'gb') { g.fillStyle = '#fff'; g.beginPath(); g.arc(128, 128, 124, 0, 7); g.fill(); g.save(); g.clip(); g.translate(128, 128); g.rotate(-Math.PI / 4); g.fillStyle = '#15171a'; for (const y of style === 'gb' ? [0] : [-26, 0, 26]) g.fillRect(-140, y - (style === 'gb' ? 21 : 6.5), 280, style === 'gb' ? 42 : 13); g.restore(); g.strokeStyle = style === 'gb' ? '#fff' : '#8d9297'; g.lineWidth = 5; g.beginPath(); g.arc(128, 128, 121, 0, 7); g.stroke(); return; }
+    g.fillStyle = style === 'y' ? '#ffcc1f' : '#fff'; g.beginPath(); g.arc(128, 128, 124, 0, 7); g.fill();
+    g.strokeStyle = '#d0202a'; g.lineWidth = 28; g.beginPath(); g.arc(128, 128, 110, 0, Math.PI * 2); g.stroke();
+    text(g, String(v), 128, 135, v >= 100 ? 102 : 124, 'center', '#0c0d0f', 900);
   }),
+  plate: (v, style) => canvasTex('plate' + v + style, 256, 320, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.strokeStyle = '#111'; g.lineWidth = 7; if (g.roundRect) { g.beginPath(); g.roundRect(12, 12, w - 24, h - 24, 18); g.stroke(); } else g.strokeRect(12, 12, w - 24, h - 24); if (style === 'ca') text(g, 'MAXIMUM', w / 2, 72, 42, 'center', '#111', 800); else { text(g, 'SPEED', w / 2, 58, 52, 'center', '#111', 800); text(g, 'LIMIT', w / 2, 110, 52, 'center', '#111', 800); } text(g, String(v), w / 2, style === 'ca' ? 196 : 222, String(v).length > 2 ? 118 : 140, 'center', '#111', 800); if (style === 'ca') text(g, 'km/h', w / 2, 280, 34, 'center', '#111', 700); }),
 };
 
 const matCache = new Map();
@@ -159,12 +162,14 @@ export function roadSign(cy, grp, s, tex, w, h, side = -1, overD = null) {
   o.userData.c = [p[0], p[2]];
   grp.add(o);
 }
-export function speedSign(cy, grp, s, v) {
-  const ly = cy.layout(s), p = cy.at(s, -(ly.rR + 1.2));
+// style: '' the round sign of most countries, 'y' the same on yellow, 'us' and 'ca' the upright plates of North America, 'gb' a stripe for the general limit
+export function speedSign(cy, grp, s, v, style = '', side = -1) {
+  const ly = cy.layout(s), k = ly.mot > 0.5 ? 1.5 : ly.dv > 0.5 ? 1.3 : 1.1, p = cy.at(s, side > 0 ? -(ly.mh - 0.9) : -(ly.rR + 1.2)), us = style === 'us' || style === 'ca';
+  if (us) { const o = new THREE.Group(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3] + Math.PI; const B = new Bucket(); B.box(mats(cy).steel, 0.09, 2 + k, 0.09, 0, 1 + k / 2, -0.08); B.box(mats(cy).back, 0.78 * k, 0.98 * k, 0.03, 0, 2.1 + 0.49 * k, -0.02); B.flush(o); const face = new THREE.Mesh(new THREE.PlaneGeometry(0.78 * k, 0.98 * k), signMat(SIGNS.plate(v, style))); face.position.set(0, 2.1 + 0.49 * k, 0.01); o.add(face); o.userData.c = [p[0], p[2]]; grp.add(o); return; }
   const o = new THREE.Group(); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3] + Math.PI;
-  const B = new Bucket(); B.box(mats(cy).steel, 0.1, 2.6, 0.1, 0, 1.3, -0.08); B.flush(o);
-  const face = new THREE.Mesh(new THREE.CircleGeometry(0.42, 28), signMat(SIGNS.speed(v))); face.position.set(0, 2.55, 0.01); o.add(face);
-  const bk = new THREE.Mesh(new THREE.CircleGeometry(0.43, 28), mats(cy).back); bk.rotation.y = Math.PI; bk.position.set(0, 2.55, -0.01); o.add(bk);
+  const B = new Bucket(); B.box(mats(cy).steel, 0.1, 2.15 + 0.5 * k, 0.1, 0, (2.15 + 0.5 * k) / 2, -0.08); B.flush(o);
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.42 * k, 32), signMat(SIGNS.speed(v, style))); face.position.set(0, 2.13 + 0.42 * k, 0.01); o.add(face);
+  const bk = new THREE.Mesh(new THREE.CircleGeometry(0.43 * k, 32), mats(cy).back); bk.rotation.y = Math.PI; bk.position.set(0, 2.13 + 0.42 * k, -0.01); o.add(bk);
   o.userData.c = [p[0], p[2]];
   grp.add(o);
 }
@@ -192,10 +197,8 @@ export function signsIn(cy, s0, s1, grp) {
     out.push([sT - 500, () => roadSign(cy, grp, sT - 500, SIGNS.toll('500 m'), 3.6, 1.8)]);
     out.push([sT - 200, () => gantry(cy, grp, sT - 200, SIGNS.tollGantry())]);
     out.push([sT + 320, () => roadSign(cy, grp, sT + 320, SIGNS.motorway(), 2.2, 2.2)]);
-    out.push([sT + 380, () => speedSign(cy, grp, sT + 380, 120)]);
     out.push([sE - 1000, () => roadSign(cy, grp, sE - 1000, SIGNS.motorwayEnd('1 km'), 2.6, 2.1)]);
     out.push([sE, () => roadSign(cy, grp, sE, SIGNS.motorwayEnd(''), 2.6, 2.1)]);
-    out.push([sE + 120, () => speedSign(cy, grp, sE + 120, 90)]);
   }
   for (const sR of cy.restAreasNear((s0 + s1) / 2)) {
     const green = cy.layout(sR).mot > 0.5;
@@ -209,6 +212,8 @@ export function signsIn(cy, s0, s1, grp) {
     out.push([f.sF - 700, () => roadSign(cy, grp, f.sF - 700, SIGNS.fork(N, false), 3.8, 1.9)]);
     out.push([f.sF - 250, () => gantry(cy, grp, f.sF - 250, SIGNS.fork(N, true))]);
   }
+  // where another limit begins, and again every 2.4 km
+  for (let s = Math.ceil(s0 / 10) * 10; s < s1; s += 10) { const v = cy.limitAt(s); if ((v !== cy.limitAt(s - 10) || ((s % 2400) + 2400) % 2400 === 0) && v === cy.limitAt(s + 70)) out.push([s, () => speedSign(cy, grp, s, v)]); }
   for (const [s, f] of out) if (s >= s0 && s < s1) f();
 }
 

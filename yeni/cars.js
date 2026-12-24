@@ -349,5 +349,5 @@ export function buildCar(def, color, env, livery = 'plain', roadOnly = false) {
   flash.position.copy(tips[0]).add(new THREE.Vector3(0, 0.1, -0.5));
   root.add(flash);
   root.traverse((o) => { for (const m of [].concat(o.material || [])) if (m) { m.userData.noTod = true; m.userData.car = true; } });   // cars keep their own lamps
-  return { root, body, wheels, tailMat, headMat, spot, flash, tips, paint, rearZ: def.fwd ? Wd.f : Wd.r, frontZ: def.awd ? Wd.f : 0, track: Wd.track, custom, mats: M, caster, detail, slots: sets.flatMap((q) => q[1]) };
+  return { root, body, wheels, tailMat, headMat, spot, flash, tips, paint, rearZ: def.fwd ? Wd.f : Wd.r, frontZ: def.awd ? Wd.f : 0, track: Wd.track, axF: Wd.f, axR: Wd.r, tyre: Wd.w || 0.24, custom, mats: M, caster, detail, slots: sets.flatMap((q) => q[1]) };
 }

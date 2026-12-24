@@ -1324,10 +1324,11 @@ export class Canyon {
     c.v = this._wish(c, c.s);
     c.lcT = 1 + Math.random() * 2; c.yieldT = 0; c.flash = 0;
   }
-  // the speed he would like at s (m/s), from the kind of road: motorway 130, two lanes each way 110, one lane each way 90, streets 50 km/h
-  limitAt(s) { const L = this.lyK(Math.max(0, Math.min(this.px.length - 1, Math.round(s / DS) + this.k0))), town = Math.max(L.stone, L.urb); this._town = town; if (RT && RT.city && L.mot < 0.5 && RT.urb(s) > 0.5) return L.nar > 0.5 ? 50 : L.dv > 0.5 && L.l3 > 0.5 ? 82 : 70; return town > 0.5 ? 50 : L.p > 0.05 ? 90 : L.mot > 0.5 ? 130 : L.nar > 0.5 ? 90 : 110; }
+  // km/h allowed at s. On a real route what the map knows (limits.js; Infinity where there is no limit), else from the kind of road: motorway 130, two lanes each way 110, one lane each way 90, streets 50
+  limitAt(s) { const L = this.lyK(Math.max(0, Math.min(this.px.length - 1, Math.round(s / DS) + this.k0))), town = Math.max(L.stone, L.urb); this._town = town; if (RT && RT.lim) return RT.lim.at(s); if (RT && RT.city && L.mot < 0.5 && RT.urb(s) > 0.5) return L.nar > 0.5 ? 50 : L.dv > 0.5 && L.l3 > 0.5 ? 82 : 70; return town > 0.5 ? 50 : L.p > 0.05 ? 90 : L.mot > 0.5 ? 130 : L.nar > 0.5 ? 90 : 110; }
+  paceAt(s) { return Math.min(130, this.limitAt(s)); }      // what a sensible driver aims at: 130 where nothing is forbidden
   _wish(c, s) {
-    const k = this.limitAt(s), town = this._town, v = (this.slow || 1) * k * (town > 0.5 ? Math.min(c.lim, 1.25) : c.lim) / 3.6;
+    const k = this.paceAt(s), town = this._town, v = (this.slow || 1) * k * (town > 0.5 ? Math.min(c.lim, 1.25) : c.lim) / 3.6;
     return Math.min(v, c.len > 7 ? 26 : 62);
   }
   // nearest vehicle ahead of and behind c in the lane at lateral lat (other traffic, knocked cars, the player)

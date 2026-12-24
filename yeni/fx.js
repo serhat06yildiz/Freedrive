@@ -47,8 +47,8 @@ export class Smoke {
         }`,
       fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform vec3 warm; varying vec2 vUv; varying float vA; varying float vW;
         #include <fog_pars_fragment>
-        void main(){ vec4 t = texture2D(map, vUv); float a = t.a * vA; if (a < 0.003) discard;
-          vec3 col = tint * (0.7 + 0.4*vUv.y) + warm * vW;
+        void main(){ vec4 t = texture2D(map, vUv); float a = t.a * vA; if (vW < 0.) { vec2 q = vUv - .5; a = vA * (.55 + .45 * t.a) * max(0., exp(-15. * dot(q, q)) - .024); } if (a < 0.002) discard;      // (warm < 0: water blown off the road, a haze without an edge)
+          vec3 col = tint * (0.7 + 0.4*vUv.y) + warm * max(vW, 0.);
           gl_FragColor = vec4(col, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -75,10 +75,10 @@ export class Smoke {
       q.vx = q.vx * d + wind.x * dt; q.vz = q.vz * d + wind.z * dt; q.vy = q.vy * d + 0.25 * dt;
       q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
       q.s += q.g * dt * (1 - 0.6 * q.age / q.life);
-      q.rot += q.vr * dt; q.w *= Math.exp(-dt * 5);
+      q.rot += q.vr * dt; if (q.w > 0) q.w *= Math.exp(-dt * 5);
       const k = q.age / q.life; if (k >= 1) continue;
       const a = q.a * Math.min(1, q.age / 0.12 + 0.2) * (1 - k) * (1 - k), o = n * 3, e = n * 4; n++;
-      O[o] = q.x; O[o + 1] = Math.max(q.y, (q.gy || 0) + q.s * 0.3); O[o + 2] = q.z;
+      O[o] = q.x; O[o + 1] = Math.max(q.y, (q.gy || 0) + (q.w < 0 ? 0.25 + q.s * 0.4 : q.s * 0.3)); O[o + 2] = q.z;
       D[e] = q.s; D[e + 1] = a; D[e + 2] = q.rot; D[e + 3] = q.w;
     }
     this.live = n > 0; this.mesh.visible = n > 0; this.geo.instanceCount = n; if (!n) return;
@@ -88,46 +88,57 @@ export class Smoke {
   clear() { for (const q of this.p) q.age = q.life = 0; }
 }
 
+// Rubber on the road: one ribbon for each wheel, soft at its edges, with the grooves of the tread in it where it is thin
 export class Marks {
-  constructor(scene, max) {
-    this.max = max; this.i = 0; this.used = 0;
-    this.pos = new Float32Array(max * 4 * 3); this.alpha = new Float32Array(max * 4);
+  constructor(scene, max, wheels = 4) {
+    this.max = max; this.i = 0; this.used = 0; this.n = wheels;
+    this.pos = new Float32Array(max * 4 * 3); this.alpha = new Float32Array(max * 4); const side = new Float32Array(max * 4);
     const idx = new Uint32Array(max * 6);
-    for (let k = 0; k < max; k++) { const b = k * 4; idx.set([b, b + 1, b + 2, b + 2, b + 1, b + 3], k * 6); }
+    for (let k = 0; k < max; k++) { const b = k * 4; idx.set([b, b + 1, b + 2, b + 2, b + 1, b + 3], k * 6); side.set([1, -1, 1, -1], b); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('side', new THREE.BufferAttribute(side, 1));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2,
-      vertexShader: `attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `varying float vA; void main(){ gl_FragColor = vec4(0.03,0.025,0.03, vA); }`,
+      vertexShader: `attribute float alpha, side; varying float vA, vS, vD; varying vec2 vP; void main(){ vA = alpha; vS = side; vec4 v = modelViewMatrix * vec4(position, 1.); vD = -v.z; vP = position.xz; gl_Position = projectionMatrix * v; }`,
+      fragmentShader: `varying float vA, vS, vD; varying vec2 vP;
+        float h(vec2 p){ return fract(sin(dot(mod(p, 289.), vec2(12.9898, 78.233))) * 43758.5453); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
+        void main(){ float e = abs(vS), near = 1. - smoothstep(10., 34., vD), w = fwidth(vS) + .16;
+          float a = vA * (1. - smoothstep(1. - w, 1., e));
+          float groove = smoothstep(.1, .2, abs(e - .36));      // two main grooves: they stay lighter until the rubber is thick
+          a *= mix(1., mix(.45, 1., groove), near * (1. - smoothstep(.25, .7, vA)));
+          a *= mix(1., .62 + .62 * n(vP * 27.) * (.55 + .9 * n(vP * 4.3)), near * (1. - .55 * vA));      // the asphalt's stones take the rubber, the gaps do not
+          a *= 1. - smoothstep(90., 210., vD); if (a < .004) discard; gl_FragColor = vec4(.018, .018, .02, min(a, .9)); }`,
     });
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3;
     this.geo = g; this.dirty = false; this.mesh.visible = false;      // nothing to draw before the first mark
     scene.add(this.mesh);
-    this.last = [null, null];
+    this.last = Array(wheels).fill(null);
   }
 
-  // add a segment for wheel w from its last point to (x,z)
+  // add a segment for wheel w from its last point to (x,z); it starts where the last one ended, so the ribbon has no gaps in a bend
   add(w, x, z, a, width = 0.24, y = 0.015) {
     const L = this.last[w];
-    if (!L) { this.last[w] = [x, z, a, y]; return; }
-    const dx = x - L[0], dz = z - L[1], d = Math.hypot(dx, dz);
-    if (d < 0.25) return;
-    this.last[w] = [x, z, a, y];
-    if (d > 4) return;
-    const nx = -dz / d * width / 2, nz = dx / d * width / 2;
+    if (!L) { this.last[w] = { x, z, a: 0, y, e: null }; return; }
+    const dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz);
+    if (d < 0.25) { if (d < 0.02 && a > L.a) L.a = a; return; }
+    if (d > 4) { this.last[w] = { x, z, a, y, e: null }; return; }
+    const nx = -dz / d * width / 2, nz = dx / d * width / 2, s = L.e && L.e[0] * nx + L.e[1] * nz > 0 ? L.e : [nx, nz];
     const k = this.i; this.i = (this.i + 1) % this.max; if (k >= this.used) { this.used = k + 1; this.geo.setDrawRange(0, this.used * 6); }
-    const p = this.pos, b = k * 12, y0 = L[3];
-    p.set([L[0] + nx, y0, L[1] + nz, L[0] - nx, y0, L[1] - nz, x + nx, y, z + nz, x - nx, y, z - nz], b);
-    this.alpha.set([L[2], L[2], a, a], k * 4);
+    const p = this.pos, b = k * 12, y0 = L.y;
+    p.set([L.x + s[0], y0, L.z + s[1], L.x - s[0], y0, L.z - s[1], x + nx, y, z + nz, x - nx, y, z - nz], b);
+    this.alpha.set([L.a, L.a, a, a], k * 4);
+    this.last[w] = { x, z, a, y, e: [nx, nz], k };
     this.dirty = true; if (this.mesh.visible === false) this.mesh.visible = true;
     this.geo.attributes.position.addUpdateRange(b, 12); this.geo.attributes.alpha.addUpdateRange(k * 4, 4);
   }
-  break(w) { this.last[w] = null; }
+  // the rubber ends: the last stretch thins out instead of stopping at a straight edge
+  break(w) { const L = this.last[w]; if (!L) return; if (L.k >= 0) { this.alpha[L.k * 4 + 2] = this.alpha[L.k * 4 + 3] = 0; this.geo.attributes.alpha.addUpdateRange(L.k * 4, 4); this.dirty = true; } this.last[w] = null; }
   flush() { if (this.dirty) { this.geo.attributes.position.needsUpdate = true; this.geo.attributes.alpha.needsUpdate = true; this.dirty = false; } }
-  clear() { this.alpha.fill(0); this.dirty = true; this.last = [null, null]; this.i = this.used = 0; this.geo.attributes.position.clearUpdateRanges(); this.geo.attributes.alpha.clearUpdateRanges(); this.mesh.visible = false; }
+  clear() { this.alpha.fill(0); this.dirty = true; this.last.fill(null); this.i = this.used = 0; this.geo.attributes.position.clearUpdateRanges(); this.geo.attributes.alpha.clearUpdateRanges(); this.mesh.visible = false; }
 }
 
 // licks of fire: hot and blue at the pipe, yellow in the middle, torn and red at the end

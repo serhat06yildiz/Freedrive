@@ -1,5 +1,6 @@
 // "Rota": the player names a start and a destination, everything else is fetched and built on the spot.
 import { fetchOpen } from './openmap.js';
+import { Limits } from './limits.js';
 import { fetchShape, fetchLand, fetchMap, fetchCity, fetchSurface, fetchRoadside, outsideCity, fetchLanes, fetchStops, keepToMain, findPlace, tidyStore, tilesAlong, RouteError } from './route-data.js';
 import { Route } from './route.js';
 import { PickMap } from './pickmap.js';
@@ -52,7 +53,7 @@ export async function makeRoute(from, to, onStep) {
   onStep('Loading the horizon…', 0.86); let mid = null, far = null; try { [mid, far] = await Promise.all([fetchLand(shape.coords, null, { z: 9, pad: 28000, q: 4 }), fetchLand(shape.coords, null, { z: 7, pad: 66000, q: 4 })]); } catch (e) { console.warn('horizon', e); }
   onStep('Building the road…', 0.9); await nextPaint(); tidyStore();
   let seed = 7; for (const c of from.name + to.name) seed = (seed * 31 + c.charCodeAt(0)) % 9973;
-  const r = new Route({ from, to, shape, land, map, stops, seed: seed / 100 }); r.noMap = !map; r.lands = (await lands).map(([t, cc]) => [t * r.len, cc]); if (mid && far) r.horizon = { mid, far }; return r;
+  const r = new Route({ from, to, shape, land, map, stops, seed: seed / 100 }); r.noMap = !map; r.lands = (await lands).map(([t, cc]) => [t * r.len, cc]); if (mid && far) r.horizon = { mid, far }; try { r.lim = new Limits(r, shape); } catch (e) { console.warn('limits', e); } return r;
 }
 export const reason = (e) => WHY[e.kind] || (e instanceof RouteError && (e.kind === 'far' || e.kind === 'near') ? e.message : e instanceof RouteError ? 'There is no road between these places. Try another one.' : 'The route could not be built. Try again.');
 

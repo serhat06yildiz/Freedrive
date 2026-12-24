@@ -160,6 +160,12 @@ export class Route {
     const [G, C] = this._lg || []; if (!G) return 0; const x = -(p[0] + this.ox), y = p[1] + this.oz, hx = -(b[0] - a[0]), hy = b[1] - a[1], l = Math.hypot(hx, hy) || 1, cx = Math.floor(x / C), cy = Math.floor(y / C); let d = 5, n = 0;
     for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const e of G.get((cx + u) * 100003 + cy + v) || []) { if (!e.w.n) continue; const f = (x - e.ax) * e.ux + (y - e.ay) * e.uy; if (f < -3 || f > e.l + 3) continue; let dot = (hx * e.ux + hy * e.uy) / l; const o = Math.abs((x - e.ax) * e.uy - (y - e.ay) * e.ux); if (Math.abs(dot) < 0.9 || o >= d) continue; d = o; n = e.w.one || dot > 0 ? e.w.n : e.w.m || e.w.n; } return n;
   }
+  // the road on the map one drives on at s, in one's own direction: { cls, ramp, v (km/h, Infinity: no limit, 0: not mapped) }
+  wayAt(s) {
+    const [G, C] = this._lg || []; if (!G) return null; const p = this.pos(s), t = this.heading(s), x = -(p[0] + this.ox), y = p[1] + this.oz, hx = -Math.sin(t), hy = Math.cos(t), cx = Math.floor(x / C), cy = Math.floor(y / C); let d = 15, dv = 11, o = null, v = 0;
+    for (let u = -1; u <= 1; u++) for (let k = -1; k <= 1; k++) for (const e of G.get((cx + u) * 100003 + cy + k) || []) { const f = (x - e.ax) * e.ux + (y - e.ay) * e.uy; if (f < -4 || f > e.l + 4) continue; let dot = hx * e.ux + hy * e.uy; if (e.w.back) dot = -dot; if (Math.abs(dot) < 0.9 || (e.w.one && dot < 0)) continue; const l = Math.abs((x - e.ax) * e.uy - (y - e.ay) * e.ux); if (l < d) { d = l; o = e.w; } const q = e.w.one || dot > 0 ? e.w.v : e.w.w; if (q && l < dv) { dv = l; v = q; } }
+    return o ? { cls: o.cls, ramp: !!o.ramp, v: dv < d + 4 ? (v < 0 ? Infinity : v) : 0 } : null;
+  }
   _kinds(shape) {
     this.xy10 = Array.from({ length: Math.floor((this.n - 1) / 5) + 1 }, (_, i) => [-this.x[i * 5], this.z[i * 5]]);      // the line every 10 m, as map points
     const K = shape.kinds || [], fr = this.len / (shape.total || this.len), at = K.map((k) => this.near(k.at, k.d * fr, 900).s);

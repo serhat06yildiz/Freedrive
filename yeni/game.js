@@ -34,6 +34,7 @@ import { Birds } from './life.js';
 import { Snowfall, seaUniforms, backUniforms, setVillageGlow, rememberGlow } from './scenic.js';
 import { scenicW, scenicNear, headingAt } from './canyon.js';
 import { Cockpit } from './cockpit.js';
+import { MPH } from './limits.js';
 import { makeVehicle } from './vehicles.js';
 import { Smoke, Marks, Flame } from './fx.js';
 import { Synth } from './synth.js';
@@ -65,9 +66,9 @@ canvas.addEventListener('webglcontextrestored', () => { shadowTarget(sun); setTi
   setTod(todMode, true); still = true;
 }, 0); });
       // the close-up pictures of the ground
-const scene = new THREE.Scene(); quicken(scene);
+const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x3f2c42, 150, 500);
-const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2000);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2000); quicken(scene, camera);
 
 const sky = makeSky();
 const skyScene = new THREE.Scene(); skyScene.add(sky.clone());
@@ -261,7 +262,7 @@ const baseLight = { hemi: hemi.intensity, sun: sun.intensity, fill: fill.intensi
 const sodium = new THREE.Color(1.0, 0.6, 0.3);
 let carEnvMats = [], tunF = 0;
 const smoke = new Smoke(scene, isTouch ? 1100 : 1800);
-const marks = new Marks(scene, 3500);
+const marks = new Marks(scene, 4600);
 let car = null, flames = [], carIdx = store.get('sd-car', 0), colorIdx = store.get('sd-color', null), loc = 'none', livery = store.get('sd-livery', 'plain'), stages = store.get('sd-stages', {});
 if (!(carIdx >= 0 && carIdx < CARS.length)) carIdx = 0;
 const stageOf = (i = carIdx) => stages[CARS[i].id] || 0;
@@ -644,6 +645,31 @@ async function precompile() {
   catch (e) { console.warn(e); } finally { renderer.setRenderTarget(rt); for (const o of off) scene.add(o); }
   await Promise.race([job, new Promise((r) => setTimeout(r, 15000))]);
 }
+// The view from the driver's seat is made ready in quiet moments, so that changing to it does not stop the picture: the cabin is built piece by piece, its pictures and
+// shapes are handed to the graphics chip, and the shaders for it and for the car's body as it is cut away around the driver are compiled alongside.
+const cabin = { c: null, L: null, t: 0, q: '' };
+function warmCabin(dt) {
+  const c = cockpit, q = quality === 'low' ? 'l' : 'h'; if (!c || (c.ready && cabin.c === c && cabin.q === q)) return; if (cabin.c !== c || cabin.q !== q) { cabin.t = cabin.c === c ? 0 : 0.35; cabin.c = c; cabin.q = q; cabin.L = null; cabin.w = 0; }
+  if ((cabin.t -= dt) > 0) return; cabin.t = running ? 0.05 : 0; if (!c.done && cabin.w++ < 200 && document.fonts?.check && !document.fonts.check('700 20px Overpass')) { document.fonts.load('700 20px Overpass').catch(() => {}); return; }      // the dials are printed in the game's own letters
+  if (!c.done) { c.step(); return; }
+  try { const L = cabin.L ??= cabinJobs(c); if (L.length && L[0]() !== false) L.shift(); if (!L.length) c.ready = true; } catch (e) { console.warn('cabin', e); c.ready = true; }
+}
+function cabinJobs(c) {
+  const L = [], T = new Set(), tiny = cabin.rt ??= new THREE.WebGLRenderTarget(4, 4);
+  c.g.traverse((o) => { if (!o.isMesh) return; for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap']) if (m[k]) T.add(m[k]); }); for (const t of T) L.push(() => renderer.initTexture(t));
+  const draw = (sc) => { const r = renderer.getRenderTarget(), sh = renderer.shadowMap, n = sh.needsUpdate, a = sh.autoUpdate; sh.autoUpdate = sh.needsUpdate = false; renderer.setRenderTarget(tiny); renderer.render(sc, camera); renderer.setRenderTarget(r); sh.autoUpdate = a; sh.needsUpdate = n; };
+  const compile = (M) => { const r = renderer.getRenderTarget(); renderer.setRenderTarget(quality === 'low' ? null : composer.renderTarget1); renderer.compile({ traverse: (f) => M.forEach(f), traverseVisible() {} }, camera, scene); renderer.setRenderTarget(r); };
+  const mirror = (on) => { if (quality !== 'high') return; rearRT ||= new THREE.WebGLRenderTarget(416, 120, { type: THREE.HalfFloatType }); c.rear(on ? rearRT.texture : null); };
+  L.push(() => { if (c.on) return; mirror(true); const M = [...(c.side || [])]; c.g.traverse((o) => { if (o.isMesh) M.push(o); }); compile(M); mirror(false); });
+  // three.js counts the cutting planes of whatever it drew last: a scrap cut by the same ones is drawn just before
+  const K = new THREE.Scene(), d = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ clippingPlanes: c.planes, clipIntersection: true })); d.frustumCulled = false; K.add(d); L.unshift(() => draw(K));
+  L.push(() => { if (c.on) return; mirror(true); const M = []; draw(K); car.root.traverse((o) => { if (o.isMesh && !Array.isArray(o.material) && c.carMats.includes(o.material)) M.push(o); }); compile(M); mirror(false); d.geometry.dispose(); d.material.dispose(); });
+  // when they are all there: one small picture from the driver's seat that nobody sees, and one in the mirror
+  let n = 0; L.push(() => (n++ < 240 && !renderer.info.programs.every((p) => !p.isReady || p.isReady()) ? false : undefined));
+  if (quality !== 'low') { L.push(() => { if (c.on) return; const C = camera.clone(), rt = new THREE.WebGLRenderTarget(160, 74, { type: THREE.HalfFloatType, samples: composer.renderTarget1.samples }), r = renderer.getRenderTarget(), sh = renderer.shadowMap, a = sh.autoUpdate, u = sh.needsUpdate; c.active = true; try { mirror(true); c.update(0.016, sim, wheelRange, dashInfo()); c.eyeWorld(C.position, sim); C.lookAt(C.position.x + Math.sin(sim.psi) * 10, C.position.y - 0.85, C.position.z + Math.cos(sim.psi) * 10); C.updateMatrixWorld(); sh.autoUpdate = sh.needsUpdate = false; renderer.setRenderTarget(rt); renderer.render(scene, C); } finally { renderer.setRenderTarget(r); sh.autoUpdate = a; sh.needsUpdate = u; mirror(false); c.active = false; rt.dispose(); } });
+    if (quality === 'high') L.push(() => { if (c.on) return; c.active = true; try { mirrorShot(); } finally { mirror(false); c.active = false; } }); }
+  return L;
+}
 const lap = {
   start: null, best: store.get('sd-lap', null), last: null, cp: 0, prevI: null,
   reset() { this.start = null; this.cp = 0; this.prevI = null; this.last = null; },
@@ -692,7 +718,7 @@ function say(text, cls = '') {
   msgBox.prepend(d);
   setTimeout(() => d.classList.add('out'), 1500);
   setTimeout(() => d.remove(), 2100);
-  while (msgBox.children.length > 4) msgBox.lastChild.remove();
+  while (msgBox.children.length > 2) msgBox.lastChild.remove();
 }
 const NF = new Intl.NumberFormat('en-GB');
 const fmt = (n) => NF.format(Math.round(n));
@@ -784,12 +810,24 @@ function scoring(dt, hit) {
 const tach = $('tach'), tg = tach.getContext('2d');
 const map = $('map'), mg = map.getContext('2d');
 let hudCache = {};
-const hudSize = { t: 0, w: 0, h: 0 };
-const measureHud = () => { hudSize.t = tach.clientWidth; hudSize.w = map.clientWidth; hudSize.h = map.clientHeight; };
+const hudSize = { t: 0, th: 0, w: 0, h: 0 };
+const measureHud = () => { hudSize.t = tach.clientWidth; hudSize.th = tach.clientHeight; hudSize.w = map.clientWidth; hudSize.h = map.clientHeight; };
 if (window.ResizeObserver) { const ro = new ResizeObserver(measureHud); ro.observe(tach); ro.observe(map); }
 function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
+// on a phone: the speed, the gear and a thin line for the revs along the lower edge, nothing behind them, so that the car stays in sight
+function drawStrip(dpr, W, H) {
+  if (tach.width !== Math.round(W * dpr) || tach.height !== Math.round(H * dpr)) { tach.width = Math.round(W * dpr); tach.height = Math.round(H * dpr); }
+  const g = tg, L = sim.P.rpmLimit, top = L + 300, x0 = 10, x1 = W - 10, X = (r) => x0 + (x1 - x0) * Math.max(0, Math.min(1, r / top)), y = H - 7, cx = W / 2, hot = sim.rpm > L - 600, blink = (performance.now() / 70 | 0) % 2;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.shadowColor = 'rgba(6,16,26,.8)'; g.shadowBlur = 5 * dpr; g.shadowOffsetY = 1; g.lineCap = 'round';
+  g.fillStyle = loc === 'canyon' && journey.over ? '#ffb45a' : '#fff'; g.font = '900 36px Overpass, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const v = String(Math.round(sim.speed * (mph ? 2.236936 : 3.6))), tw = 7 + g.measureText(v).width / 2; g.fillText(v, cx, H - 16);
+  g.font = '700 12px Overpass, sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.textAlign = 'left'; g.fillText(mph ? 'mph' : 'km/h', cx + tw, H - 17);
+  g.font = '900 24px Overpass, sans-serif'; g.textAlign = 'right'; g.fillStyle = sim.cutting ? '#ff4a3c' : sim.manual && sim.rpm > L - 550 && !sim.reverse && sim.gear < sim.P.gears.length - 1 && blink ? '#4dd2ff' : '#ffd35c'; g.fillText(sim.reverse ? 'R' : String(sim.gear + 1), cx - tw - 5, H - 17);
+  if (physMode === 'real' && tcLevel && sim.tcOn && (performance.now() / 90 | 0) % 2) { g.font = '800 12px Overpass, sans-serif'; g.textAlign = 'left'; g.fillStyle = '#ffb020'; g.fillText('TC', cx + 74, H - 17); }
+  const line = (a, b, c, w) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke(); };
+  line(x0, x1, 'rgba(255,255,255,.26)', 3); g.shadowColor = 'transparent'; line(X(L - 600), x1, 'rgba(255,74,60,.75)', 3); line(x0, X(sim.rpm), hot ? '#ff4a3c' : '#fff', 3.5);
+}
 function drawTach() {
-  const dpr = Math.min(2, devicePixelRatio), S = hudSize.t;
+  const dpr = Math.min(2, devicePixelRatio), S = hudSize.t; if (hudSize.th && hudSize.th < S * 0.6) return drawStrip(dpr, S, hudSize.th);
   if (tach.width !== S * dpr) { tach.width = tach.height = S * dpr; }
   const g = tg; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, S, S);
   const cx = S / 2, cy = S / 2, R = S * 0.44;
@@ -803,8 +841,8 @@ function drawTach() {
   g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = `700 ${S * 0.07}px Overpass, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let i = 0; i <= top; i++) { const a = ang(i * 1000); g.fillText(i, cx + Math.cos(a) * R * 0.76, cy + Math.sin(a) * R * 0.76); }
   g.fillStyle = '#fff'; g.font = `800 ${S * 0.25}px Overpass, sans-serif`;
-  g.fillText(Math.round(sim.speed * 3.6), cx, cy + S * 0.02);
-  g.font = `700 ${S * 0.065}px Overpass, sans-serif`; g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillText('km/h', cx, cy + S * 0.17);
+  g.fillText(Math.round(sim.speed * (mph ? 2.236936 : 3.6)), cx, cy + S * 0.02);
+  g.font = `700 ${S * 0.065}px Overpass, sans-serif`; g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillText(mph ? 'mph' : 'km/h', cx, cy + S * 0.17);
   g.font = `800 ${S * 0.13}px Overpass, sans-serif`; g.fillStyle = sim.cutting ? '#ff4a3c' : '#ffd35c';
   g.fillText(sim.reverse ? 'R' : String(sim.gear + 1), cx, cy + S * 0.33);
   g.font = `700 ${S * 0.055}px Overpass, sans-serif`; g.fillStyle = 'rgba(255,255,255,0.55)';
@@ -843,6 +881,8 @@ function drawMap() {
   arrow(g); g.restore();
 }
 let hudT = 0, hudN = 0, shownT = -1, shownB = -1;
+// "back on the road" comes out from behind the three dots by itself when the car pushes against something or stands in a field
+let stuckT = 0, stuckOn = false; function stuckHud() { const lost = loc === 'canyon' && canyon.off?.lost, push = inp.throttle > 0.4 && sim.speed < 1.2 && !inp.hand && !auto.on; stuckT = lost || push ? stuckT + 0.033 : Math.max(0, Math.min(stuckT, 4) - 0.033); const on = stuckT > (stuckOn ? 0 : 2.6); if (on !== stuckOn) { stuckOn = on; $('tools').classList.toggle('stuck', on); } }
 function updateHud(dt = 1 / 60) {
   // the numbers and dials are redrawn ~30 times a second, the map ~15: nobody sees more, and canvas drawing is not free
   if ((hudT += dt) < 0.03) return; hudT = 0; hudN++;
@@ -855,7 +895,7 @@ function updateHud(dt = 1 / 60) {
     setText('dmult', '×' + drift.mult);
     setText('dang', Math.round(Math.abs(sim.beta) * 57.3) + '°');
   }
-  if (loc === 'canyon' && canyon.route) tripHud();
+  if (loc === 'canyon' && canyon.route) tripHud(); stuckHud();
   if (loc === 'track') setText('lap', 'Lap ' + (lap.start === null ? '–' : fmtT((performance.now() - lap.start) / 1000)) + '   Best ' + fmtT(lap.best));
   if (!(hudN & 3)) miniHud();
   if (!hudCache.incar) drawTach(); if (hudN & 1) drawMap();
@@ -866,7 +906,20 @@ const tmpV = new THREE.Vector3(), look = new THREE.Vector3();
 const menuBox = { w: 0, h: 0, x: 0, y: 0, up: false };
 let carY = 0, tiltP = 0, tiltR = 0, camBase = 0;
 const camPrev = { x: 0, z: 0, y: 0, ok: false };
-let puffF = false;
+let puffF = false, sprayT = 0;
+// Rubber left on the road. How dark it gets follows from how hard the tyre is scrubbed: the speed at which the tread slides over the asphalt against the
+// speed at which the road goes by underneath. A tyre that only pulls leaves nothing, one at its limit a grey breath, a spinning or locked one goes black.
+const ramp = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function skids() {
+  const v = sim.speed, u = sim.u, base = Math.max(v, 2.5), real = physMode === 'real' && sim.w, P = sim.P, wetK = loc === 'canyon' ? (1 - 0.72 * Math.min(1, atm.wet)) * (1 - 0.8 * atm.white) : 1;
+  for (let k = 0; k < 4; k++) {
+    const front = k < 2, driven = front ? P.fwd || P.awd : !P.fwd, sa = Math.abs(front ? sim.slipF : sim.slipR), lx = (k & 1 ? -1 : 1) * car.track;
+    const long = real ? Math.abs(sim.w[k] * P.R - u) : !front && inp.hand ? Math.abs(u) : driven ? sim.spin : 0, lat = v * Math.sin(Math.min(1.4, sa));
+    const q = v < 0.6 && long < 1 ? 0 : Math.hypot(long / base / 0.11, lat / base / 0.17) - 1.05, load = Math.max(0.5, Math.min(1.3, 1 - Math.sign(lx) * accL * 0.05));      // the outer tyres carry the car
+    const a = q > 0 ? 0.8 * (1 - Math.exp(-0.32 * q)) * load * wetK : 0; if (a < 0.02) { marks.break(k); continue; }
+    tmpV.set(lx, 0.1, front ? car.axF : car.axR).applyMatrix4(car.root.matrixWorld); marks.add(k, tmpV.x, tmpV.z, Math.min(0.85, a), car.tyre * (0.72 + 0.28 * Math.cos(Math.min(1.5, sa))), loc === 'canyon' ? groundH(tmpV.x, tmpV.z) + 0.05 : 0.015);
+  }
+}
 let roll = 0, pitch = 0, fov = 62, emitAcc = [0, 0], accF = 0, accL = 0;
 const prevV = [0, 0];
 const lerpAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
@@ -902,7 +955,8 @@ function visuals(dt, t) {
   car.root.updateMatrixWorld();
 
   // tyre smoke + marks
-  const slip = Math.max(0, Math.min(1, (Math.abs(sim.slipR) - 0.1) * 2.4), Math.min(1, sim.spin / 7), inp.hand && sim.speed > 3 ? 0.6 : 0);
+  // (a tyre that pulls hard always turns a few per cent faster than the road: that is grip, not wheelspin, and neither smokes nor squeals)
+  const slip = Math.max(0, Math.min(1, (Math.abs(sim.slipR) - 0.1) * 2.4), Math.min(1, sim.spin / 7) * ramp(0.07, 0.17, sim.spin / Math.max(sim.speed, 3)), inp.hand && sim.speed > 3 ? 0.6 : 0);
   mySlip = slip; myBrake = braking;
   const rate = (quality === 'high' ? 85 : 50) * slip * (loc === 'canyon' ? 1 - 0.72 * Math.min(1, atm.wet) - 0.5 * atm.white : 1);   // wet tyres hardly smoke
   // four-wheel drive: under power the front tyres smoke too (every other puff, so the total stays the same)
@@ -910,16 +964,16 @@ function visuals(dt, t) {
   for (let i = 0; i < 2; i++) {
     const lx = i ? -car.track : car.track;
     tmpV.set(lx, 0.1, front ? car.frontZ : car.rearZ).applyMatrix4(car.root.matrixWorld);
-    if (front) { /* the skid marks stay with the rear tyres */ } else if (slip > 0.12) marks.add(i, tmpV.x, tmpV.z, Math.min(0.75, 0.25 + slip * 0.6), 0.24, loc === 'canyon' ? groundH(tmpV.x, tmpV.z) + 0.05 : 0.015); else marks.break(i);
     emitAcc[i] += rate * dt;
     while (emitAcc[i] >= 1) {
       emitAcc[i] -= 1;
       const r = () => Math.random() - 0.5;
       smoke.emit(tmpV.x + r() * 0.4, carY + 0.25 + Math.random() * 0.2, tmpV.z + r() * 0.4,
         sim.vx * 0.22 + r() * 2.4, 0.5 + Math.random() * 1.1, sim.vz * 0.22 + r() * 2.4,
-        0.7 + Math.random() * 0.5, 2.2 + Math.random() * 1.8, 2.4 + Math.random() * 1.4, 0.1 + slip * 0.16, 0);
+        0.7 + Math.random() * 0.5, 2.2 + Math.random() * 1.8, 2.4 + Math.random() * 1.4, 0.1 + slip * 0.16, loc === 'canyon' && atm.wet > 0.4 ? -1 : 0);      // on a wet road it is steam
     }
   }
+  skids();
   marks.flush();
   smoke.update(dt, { x: 0.6, z: 0.2 });
   let fk = 0; for (const f of flames) fk = Math.max(fk, f.update(dt));
@@ -1030,13 +1084,13 @@ function skyStep(dt) {
 }
 function around(dt, inCar) {
   rain.update(dt, camera, atm.now.rain, scene.fog.color, running ? sim.vx : 0, running ? sim.vz : 0);
-  const dark = atm.dark, on = Math.max(0, Math.min(1, (dark - 0.3) / 0.35)), wet = atm.wet; lamps.begin();
+  const dark = atm.dark, on = Math.max(0, Math.min(1, (dark - 0.3) / 0.35)), wet = atm.wet; lamps.begin(carY);
   { const L = WX.wxL.value, k = car && (lightsOn || flashT > 0) ? Math.max(0.02, on) * (flashT > 0 ? 1.7 : 1) : 0; if (k) { const f = Math.sin(sim.psi), c = Math.cos(sim.psi); L.set(sim.x + f * 2, carY + 0.75, sim.z + c * 2, k * 1.15); WX.wxD.value.set(f, -tiltP - 0.012, c).normalize(); } else L.w = 0; }
   if (loc === 'canyon') {
     const cam = camera.position;
-    if (on > 0.02) { for (const c of canyon.traffic) if (c.obj && !c.dyn && c.obj.root.visible) { const y = c.obj.root.position.y, sl = (canyon.yAt(c.s + c.dir * 6) - canyon.yAt(c.s - c.dir * 6)) / 12; lamps.car(c.x, y, c.z, c.psi, c.len, c.wid, sl, cam, on, wet); }
+    if (on > 0.02) { for (const c of canyon.traffic) if (c.obj && !c.dyn && c.obj.root.visible) { const y = c.obj.root.position.y, sl = (canyon.yAt(c.s + c.dir * 6) - canyon.yAt(c.s - c.dir * 6)) / 12; lamps.car(c.x, y, c.z, c.psi, c.len, c.wid, sl, cam, on, wet, 1, true, false, (canyon.yAt(c.s + c.dir * (c.len / 2 + 19)) - canyon.yAt(c.s + c.dir * c.len / 2)) / 19); }
       if (canyon.far2) { const M = canyon.far2.mesh.instanceMatrix.array; for (let i = 0; i < canyon.far2.mesh.count; i++) { const e = i * 16; lamps.car(M[e + 12], M[e + 13], M[e + 14], Math.atan2(M[e + 8], M[e + 10]), 4.4, 1.8, 0, cam, on, 0, 1, false); } } }
-    if (car && !inCar && (on > 0.02 || wet > 0.3)) lamps.car(sim.x, carY, sim.z, sim.psi, 4.3, 1.75, -tiltP, cam, Math.max(on, 0.2) * (lightsOn || myBrake ? 1 : 0), wet * 0.4 * (0.3 + 0.7 * on), myBrake ? 2.2 : 0.8, false);
+    if (car && !inCar && (on > 0.02 || wet > 0.3)) lamps.car(sim.x, carY, sim.z, sim.psi, 4.3, 1.75, -tiltP, cam, Math.max(on, 0.2) * (lightsOn || myBrake ? 1 : 0), wet * (0.35 + 0.65 * on), myBrake ? 2 : 0.8, false, true);
     if ((regT += dt) > 0.4) { regT = 0; region(); }
     const x = extras; if (x.far) x.far.update(sim.x, sim.z, !x.far.at); if (x.town) x.town.update(on * (0.4 + 0.6 * atm.n), 7000 * (1 - 0.9 * Math.min(1, atm.now.fog)), renderer.getPixelRatio() * 1.5); if (x.wind) x.wind.update(sim.x, sim.z, dt, WX.wxB.value.y, lamps, dark);
     if (x.life) x.life.update(canyon.sAt(canyon.ni), dt, { hour: atm.live ? atm.hour : { day: 13, dusk: 18.6, night: 1 }[atm.time] ?? 13, wind: WX.wxB.value.y, rain: atm.now.rain, dark, fog: atm.now.fog, cloud: atm.now.cloud }, scene.fog.color, lamps);
@@ -1044,7 +1098,7 @@ function around(dt, inCar) {
   }
   lamps.end(500 + 500 * (1 - atm.now.fog));
   // spray behind the wheels on a wet road
-  if (running && wet > 0.35 && sim.speed > 9 && car && Math.random() < wet * 0.7) { const r = () => Math.random() - 0.5; for (const s of [-1, 1]) { tmpV.set(s * car.track, 0.1, car.rearZ - 0.3).applyMatrix4(car.root.matrixWorld); smoke.emit(tmpV.x + r() * 0.3, carY + 0.15, tmpV.z + r() * 0.3, sim.vx * 0.55 + r() * 2, 0.8 + Math.random(), sim.vz * 0.55 + r() * 2, 0.45, 1.5, 1.3, 0.035 + 0.05 * wet, 0); } }
+  if (running && wet > 0.35 && sim.speed > 9 && car) { sprayT = Math.min(5, sprayT + dt * (quality === 'high' ? 100 : 55)); const r = () => Math.random() - 0.5, v = Math.min(1, (sim.speed - 9) / 26); while (sprayT > 1) { sprayT--; for (const s of [-1, 1]) { tmpV.set(s * car.track, 0.1, car.rearZ - 0.35).applyMatrix4(car.root.matrixWorld); smoke.emit(tmpV.x + r() * 0.35, carY + 0.1 + Math.random() * 0.15, tmpV.z + r() * 0.35, sim.vx * 0.72 + r() * 1.6, 0.5 + Math.random() * (0.6 + v), sim.vz * 0.72 + r() * 1.6, 0.5 + 0.35 * Math.random(), 2.2 + 1.8 * v, 0.55 + 0.45 * Math.random(), (0.03 + 0.05 * wet) * (0.4 + 0.6 * v), -1); } } }
   // neon under the car
   if (car) { const k = neon && NEON.find((n) => n[0] === neon); if (k && !car.neon) { car.neon = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 7), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color() } }, vertexShader: 'varying vec2 u; void main(){ u = uv - .5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z -= .0003 * gl_Position.w; }', fragmentShader: 'uniform vec3 c; varying vec2 u; void main(){ vec2 q = abs(u) * vec2(4.4, 7.); float d = length(max(q - vec2(.72, 1.85), 0.)); gl_FragColor = vec4(c * exp(-d * d * 2.7), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }' })); car.neon.rotation.x = -Math.PI / 2; car.neon.position.y = 0.05; car.neon.userData.noTod = car.neon.material.userData.fx = true; car.root.add(car.neon); } if (car.neon) { car.neon.visible = !!k; if (k) car.neon.material.uniforms.c.value.setHex(k[2]).multiplyScalar(0.3 + 0.4 * dark); } }
   weatherSound(dt);
@@ -1065,17 +1119,17 @@ const walk = new Walk({ canyon, sim, carY: () => carY, say: (t, c) => say(t, c),
 function setAuto(on) { if (on && loc !== 'canyon') { say('Autopilot works on roads, not on the circuit'); return; } auto.on = on; auto.li = undefined; auto.grace = 0.6; $('auto').classList.toggle('lit', on); if (running) say(on ? 'Autopilot on. Touch gas, brake or steering to take over' : 'Autopilot off', on ? 'good' : ''); voice.say(on ? 'Autopilot is on.' : 'You have control.'); if (!on) held.clear(); }
 function drive(dt) {
   if (auto.on && canyon.off) setAuto(false);
-  if (auto.on) { auto.grace -= dt; if (auto.grace < 0 && (held.size || slide !== null)) setAuto(false); else if (journey.empty) setAuto(false); else { pilot(auto, canyon, sim, inp, dt, canyon.limitAt(canyon.sAt(canyon.ni)), atm.grip); if (auto.still > 10) { auto.still = 0; resetCar(true); } } }
+  if (auto.on) { auto.grace -= dt; if (auto.grace < 0 && (held.size || slide !== null)) setAuto(false); else if (journey.empty) setAuto(false); else { pilot(auto, canyon, sim, inp, dt, canyon.paceAt(canyon.sAt(canyon.ni)), atm.grip); if (auto.still > 10) { auto.still = 0; resetCar(true); } } }
   if (journey.empty && canyon.route) inp.throttle = 0;
 }
 function journeyStep(dt) {
   if (loc !== 'canyon') return; const s = canyon.sAt(canyon.ni), r = canyon.route, L = r && canyon.locate(sim.x, sim.z); if (r && s > r.len + 5 && !canyon.off) { journey.empty = false; return; }
-  journey.step(dt, { rt: canyon.off ? null : r, s: L ? L.s : s, d: L ? L.d : 0, y: r ? r.elev(s) + 11 : null, v: sim.speed, throttle: inp.throttle, limit: canyon.off ? 50 : canyon.limitAt(s), vx: sim.vx, vz: sim.vz, slide: Math.abs(sim.v || 0), dark: atm.dark, wet: atm.wet, white: atm.white });
+  journey.step(dt, { rt: canyon.off ? null : r, s: L ? L.s : s, d: L ? L.d : 0, y: r ? r.elev(s) + 11 : null, v: sim.speed, throttle: inp.throttle, limit: canyon.off ? 50 : canyon.limitAt(s), mph, vx: sim.vx, vz: sim.vz, slide: Math.abs(sim.v || 0), dark: atm.dark, wet: atm.wet, white: atm.white });
   if (journey.flash) { journey.flash = 0; const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 }
 function miniHud() {
-  if (loc !== 'canyon') return; const j = journey, h = atm.hour, t = atm.live ? String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') : TODNAME[atm.time]; setText('jlim', String(j.limit ?? '')); $('jlim').classList.toggle('over', !!j.over); setText('jinfo', t + (atm.pick !== 'acik' || atm.live ? '\n' + (atm.name() || WXNAME[atm.pick]) : '')); setText('jcash', fmt(j.j.money) + ' cr'); { const q = canyon.route ? j.jobText() : null; $('jjob').hidden = !q; if (q) { setText('jjob', q[0]); $('jjob').classList.toggle('low', !!q[1]); } }
-  const f = canyon.route && j.useFuel; $('jfuel').hidden = !f; if (f) { $('jfuel').firstElementChild.style.width = Math.round(j.j.fuel * 100) + '%'; $('jfuel').classList.toggle('low', j.j.fuel < 0.15); $('jfuel').classList.toggle('fill', !!j.pumping); } const sos = !!(f && j.empty && sim.speed < 1.5); if ($('sos').hidden === sos) $('sos').hidden = !sos;
+  if (loc !== 'canyon') return; const j = journey, h = atm.hour, t = atm.live ? String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') : TODNAME[atm.time]; setText('jlim', j.limit === Infinity ? '–' : j.limit ? String(mph ? Math.round(j.limit / 1.609344 / 5) * 5 : Math.round(j.limit)) : ''); $('jlim').classList.toggle('over', !!j.over); $('jlim').classList.toggle('free', j.limit === Infinity); $('jlim').classList.toggle('long', hudCache.jlim.length > 2); setText('jinfo', t + ', ' + (atm.name() || WXNAME[atm.pick]).toLowerCase()); setText('jcash', fmt(j.j.money) + ' cr'); { const q = canyon.route ? j.jobText() : null; $('jjob').hidden = !q; if (q) { setText('jjob', q[0]); $('jjob').classList.toggle('low', !!q[1]); } }
+  const f = canyon.route && j.useFuel; const low = f && (j.j.fuel < 0.25 || j.pumping); $('jfuel').hidden = !low; if (low) { $('jfuel').firstElementChild.style.width = Math.round(j.j.fuel * 100) + '%'; $('jfuel').classList.toggle('low', j.j.fuel < 0.15); $('jfuel').classList.toggle('fill', !!j.pumping); } const sos = !!(f && j.empty && sim.speed < 1.5); if ($('sos').hidden === sos) $('sos').hidden = !sos;
 }
 
 // what the instruments of the car show besides the engine (cockpit.js)
@@ -1257,9 +1311,12 @@ function update(dt) {
 }
 // the driver's mirror shows what is behind: drawn small, every third picture, on the high quality level only
 let rearRT = null, rearN = 0; const rearCam = new THREE.PerspectiveCamera(18, 3.47, 2.7, 700);
-function rearView() {
-  const on = hudCache.incar && quality === 'high' && cockpit?.g; if (!on) { if (cockpit?.g) cockpit.rear(null); return; } if (rearRT && ++rearN % 3) return;
+function mirrorShot() {
   rearRT ||= new THREE.WebGLRenderTarget(416, 120, { type: THREE.HalfFloatType }); cockpit.rear(rearRT.texture); cockpit.rearCam(rearCam); const m = renderer.shadowMap, a = m.autoUpdate, n = m.needsUpdate, t = renderer.getRenderTarget(); m.autoUpdate = m.needsUpdate = false; cockpit.g.visible = false; renderer.setRenderTarget(rearRT); renderer.clear(); renderer.render(scene, rearCam); renderer.setRenderTarget(t); cockpit.g.visible = true; m.autoUpdate = a; m.needsUpdate = n;
+}
+function rearView() {
+  const on = hudCache.incar && quality === 'high' && cockpit?.g; if (!on) { if (cockpit?.g) cockpit.rear(null); return; } if (rearRT && cockpit.rt && ++rearN % 3) return;
+  mirrorShot();
 }
 function render() { rearView(); if (quality !== 'low') composer.render(); else renderer.render(scene, camera); }
 // Frame-rate governor. Too slow: draw fewer pixels first, then (automatic quality only) step the quality down. Fast for a
@@ -1303,7 +1360,7 @@ function frame(now) {
   if (!running && (skip = !skip)) return;
   last = now; still = false;
   update(dt);
-  render();
+  render(); if (!paused) warmCabin(dt);
   if (running && real < 0.5) gov.tick(real);
 }
 
@@ -1316,9 +1373,12 @@ const placeName = () => (place() === 'route' ? canyon.route.title : LOCNAME[loc]
 let tripT = 0, arrived = false;
 // the country the road is in here: what the radio plays, and a word of welcome at the border
 let landNow = null;
-function landAt(r, s) { const L = r.lands; if (!L?.length) return; let cc = L[0][1]; for (const [a, c] of L) if (a <= s) cc = c; if (cc === landNow) return; const first = landNow === null; landNow = cc; setCC(cc); tuner.follow(cc); if (!first && running) { const n = countryName(cc); say('Welcome to ' + n, 'gold'); voice.say('Welcome to ' + n + '.'); } }
+// where signs are in miles the speed is too
+let mph = false;
+function landAt(r, s) { mph = !!r.lim && MPH.has(r.lim.cc(s)); const L = r.lands; if (!L?.length) return; let cc = L[0][1]; for (const [a, c] of L) if (a <= s) cc = c; if (cc === landNow) return; const first = landNow === null; landNow = cc; setCC(cc); tuner.follow(cc); if (!first && running) { const n = countryName(cc); say('Welcome to ' + n, 'gold'); voice.say('Welcome to ' + n + '.'); } }
 // the next filling station, rest area and toll, the nearest first
-function stopLine(r, s, km) { const L = [], seen = {}; for (const q of r.stops) if (q.s > s - 20 && !(q.kind === 'view' && q.s < s + 60) && q.kind !== 'gantry' && !seen[q.kind]) { seen[q.kind] = 1; L.push(STOPNAME[q.kind] + ' ' + km(Math.max(0, q.s - s))); if (L.length === 2) break; } return L.length ? '\n' + L.join('  ·  ') : ''; }
+// one thing only, the nearest: a town, a filling station, a rest area, a toll
+function nextUp(r, s) { let b = null; for (const q of r.stops) if (q.s > s - 20 && !(q.kind === 'view' && q.s < s + 60) && q.kind !== 'gantry') { b = [STOPNAME[q.kind], q.s]; break; } if (journey.useFuel && journey.j.fuel < 0.2) { const q = r.stops.find((e) => e.s > s && (e.kind === 'fuel' || e.kind === 'rest')); if (q) return [STOPNAME.fuel, q.s]; } const p = r.places.find((e) => e.s > s + 250 && e.kind !== 'hamlet' && e.name !== r.to.name && e.s < r.len - 1500); return p && (!b || p.s < b[1]) ? [p.name, p.s] : b; }
 function showRouteMap() { const r = canyon.route; for (const id of ['rmapP', 'rmapD']) { const c = $(id), on = !!r && loc === 'canyon'; c.parentElement.hidden = !on; if (on) wholeMap(c, r, running ? Math.max(0, canyon.sAt(canyon.ni)) : canyon.startS); } }
 // off the route, in the streets of a town: what street this is and which way it is back
 let offT = 0, offSaid = false, offOn = false;
@@ -1329,8 +1389,8 @@ function offHud(r, s) {
   if (!free && !offSaid && ++offT > 90) { offSaid = true; voice.say('You left the route. The arrow shows the way back.'); }
 }
 function tripHud() {
-  const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), left = Math.max(0, r.len - s), km = (m) => (m < 9950 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km', nx = r.places.find((p) => p.s > s + 250 && p.kind !== 'hamlet' && p.name !== r.to.name && p.s < r.len - 1500);
-  setText('lap', r.to.name + ' ' + km(left) + (nx ? '  ·  ' + nx.name + ' ' + km(nx.s - s) : '') + stopLine(r, s, km));
+  const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), left = Math.max(0, r.len - s), km = (m) => (m < 950 ? Math.round(m / 50) * 50 + ' m' : m < 9950 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 1000) + ' km'), nx = nextUp(r, s);
+  setText('waytop', r.to.name + ' ' + km(left)); setText('waysub', nx ? nx[0] + ' ' + km(Math.max(0, nx[1] - s)) : '');
   landAt(r, s); offHud(r, s); if (!arrived && left < 60 && !(canyon.off && Math.hypot(...[0, 1].map((i) => [sim.x, sim.z][i] - r.pos(r.len)[i])) > 150)) { arrived = true; say(r.to.name + ': you have arrived!', 'gold'); trip.save(0); tripT = 1e12; }
   if (running && performance.now() > tripT + 5000 && !arrived) { tripT = performance.now(); trip.save(s); }
 }
@@ -1470,7 +1530,7 @@ for (const b of document.querySelectorAll('.place')) b.addEventListener('click',
   const l = b.dataset.l; if (net.game && !net.game.isHost) return;
   if (l === 'route') { routeOpen = true; renderGarage(); $('route').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
   routeOpen = false; if (l === place()) return renderGarage();
-  if (l === 'canyon' && canyon.route) { canyon.setRoute(null); dropExtras(); document.body.classList.remove('routemode'); trip.route = null; trip.msg(''); trip.show(); if (loc === 'canyon') { applyMood(0, 0, true); return void setLoc('canyon').then(renderGarage); } }
+  if (l === 'canyon' && canyon.route) { canyon.setRoute(null); mph = false; dropExtras(); document.body.classList.remove('routemode'); trip.route = null; trip.msg(''); trip.show(); if (loc === 'canyon') { applyMood(0, 0, true); return void setLoc('canyon').then(renderGarage); } }
   await setLoc(l); net.setLoc(loc); renderGarage();
 });
 
@@ -1480,7 +1540,7 @@ const renderJobs = () => { const id = journey.j.pick || 'gez'; $('jobRow').inner
 const trip = new Trip({
   busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.game,
   go: async (r, s) => {
-    if (!canyon.warmed) canyon.warm(); canyon.setRoute(r, s ? Math.min(s, r.len - 200) : 24); makeExtras(r); journey.begin(r, s, (q) => canyon.limitAt(q)); { const m = r.toMap(...r.pos(s || 0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = false; tripT = performance.now(); lastZone = null; routeOpen = true; landNow = null; landAt(r, s || 0);
+    if (!canyon.warmed) canyon.warm(); canyon.setRoute(r, s ? Math.min(s, r.len - 200) : 24); makeExtras(r); journey.begin(r, s, (q) => canyon.paceAt(q)); { const m = r.toMap(...r.pos(s || 0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = false; tripT = performance.now(); lastZone = null; routeOpen = true; landNow = null; landAt(r, s || 0);
     document.body.classList.add('routemode'); mood.sea = r.seaAt(canyon.startS); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
   },
 });
@@ -1533,6 +1593,8 @@ for (const [id, fn] of [['out', getOut], ['fcar', () => getIn()], ['fcam', () =>
   el.addEventListener('pointermove', (e) => { if (e.pointerId === id) { let dx = e.clientX - x0, dy = e.clientY - y0; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } K.style.transform = `translate(${dx}px,${dy}px)`; walk.jx = dx / R; walk.jy = -dy / R; return; } const p = L.get(e.pointerId); if (!p) return; walk.drag(e.clientX - p[0], e.clientY - p[1]); L.set(e.pointerId, [e.clientX, e.clientY]); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, (e) => { if (e.pointerId === id) { id = null; walk.jx = walk.jy = 0; K.style.transform = ''; J.classList.remove('on'); J.style.left = J.style.top = ''; } L.delete(e.pointerId); walk.look.delete(e.pointerId); });
 }
+// the buttons one seldom needs lie behind three dots and go back there by themselves
+let moreT = 0; const more = (on) => { $('tools').classList.toggle('open', on); $('moreb').setAttribute('aria-expanded', on); clearTimeout(moreT); if (on) moreT = setTimeout(() => more(false), 6000); }; $('moreb').addEventListener('click', () => more(!$('tools').classList.contains('open'))); for (const k of ['auto', 'radio', 'reset']) $(k).addEventListener('click', () => more(false));
 $('auto').addEventListener('click', () => setAuto(!auto.on)); $('radio').addEventListener('click', () => radioBox($('rbox').hidden)); $('photo2').addEventListener('click', () => setPhoto(true)); $('sos').addEventListener('click', () => journey.help());
 for (const [id, f] of [['voiceBtn', () => { voice.on = !voice.on; store.set('fd-voice', voice.on); if (!voice.on) voice.stop(); }], ['fuelBtn', () => { journey.useFuel = !journey.useFuel; store.set('fd-fuel', journey.useFuel); journey.empty = false; }], ['blurBtn', () => { blurOn = !blurOn; store.set('fd-blur', blurOn); }], ['adsBtn', () => { adsOn = !adsOn; store.set('fd-adson', adsOn); showAds(adsOn); }], ['adsZero', () => { meter.reset(); store.set(ADKEY, meter.v); }]]) $(id).addEventListener('click', () => { f(); renderSettings(); });
 $('neon').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; if (v && !journey.buyNeon(v)) { $('neonwhy').textContent = `This costs ${fmt(NEONTL)} cr and you have ${fmt(journey.j.money)} cr. You earn more by driving.`; return; } neon = v; store.set('fd-neon', v); $('neonwhy').textContent = ''; renderGarage(); });
@@ -1725,4 +1787,4 @@ modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
   renderGarage(); openPanel(false, 'drive');
   canyonTraffic();          // the traffic has its own small models; the other garage cars load when the garage is opened
 });
-window.__game = { meter, trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get track() { return track; }, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };
+window.__game = { meter, trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, warmCabin, get cockpit() { return cockpit; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get track() { return track; }, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };

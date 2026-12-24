@@ -15,6 +15,7 @@ import { buildView, viewSigns, viewWarm } from './views.js';
 import { detail } from './look.js';
 import { poured } from './ground.js';
 import { Kit, bandTex, canopy, extras, looks, shop, totemTex } from './station.js';
+import { MPH, shown } from './limits.js';
 import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, Bucket, SIGNS, buildPlaza, buildRest, canvasTex, fuelIcon } from './highway.js';
 
 const CH = 50, DS = 2, BLUE = '#1c4f9e', GREEN = '#0d6b3c', WHITE = '#f4f4f0';
@@ -187,8 +188,11 @@ function plan(cy, rt) {
     if (q.kind === 'view') viewSigns(cy, () => _g, early, q);
     if (q.kind === 'fuel') early(q.s - 420, (s) => roadSign(cy, _g, s, SIGNS.fuel('400 m'), 1.5, 1.23));
   }
-  { let on = false; for (let s = 60; s < L - 60; s += 40) { const m = mot(s); if (m === on) continue; on = m; if (m) { put(s + 90, (q) => roadSign(cy, _g, q, SIGNS.motorway(), 2.2, 2.2), 14); put(s + 170, (q) => speedSign(cy, _g, q, 120), 14); } else { put(s, (q) => roadSign(cy, _g, q, SIGNS.motorwayEnd(''), 2.6, 2.1), 14); put(s + 60, (q) => speedSign(cy, _g, q, 70), 14); } } }
-  for (const p of P) { if (mot(p.s) && p.kind !== 'city' && p.kind !== 'town') continue; const v = rt.villages.find((e) => e.name === p.name && Math.abs((e.s0 + e.s1) / 2 - p.s) < 900), a = v ? v.s0 - 14 : p.s - 160; p.kind === 'hamlet' && P.some((q) => q !== p && Math.abs(q.s - p.s) < 1800) || put(a, (s) => roadSign(cy, _g, s, SIGN.place(p.name), 2.9, 1.13)); if (v) { put(v.s0 - 60, (s) => speedSign(cy, _g, s, 50)); put(v.s1 + 30, (s) => speedSign(cy, _g, s, 90), 12); } }
+  { let on = false; for (let s = 60; s < L - 60; s += 40) { const m = mot(s); if (m === on) continue; on = m; if (m) { put(s + 90, (q) => roadSign(cy, _g, q, SIGNS.motorway(), 2.2, 2.2), 14); } else { put(s, (q) => roadSign(cy, _g, q, SIGNS.motorwayEnd(''), 2.6, 2.1), 14); } } }
+  for (const p of P) { if (mot(p.s) && p.kind !== 'city' && p.kind !== 'town') continue; const v = rt.villages.find((e) => e.name === p.name && Math.abs((e.s0 + e.s1) / 2 - p.s) < 900), a = v ? v.s0 - 14 : p.s - 160; p.kind === 'hamlet' && P.some((q) => q !== p && Math.abs(q.s - p.s) < 1800) || put(a, (s) => roadSign(cy, _g, s, SIGN.place(p.name), 2.9, 1.13)); }
+  // the speed limits, as that country writes them; on a motorway and wherever a new limit begins also on the other side
+  if (rt.lim) for (const [s0, v, fresh] of rt.lim.signs) { let s = null; for (let i = 0; i < 14 && s === null; i++) { const q = s0 + i * 12; if (!rt.inTunnel(q, 8) && !rt.onBridge(q) && rt.lim.at(q) === v && !out.some((o) => Math.abs(o[0] - q) < 9)) s = q; } if (s === null || s > L - 60) continue;
+    const cc = rt.lim.cc(s), mph = MPH.has(cc), st = v === Infinity ? '' : cc === 'US' || cc === 'PR' ? 'us' : cc === 'CA' ? 'ca' : rt.lim.plain(rt, s, v) ? 'gb' : 'SE FI IS'.includes(cc) && cc ? 'y' : '', two = (mot(s) || fresh || v === Infinity) && rt.lay(rt.divd, s) + rt.lay(rt.motw, s) > 0.5 && !st.startsWith('u') && st !== 'ca'; out.push([s, () => { speedSign(cy, _g, s, shown(v, mph), st); if (two && cy.layout(s).mh > 1) speedSign(cy, _g, s, shown(v, mph), st, 1); }]); }
   const big = P.filter((p) => p.kind === 'city' || p.kind === 'town' || p.kind === 'village');
   for (let s = 420; s < L - 1500; s += 7000) put(s, (q) => { const near = big.find((p) => p.s > q + 1200 && p.name !== rt.to.name), R = []; if (near && near.s < L - 2000) R.push([near.name, Math.max(1, Math.round((near.s - q) / 1000))]); R.push([rt.to.name, Math.max(1, Math.round((L - q) / 1000))]); roadSign(cy, _g, q, SIGN.dist(R, mot(q)), 3.6, 3.6 * (130 * R.length + 40) / 768); });
   // tight bends: red and white markers along the outside

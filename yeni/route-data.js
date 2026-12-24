@@ -5,6 +5,7 @@
 // Coordinates are [lon, lat]; distances in metres.
 import { readTile } from './mvt.js';
 import { tradeOf, tidy, roadside } from './signs.js';
+import { readTag } from './limits.js';
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
 const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const FREEMAP = 'https://tiles.openfreemap.org/planet';
@@ -64,7 +65,7 @@ export function resample(P, step) {
 // via: places to be passed on the way, [{ at, deg (heading) }] (keepToMain)
 export async function fetchShape(from, to, via = []) {
   const at = (p) => p.map((v) => v.toFixed(5)).join(','), more = via.length ? `&continue_straight=true&bearings=;${via.map((v) => Math.round(v.deg) + ',30;').join('')}&radiuses=unlimited;${via.map(() => '35;').join('')}unlimited` : '';
-  const d = await kept(`${OSRM}${[from, ...via.map((v) => v.at), to].map(at).join(';')}?overview=full&geometries=geojson&steps=true${more}`, 'json');
+  const d = await kept(`${OSRM}${[from, ...via.map((v) => v.at), to].map(at).join(';')}?overview=full&geometries=geojson&steps=true&annotations=speed${more}`, 'json');
   const r = d.routes && d.routes[0];
   if (!r || !r.geometry || r.geometry.coordinates.length < 2) throw new RouteError('empty', 'no road between the two places');
   // what kind of road it is, from where on: { d: metres from the start, at, mot, toll, tunnel, ramp }
@@ -75,7 +76,8 @@ export async function fetchShape(from, to, via = []) {
     if (q.lanes && q.lanes.length) lanes.push({ d: cum[i], at: C[i], n: q.lanes.length });
     const c = q.classes || [], v = { mot: c.includes('motorway'), toll: c.includes('toll'), tunnel: c.includes('tunnel'), ramp }, key = JSON.stringify(v); if (key !== last) { last = key; kinds.push({ d: cum[i], at: C[i], ...v }); }
   } }
-  return { coords: C, dist: r.distance, dur: r.duration, kinds, lanes, turns, total: cum[C.length - 1] };
+  const spd = (r.legs || []).flatMap((l) => l.annotation?.speed || []);      // the speed reckoned with between each two points of the line (limits.js)
+  return { coords: C, dist: r.distance, dur: r.duration, kinds, lanes, turns, total: cum[C.length - 1], cum, spd };
 }
 // The router looks for the quickest way by the speeds it believes in, and so now and then sends one off a main road onto the side road beside it, round a
 // roundabout and back again a few hundred metres on. Nobody drives like that. Where the road one was on goes on between the two places, the way is asked for once
@@ -380,12 +382,12 @@ export const mapTile = async (tpl, z, x, y, layers) => readTile(await kept(tpl.r
 // The tiles say what class a road is and which way it runs, not how wide it is. OpenStreetMap itself does, for most main roads:
 // [{ n, one, back, line }] for the main roads along the way that have their lanes counted. Nice to have: it gets one short chance, then the class decides.
 export async function fetchLanes(coords) {
-  const q = `[out:json][timeout:20];way(around:90,${roughLine(coords)})[highway~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$"][lanes];out tags geom qt;`, slot = slotOf('lanes', q);
+  const q = `[out:json][timeout:20];way(around:90,${roughLine(coords)})[highway~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$"](if:is_tag("lanes")||is_tag("maxspeed"));out tags geom qt;`, slot = slotOf('lanes2', q);
   try { const c = await caches.open(STORE), h = await c.match(slot); if (h) return await h.json(); } catch { /* no storage */ }
   for (const url of OVERPASS) {
     try {
       const d = await getJson(url, { timeout: 15000, method: 'POST', body: new URLSearchParams({ data: q }) }); if (!Array.isArray(d.elements) || (d.remark && !d.elements.length)) continue;
-      const out = []; for (const e of d.elements) { const t = e.tags || {}, n = parseInt(t.lanes, 10); if (!(n > 0 && n < 13) || !e.geometry || e.geometry.length < 2) continue; const one = t.oneway === 'yes' || t.oneway === '1' || t.oneway === '-1' || t.highway === 'motorway' || t.junction === 'roundabout', f = parseInt(t['lanes:forward'], 10), b = parseInt(t['lanes:backward'], 10); out.push({ cls: String(t.highway).replace('_link', ''), ramp: /_link$/.test(t.highway), n: one ? n : Math.max(1, f || Math.floor((n + 1) / 2)), m: one ? n : Math.max(1, b || Math.floor((n + 1) / 2)), one, back: t.oneway === '-1', line: e.geometry.map((p) => [+p.lon.toFixed(6), +p.lat.toFixed(6)]) }); }
+      const out = []; for (const e of d.elements) { const t = e.tags || {}, n = parseInt(t.lanes, 10); const ok = n > 0 && n < 13, vf = readTag(t['maxspeed:forward'] || t.maxspeed), vb = readTag(t['maxspeed:backward'] || t.maxspeed); if (!(ok || vf || vb) || !e.geometry || e.geometry.length < 2) continue; const one = t.oneway === 'yes' || t.oneway === '1' || t.oneway === '-1' || t.highway === 'motorway' || t.junction === 'roundabout', f = parseInt(t['lanes:forward'], 10), b = parseInt(t['lanes:backward'], 10); out.push({ cls: String(t.highway).replace('_link', ''), ramp: /_link$/.test(t.highway), n: !ok ? 0 : one ? n : Math.max(1, f || Math.floor((n + 1) / 2)), m: !ok ? 0 : one ? n : Math.max(1, b || Math.floor((n + 1) / 2)), v: vf === Infinity ? -1 : vf || 0, w: vb === Infinity ? -1 : vb || 0, one, back: t.oneway === '-1', line: e.geometry.map((p) => [+p.lon.toFixed(6), +p.lat.toFixed(6)]) }); }
       try { await (await caches.open(STORE)).put(slot, new Response(JSON.stringify(out))); } catch { /* no storage */ } return out;
     } catch { /* the next one */ }
   }
