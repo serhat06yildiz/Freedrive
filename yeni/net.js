@@ -45,7 +45,7 @@ export class Net {
       const g = p.presence && p.presence.g;
       if (!g || typeof g !== 'object' || !ID_RE.test(g.id)) continue;
       list.push({
-        id: g.id, name: clean(g.name, 28) || 'Oyun', loc: 'track',
+        id: g.id, name: clean(g.name, 28) || 'Game', loc: 'track',
         n: int(g.n, 1, MAX_PLAYERS, 1), hostPeer: p.peer, mine: p.isMe && p.sameTab, guest: !!p.guest,
       });
     }
@@ -60,7 +60,7 @@ export class Net {
     const abc = 'abcdefghijkmnpqrstuvwxyz23456789';
     const id = 'g-' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => abc[b % 32]).join('');
     await this.enter(id, true, this.me);
-    this.listing = { id, name: (clean(nick, 16) || 'Oyuncu') + ' oyunu', loc, n: 1 };
+    this.listing = { id, name: (clean(nick, 16) || 'Player') + '\'s game', loc, n: 1 };
     await this.room.presence({ g: { ...this.listing } });
     return id;
   }
@@ -105,7 +105,7 @@ export class Net {
       const pr = p.presence || {};
       let pl = this.players.get(p.peer);
       if (!pl) { pl = { peer: p.peer, buf: [], guest: !!p.guest, pc: 0, lastS: null }; this.players.set(p.peer, pl); }
-      pl.nick = clean(pr.n, 16) || 'Oyuncu';
+      pl.nick = clean(pr.n, 16) || 'Player';
       pl.car = int(pr.c, 0, 3, 0); pl.col = pr.k === null || pr.k === undefined ? null : int(pr.k, 0, 7, null);
       pl.liv = LIVS.has(pr.l) ? pr.l : 'plain'; pl.st = int(pr.st, 0, 3, 0);
       pl.sc = Math.max(0, num(pr.sc)); pl.lap = num(pr.lp, 0) > 0 ? num(pr.lp) : null;
@@ -197,7 +197,7 @@ export class P2PNet {
     if (!d || typeof d !== 'object') return;
     if (d.gone) { if (this.ads.delete(lobbyPeer)) this.rebuild(); return; }
     if (!ID_RE.test(d.id) || typeof d.hp !== 'string' || d.hp.length > 80) return;
-    this.ads.set(lobbyPeer, { id: d.id, name: clean(d.name, 28) || 'Oyun', loc: 'track', n: int(d.n, 1, MAX_PLAYERS, 1), hostPeer: d.hp, mine: false, seen: performance.now() });
+    this.ads.set(lobbyPeer, { id: d.id, name: clean(d.name, 28) || 'Game', loc: 'track', n: int(d.n, 1, MAX_PLAYERS, 1), hostPeer: d.hp, mine: false, seen: performance.now() });
     this.rebuild();
   }
   rebuild() {
@@ -212,7 +212,7 @@ export class P2PNet {
     const id = 'g-' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => abc[b % 32]).join('');
     await this.enter(id, true, null);
     this.game.hostPeer = this.me; this.game.loc = loc;
-    this.listing = { id, name: (clean(nick, 16) || 'Oyuncu') + ' oyunu', loc, n: 1, hp: this.me };
+    this.listing = { id, name: (clean(nick, 16) || 'Player') + '\'s game', loc, n: 1, hp: this.me };
     this.adv.send(this.listing).catch(() => {});
     return id;
   }
@@ -256,7 +256,7 @@ export class P2PNet {
     if (!d || typeof d !== 'object') return;
     let pl = this.players.get(peer);
     if (!pl) { if (this.players.size >= MAX_PLAYERS - 1) return; pl = { peer, buf: [], guest: false, pc: 0 }; this.players.set(peer, pl); }
-    pl.nick = clean(d.n, 16) || 'Oyuncu';
+    pl.nick = clean(d.n, 16) || 'Player';
     pl.car = int(d.c, 0, 3, 0); pl.col = d.k === null || d.k === undefined ? null : int(d.k, 0, 7, null);
     pl.liv = LIVS.has(d.l) ? d.l : 'plain'; pl.st = int(d.st, 0, 3, 0);
     pl.sc = Math.max(0, num(d.sc)); pl.lap = num(d.lp, 0) > 0 ? num(d.lp) : null;

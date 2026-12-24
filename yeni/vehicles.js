@@ -60,11 +60,11 @@ const CAB = {
 };
 // sides of a box body: plain trades, no real firm
 const GOODS = [
-  { base: '#eef0f1', a: '#1c5fa8', b: '#59a5dc', text: 'NAKLİYAT', ink: '#1c4f8c' },
-  { base: '#f3f2ea', a: '#3f8f3c', b: '#9ac23c', text: 'TAZE SEBZE MEYVE', ink: '#2f6f2e' },
-  { base: '#24405f', a: '#e9ecef', b: '#c9d3dc', text: 'LOJİSTİK', ink: '#f2f4f6', curtain: true },
-  { base: '#e7e8e8', a: '#c8482a', b: '#f0a23a', text: 'KARGO', ink: '#b23c20' },
-  { base: '#8f2a26', a: '#f1efe9', b: '#d9c9b8', text: 'İNŞAAT MALZEMESİ', ink: '#f5f1ea', curtain: true },
+  { base: '#eef0f1', a: '#1c5fa8', b: '#59a5dc', text: 'REMOVALS', ink: '#1c4f8c' },
+  { base: '#f3f2ea', a: '#3f8f3c', b: '#9ac23c', text: 'FRESH FRUIT & VEG', ink: '#2f6f2e' },
+  { base: '#24405f', a: '#e9ecef', b: '#c9d3dc', text: 'LOGISTICS', ink: '#f2f4f6', curtain: true },
+  { base: '#e7e8e8', a: '#c8482a', b: '#f0a23a', text: 'PARCELS', ink: '#b23c20' },
+  { base: '#8f2a26', a: '#f1efe9', b: '#d9c9b8', text: 'BUILDING SUPPLIES', ink: '#f5f1ea', curtain: true },
   { base: '#dfe2e4', a: '#9aa2a8', b: '#c0c6ca', text: '', ink: '#444' },
 ];
 function goods(i, env, asp) {

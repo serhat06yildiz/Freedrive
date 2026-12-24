@@ -237,14 +237,14 @@ export class Track {
       c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(0, 0, w, 2);
     });
     const armcoMat = new THREE.MeshStandardMaterial({ map: armcoTex, metalness: 0.55, roughness: 0.42, envMap: env, envMapIntensity: 0.7, side: THREE.DoubleSide });
-    const ADS = [['BOĞAZ GP', '#c8102e', '#fff'], ['MARMARA', '#0b3d91', '#ffd200'], ['GALATA', '#111', '#f2f2f2'], ['KADIKÖY', '#f5c400', '#111'],
-      ['TURBO ÇAY', '#0e7a3a', '#fff'], ['LİMAN', '#f4f4f4', '#0b3d91'], ['KARAKÖY', '#5a1a8a', '#fff'], ['YAĞ 10W-40', '#e65100', '#fff']];
+    const ADS = [['BOSPHORUS GP', '#c8102e', '#fff'], ['MARMARA', '#0b3d91', '#ffd200'], ['GALATA', '#111', '#f2f2f2'], ['KADIKÖY', '#f5c400', '#111'],
+      ['TURBO TEA', '#0e7a3a', '#fff'], ['HARBOUR', '#f4f4f4', '#0b3d91'], ['KARAKÖY', '#5a1a8a', '#fff'], ['OIL 10W-40', '#e65100', '#fff']];
     const adTex = canvasTex(256, 2048, (c) => {
       ADS.forEach(([txt, bg, fg], j) => {
         c.save(); c.translate(128, j * 256 + 128); c.rotate(Math.PI / 2);
         c.fillStyle = bg; c.fillRect(-128, -128, 256, 256);
         c.fillStyle = fg; c.globalAlpha = 0.18; c.fillRect(-128, 70, 256, 14); c.globalAlpha = 1;
-        c.font = `900 ${txt.length > 8 ? 44 : 58}px "Exo 2", Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.font = `900 ${txt.length > 8 ? 44 : 58}px Overpass, Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
         c.save(); c.scale(1, 2.2); c.fillText(txt, 0, -2); c.restore();
         c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(-128, -128, 3, 256);
         c.restore();
@@ -639,7 +639,7 @@ export class Track {
     const geos = { apt: [], old: [], mod: [] }, roofs = [], shops = [];
 
     // ---- shop atlas
-    const NAMES = ['BAKKAL', 'ECZANE', 'KAFE', 'BÖREK', 'SİMİT', 'BERBER', 'LOKANTA', 'ÇAY EVİ'];
+    const NAMES = ['CORNER SHOP', 'PHARMACY', 'CAFE', 'PASTRIES', 'BAGELS', 'BARBER', 'DINER', 'TEA HOUSE'];
     const SIGN = ['#1f6f3c', '#c0262d', '#2b2b2b', '#b3541e', '#8a1c1c', '#1d4f8a', '#6b2a6b', '#7a4a1a'];
     const atlas = (() => {
       const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const x = c.getContext('2d');

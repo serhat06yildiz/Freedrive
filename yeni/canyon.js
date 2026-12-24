@@ -155,15 +155,15 @@ const narrowW = (s) => { const g = scenicNear(s, 170); return g ? ss(g.s0 - 170,
 // The road runs through 900 m stretches of landscape; the last 260 m of each blend into the next one.
 // rock/ground: vertex tints over neutral textures; wall: height scale of the slopes; veg: what grows and how much
 const BIOMES = [
-  { name: 'Çöl kanyonu', rock: [1.0, 0.6, 0.4], ground: [0.66, 0.47, 0.32], wall: 1.0, snow: 0, water: [0.12, 0.29, 0.32], veg: { shrub: 0.35 } },
-  { name: 'Çam ormanı', rock: [0.52, 0.5, 0.46], ground: [0.27, 0.33, 0.17], wall: 0.75, snow: 0, water: [0.08, 0.2, 0.18], veg: { pine: 1.0, shrub: 0.4 } },
-  { name: 'Karlı dağ', rock: [0.55, 0.56, 0.6], ground: [0.9, 0.92, 0.96], wall: 1.35, snow: 1, water: [0.55, 0.62, 0.7], veg: { pine: 0.55 } },
-  { name: 'Maki', rock: [0.86, 0.82, 0.72], ground: [0.5, 0.48, 0.32], wall: 0.6, snow: 0, water: [0.07, 0.25, 0.3], veg: { maki: 1.0, olive: 0.35 } },
-  { name: 'Bozkır', rock: [0.78, 0.66, 0.48], ground: [0.74, 0.63, 0.38], wall: 0.2, snow: 0, water: [0.15, 0.28, 0.3], veg: { grass: 1.0, lone: 0.12 } },
+  { name: 'Desert canyon', rock: [1.0, 0.6, 0.4], ground: [0.66, 0.47, 0.32], wall: 1.0, snow: 0, water: [0.12, 0.29, 0.32], veg: { shrub: 0.35 } },
+  { name: 'Pine forest', rock: [0.52, 0.5, 0.46], ground: [0.27, 0.33, 0.17], wall: 0.75, snow: 0, water: [0.08, 0.2, 0.18], veg: { pine: 1.0, shrub: 0.4 } },
+  { name: 'Snowy mountains', rock: [0.55, 0.56, 0.6], ground: [0.9, 0.92, 0.96], wall: 1.35, snow: 1, water: [0.55, 0.62, 0.7], veg: { pine: 0.55 } },
+  { name: 'Scrubland', rock: [0.86, 0.82, 0.72], ground: [0.5, 0.48, 0.32], wall: 0.6, snow: 0, water: [0.07, 0.25, 0.3], veg: { maki: 1.0, olive: 0.35 } },
+  { name: 'Steppe', rock: [0.78, 0.66, 0.48], ground: [0.74, 0.63, 0.38], wall: 0.2, snow: 0, water: [0.15, 0.28, 0.3], veg: { grass: 1.0, lone: 0.12 } },
   // the three below only belong to the scenic stretches
-  { name: 'Sahil', rock: [0.74, 0.69, 0.6], ground: [0.36, 0.38, 0.2], wall: 1, snow: 0, water: [0.05, 0.25, 0.32], veg: {} },
-  { name: 'Yeşil tepeler', rock: [0.42, 0.46, 0.26], ground: [0.3, 0.42, 0.15], wall: 1, snow: 0, water: [0.07, 0.2, 0.2], veg: { wood: 1 } },
-  { name: 'Karlı tepeler', rock: [0.6, 0.6, 0.62], ground: [0.9, 0.92, 0.96], wall: 1, snow: 1, water: [0.5, 0.6, 0.7], veg: { wood: 1 } },
+  { name: 'Coast', rock: [0.74, 0.69, 0.6], ground: [0.36, 0.38, 0.2], wall: 1, snow: 0, water: [0.05, 0.25, 0.32], veg: {} },
+  { name: 'Green hills', rock: [0.42, 0.46, 0.26], ground: [0.3, 0.42, 0.15], wall: 1, snow: 0, water: [0.07, 0.2, 0.2], veg: { wood: 1 } },
+  { name: 'Snowy hills', rock: [0.6, 0.6, 0.62], ground: [0.9, 0.92, 0.96], wall: 1, snow: 1, water: [0.5, 0.6, 0.7], veg: { wood: 1 } },
 ];
 const NBIO = 5;                             // how many of them the ordinary road chooses from
 const BLEN = 900, BFADE = 260;
@@ -204,7 +204,7 @@ let rs = 7; const rnd = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
 // open plain, a small town, a bridge over a gorge, a viaduct over a dry valley, a city. 650 m each, 140 m blends.
 const ZONES = ['canyon', 'plains', 'town', 'bridge', 'viaduct', 'city', 'coast', 'stone'];
 const NZ = 6;                              // the ordinary ones; coast and stone village come from scenicW
-export const ZNAME = { canyon: 'Kanyon', plains: 'Ova', town: 'Kasaba', bridge: 'Köprü', viaduct: 'Viyadük', city: 'Şehir', coast: 'Sahil yolu', stone: 'Taş köy' };
+export const ZNAME = { canyon: 'Canyon', plains: 'Plain', town: 'Town', bridge: 'Bridge', viaduct: 'Viaduct', city: 'City', coast: 'Coast road', stone: 'Stone village' };
 const ZPROB = [0.3, 0.18, 0.16, 0.11, 0.12, 0.13];
 const ZLEN = 650, ZFADE = 140;
 let ZSEED = 0;
@@ -1170,10 +1170,10 @@ export class Canyon {
   }
   biomeHere() { if (RT) return ''; return biomeName(this.sAt(this.ni)); }
   zoneHere() {
-    if (RT) { const q = this.sAt(this.ni); if (RT.inTunnel(q)) return 'Tünel'; let b = null; for (const p of RT.places) if (Math.abs(p.s - q) < 420) b = p; return b && b.name; }
+    if (RT) { const q = this.sAt(this.ni); if (RT.inTunnel(q)) return 'Tunnel'; let b = null; for (const p of RT.places) if (Math.abs(p.s - q) < 420) b = p; return b && b.name; }
     const s = this.sAt(this.ni), n = this.zoneName(s); if (n !== ZNAME.stone) return n;
     const g = scenicNear(s, 0), q = g && g.segs.find((e) => e.kind === 'stone' && s > e.s0 - SEAM && s < e.s1 + SEAM); if (!q) return n;
-    const t = STYLES[q.style]; return q.snow ? 'Karlı ' + (q.style === 1 ? t : t[0].toLocaleLowerCase('tr') + t.slice(1)) : t;
+    const t = STYLES[q.style]; return q.snow ? 'Snowy ' + (q.style === 1 ? t : t[0].toLowerCase() + t.slice(1)) : t;
   }
   zoneName(s, th = 0.6) { const w = zoneW(s); let b = 0; for (let i = 1; i < w.length; i++) if (w[i] > w[b]) b = i; return w[b] > th ? ZNAME[ZONES[b]] : null; }
   // ---- town streets: they lie beside the road, so what is under a wheel or in the way there is asked of the town (city.js)
@@ -1278,7 +1278,7 @@ export class Canyon {
   urbBlock(s, sg) { return !!this.urbCell(s, sg); }
   // how far the camera may swing out sideways before it would sit inside the rock / past the rail
   camLimit(s, d) { if (RT && RT.city && (this.off || RT.soft(s))) return 1e3; if (RT && besideAt(RT, s, d >= 0 ? 1 : -1)) return 1e3; const ly = layout(s); return (d >= 0 ? ly.rL : ly.rR) + 0.7; }
-  roadHere() { const ly = layout(this.sAt(this.ni)); return ly.mot > 0.9 && ly.p < 0.1 ? 'Otoyol' : ly.dv > 0.9 ? 'Bölünmüş yol' : null; }
+  roadHere() { const ly = layout(this.sAt(this.ni)); return ly.mot > 0.9 && ly.p < 0.1 ? 'Motorway' : ly.dv > 0.9 ? 'Dual carriageway' : null; }
   start(s = 0) { this.yRef = undefined; if (RT) s = Math.max(-30, s + this.startS); this._extend(s - 600, s + 1100); const p = this.at(s, laneOff(1, 0, s)); return [p[0], p[2], p[3]]; }
   respawn(x, z, psi = 0) {
     if (RT && RT.city && this.off) { const st = RT.city.street(x, z, null, 60); if (st) { const q = st.q, r = q.r, i = Math.min(r.x.length - 2, Math.max(1, q.i)), t = r.th[i], back = !r.one && Math.cos(psi - t) < 0, d = (r.one ? 0 : -Math.min(1.75, r.hw * 0.45)) * (back ? -1 : 1); this.yRef = r.y[i]; this.cars?.clear(r.x[i], r.z[i]); return [r.x[i] + Math.cos(t) * d, r.z[i] - Math.sin(t) * d, t + (back ? Math.PI : 0)]; } }
@@ -1358,7 +1358,7 @@ export class Canyon {
       this.traffic.push(c); this._spawn(c, sMe, Math.random() < 0.8);
       Promise.resolve(this.make(this.traffic.length)).then((o) => {
         c.obj = o; c.m = o.mass || 1300; c.len = o.len || 4.4; c.wid = o.wid || 1.8; c.circlesA = o.circles || [[1.2, 1.05], [-1.2, 1.05]];
-        c.col = c.circlesA.map(([off, r]) => ({ x: 0, z: 0, r, off, name: 'Trafik', body: c }));
+        c.col = c.circlesA.map(([off, r]) => ({ x: 0, z: 0, r, off, name: 'Traffic', body: c }));
         this.group.add(o.root); if (c.len > 7) this._spawn(c, sMe, true);
       });
     }
@@ -1519,13 +1519,13 @@ export class Canyon {
   drawMap(g, W, H, me, span = 300, box = false) {
     const sc = Math.min(W, H) / span, up = RT ? -1 : 1, X = (x) => W / 2 + (x - me.x) * sc * up, Z = (z) => H / 2 + (z - me.z) * sc * up;
     g.save(); g.beginPath(); box ? g.rect(0, 0, W, H) : g.arc(W / 2, H / 2, Math.min(W, H) / 2, 0, 7); g.clip();
-    g.fillStyle = RT ? 'rgba(38,48,34,0.85)' : 'rgba(70,40,24,0.85)'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(20,42,60,0.88)'; g.fillRect(0, 0, W, H);
     const k = this.ni, n = this.px.length, span2 = RT ? Math.min(900, Math.round(span * 0.6)) : 200;
-    g.strokeStyle = 'rgba(30,60,70,0.9)'; g.lineWidth = 30 * sc; g.beginPath();
+    g.strokeStyle = 'rgba(64,128,160,0.75)'; g.lineWidth = 30 * sc; g.beginPath();
     for (let i = Math.max(0, k - span2); i < Math.min(n, k + span2); i += 2) { const x = this.px[i] - Math.cos(this.th[i]) * 45, z = this.pz[i] + Math.sin(this.th[i]) * 45; i === Math.max(0, k - span2) ? g.moveTo(X(x), Z(z)) : g.lineTo(X(x), Z(z)); }
     if (!RT) g.stroke();
     if (RT && RT.city) RT.city.draw(g, X, Z, me, span * (box ? 1.1 : 0.75), this.off && this.off.way);
-    g.strokeStyle = 'rgba(235,235,235,0.9)'; g.lineWidth = Math.max(3, 14 * sc); g.lineJoin = 'round'; g.beginPath();
+    g.strokeStyle = '#ffc21c'; g.lineWidth = Math.max(3, 14 * sc); g.lineJoin = 'round'; g.beginPath();
     for (let i = Math.max(0, k - span2); i < Math.min(RT && RT.openB ? this.k0 + RT.n : n, k + span2); i += 2) i === Math.max(0, k - span2) ? g.moveTo(X(this.px[i]), Z(this.pz[i])) : g.lineTo(X(this.px[i]), Z(this.pz[i]));
     g.stroke();
     if (this.stub) { const st = this.stub; g.beginPath(); for (let i = 0; i < st.n; i += 2) i ? g.lineTo(X(st.px[i]), Z(st.pz[i])) : g.moveTo(X(st.px[i]), Z(st.pz[i])); g.stroke(); }

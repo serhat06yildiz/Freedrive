@@ -6,7 +6,7 @@ class PB {
   num() { let v = 0, m = 1, c; do { c = this.b[this.p++]; v += (c & 127) * m; m *= 128; } while (c > 127); return v; }
   sub() { const n = this.num(), s = new PB(this.b, this.p, this.p + n); this.p += n; return s; }
   str() { const n = this.num(), s = TD.decode(this.b.subarray(this.p, this.p + n)); this.p += n; return s; }
-  skip(w) { if (w === 0) this.num(); else if (w === 1) this.p += 8; else if (w === 2) { const n = this.num(); this.p += n; } else if (w === 5) this.p += 4; else throw new Error('bozuk harita karosu'); }
+  skip(w) { if (w === 0) this.num(); else if (w === 1) this.p += 8; else if (w === 2) { const n = this.num(); this.p += n; } else if (w === 5) this.p += 4; else throw new Error('broken map tile'); }
   each(f) { while (this.p < this.e) { const t = this.num(); if (f(Math.floor(t / 8), t & 7) === false) this.skip(t & 7); } }
   all() { const o = []; while (this.p < this.e) o.push(this.num()); return o; }
 }

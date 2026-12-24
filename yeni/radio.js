@@ -1,5 +1,5 @@
 // The car radio: four stations whose music is made up while you listen, from a handful of oscillators. Nothing is recorded or copied.
-export const STATIONS = [{ ad: 'Gece Yolu FM', tarz: 'synth', bpm: 102 }, { ad: 'Sakin FM', tarz: 'lofi', bpm: 76 }, { ad: 'Bozkır FM', tarz: 'bozkir', bpm: 132 }, { ad: 'Sahil FM', tarz: 'sahil', bpm: 116 }];
+export const STATIONS = [{ ad: 'Night Road FM', tarz: 'synth', bpm: 102 }, { ad: 'Calm FM', tarz: 'lofi', bpm: 76 }, { ad: 'Steppe FM', tarz: 'bozkir', bpm: 132 }, { ad: 'Coast FM', tarz: 'sahil', bpm: 116 }];
 const M = (n) => 440 * 2 ** ((n - 69) / 12), pick = (a) => a[Math.floor(Math.random() * a.length)];
 const KEYS = { synth: { sc: [0, 2, 3, 5, 7, 8, 10], pr: [[0, 5, 2, 6], [0, 3, 5, 4], [5, 6, 0, 0], [0, 2, 5, 6]] }, lofi: { sc: [0, 2, 4, 5, 7, 9, 11], pr: [[1, 4, 0, 5], [0, 5, 1, 4], [3, 2, 1, 0]] }, bozkir: { sc: [0, 1, 4, 5, 7, 8, 10], pr: [[0, 0, 3, 0], [0, 1, 0, 0], [0, 3, 1, 0]] }, sahil: { sc: [0, 2, 4, 5, 7, 9, 10], pr: [[0, 3, 0, 4], [0, 6, 3, 0], [1, 4, 0, 0]] } };
 export class Radio {

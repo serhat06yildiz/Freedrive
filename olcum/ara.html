@@ -1,9 +1,0 @@
-<!DOCTYPE html><meta charset="utf-8"><title>olcum</title><pre id="o">basliyor</pre>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module">
-const o=document.getElementById('o'),say=(t)=>{o.textContent+='\n'+t};
-const {findPlace}=await import('./oyun1798090403/route-data.js');
-for(const q of ['Kaş','Paris','Köln','Ankara','Selanik','London','Fethiye','Of','Bayburt','Datça','Marmaris','Artvin','Şavşat','Ürgüp','Avanos','Akseki','Manavgat','Amasra','Cide','Pozantı','Tarsus','Anamur','Gazipaşa','Eğirdir','Isparta','Trabzon','Maçka','San Francisco','Taksim'])try{const R=await findPlace(q);say(q+': '+R.slice(0,3).map(r=>r.name+' ('+r.where+') '+r.cc).join(' ; '))}catch(e){say(q+' HATA '+e.message)}
-for(const u of ['https://photon.komoot.io/api/?limit=3&lang=en&q=Selanik','https://photon.komoot.io/api/?limit=3&q=Selanik'])try{const r=await fetch(u);say(r.status+' '+(await r.text()).slice(0,200))}catch(e){say(u+' '+e.message)}
-say('BITTI');
-</script>

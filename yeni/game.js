@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { NAME } from './brand.js';
+import { drawWord, setCC, WORDW } from './brand.js';
 import { Meter, ADKEY, showAds } from './ads.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -23,7 +23,7 @@ import { Wonders } from './wonders.js';
 import { Walk } from './walk.js';
 import { album, sharePhoto } from './album.js';
 import { Journey, Voice, pilot, NEON, NEONTL, JOBS } from './journey.js';
-import { Tuner } from './tuner.js';
+import { Tuner, countryName } from './tuner.js';
 import { WX } from './look.js';
 import { quicken } from './quick.js';
 import { bake, rebake } from './bake.js';
@@ -43,7 +43,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ==
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 document.body.classList.toggle('touch', isTouch);
-const QUALS = ['low', 'medium', 'high'], QNAME = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
+const QUALS = ['low', 'medium', 'high'], QNAME = { low: 'Low', medium: 'Medium', high: 'High' };
 // 'auto' starts at the best picture and steps down by itself on a phone that cannot keep up; the result is remembered
 let qPick = store.get('sd-quality4', 'auto'); if (qPick !== 'auto' && !QUALS.includes(qPick)) qPick = 'auto';
 let quality = qPick === 'auto' ? store.get('fd-autoq', 'high') : qPick;
@@ -378,7 +378,7 @@ for (const [id, d] of [['gu', 1], ['gd', -1]]) $(id).addEventListener('pointerdo
 function setManual(m) {
   sim.manual = m; store.set('sd-manual', m);
   document.body.classList.toggle('manual', m);
-  if (running && !paused) say(m ? (isTouch ? 'Manuel vites: + ve −' : 'Manuel vites: E / Q') : 'Otomatik vites');
+  if (running && !paused) say(m ? (isTouch ? 'Manual gears: + and −' : 'Manual gears: E / Q') : 'Automatic gears');
 }
 for (const el of document.querySelectorAll('[data-k]')) {
   const k = el.dataset.k;
@@ -470,7 +470,7 @@ function toggleMute() {
   muted = !muted; store.set('sd-muted', muted);
   if (audio) audio.master.gain.setTargetAtTime(muted ? 0 : volume, audio.ctx.currentTime, 0.05); tuner.level();
   $('vol').value = muted ? 0 : Math.round(volume * 100);
-  if (running) say(muted ? 'Ses kapalı' : 'Ses açık');
+  if (running) say(muted ? 'Sound off' : 'Sound on');
 }
 document.addEventListener('visibilitychange', () => { if (!audio) return; document.hidden || paused ? audio.ctx.suspend() : audio.ctx.resume(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused && !net.game) pause(); if (document.hidden) tuner.hold(); else if (net.game && running) tuner.start(); });
@@ -510,15 +510,15 @@ async function setCar(i, ci = colorIdx, lv = livery) {
   tuned = tune(d, stageOf(i));
   const req = ++carReq;
   if (!carModelReady(d.id) || !roadModelReady(d.id)) {
-    $('carinfo').textContent = 'Araba yükleniyor…';
+    $('carinfo').textContent = 'Loading the car…';
     // without the road model the detailed one is driven
-    try { await Promise.all([loadCarModel(d.id), loadRoadModel(d.id).catch((e) => console.warn(e))]); } catch (e) { console.error(e); $('carinfo').textContent = 'Araba yüklenemedi. Bağlantını kontrol edip tekrar seç.'; return; }
+    try { await Promise.all([loadCarModel(d.id), loadRoadModel(d.id).catch((e) => console.warn(e))]); } catch (e) { console.error(e); $('carinfo').textContent = 'The car did not load. Check your connection and pick it again.'; return; }
     renderGarage();
     if (req !== carReq) return;
   }
   if (car) { scene.remove(car.root); disposeOwn(car.root); }
   try { car = buildCar(d, ci === null ? d.color : COLORS[ci], env, lv); }
-  catch (e) { console.error(e); delete CUSTOM[d.id]; say('Model araca oturtulamadı, orijinal model kullanılıyor'); car = buildCar(d, ci === null ? d.color : COLORS[ci], env, lv); }
+  catch (e) { console.error(e); delete CUSTOM[d.id]; say('Your model did not fit this car, so the original is used'); car = buildCar(d, ci === null ? d.color : COLORS[ci], env, lv); }
   if (!car.custom || !car.custom.anims) mergeCar(car);
   setLights(lightsOn, true, false);
   todMaterials(car.root, true);
@@ -617,9 +617,9 @@ async function setLoc(l) {
   const my = ++locReq, boot = loc === 'none';
   if ((l === 'track' && !track) || (l === 'canyon' && !canyon.warmed)) {
     if (!boot) $('splash').classList.add('over');
-    busy({ track: 'Pist hazırlanıyor…', canyon: 'Yol hazırlanıyor…' }[l], 0.35); await nextPaint();
+    busy({ track: 'Preparing the circuit…', canyon: 'Preparing the road…' }[l], 0.35); await nextPaint();
     try { if (l === 'track') ensureTrack(); else canyon.warm(); }
-    catch (e) { console.error(e); if (boot) return setLoc('canyon'); busy(null); say('Bu yer yüklenemedi, bağlantını kontrol et', 'bad'); return; }
+    catch (e) { console.error(e); if (boot) return setLoc('canyon'); busy(null); say('This place did not load. Check your connection.', 'bad'); return; }
     if (my !== locReq) return;
   }
   loc = l; store.set('sd-loc', l);
@@ -630,7 +630,7 @@ async function setLoc(l) {
   resetCar();
   if (car) {
     if (l === 'canyon') { canyon.update(sim.x, sim.z, 0, null); }
-    busy('Son hazırlık…', 0.75); await nextPaint(); await precompile();
+    busy('Almost ready…', 0.75); await nextPaint(); await precompile();
     if (my !== locReq) return;
   }
   gov.reset(); busy(null);
@@ -657,7 +657,7 @@ const lap = {
       if (crossed) {
         if (this.start !== null && this.cp === 3) {
           const t = (now - this.start) / 1000; this.last = t;
-          if (this.best === null || t < this.best) { this.best = t; store.set('sd-lap', t); say('EN İYİ TUR ' + fmtT(t), 'gold'); } else say('TUR ' + fmtT(t), 'bank');
+          if (this.best === null || t < this.best) { this.best = t; store.set('sd-lap', t); say('BEST LAP ' + fmtT(t), 'gold'); } else say('LAP ' + fmtT(t), 'bank');
         }
         this.start = now; this.cp = 0;
       }
@@ -682,8 +682,8 @@ function resetCar(inPlace = false) { journey.P = null; getIn(true);
 }
 let camYaw = 0;
 let cockpit = null, wheelRange = store.get('sd-wheel', 540);
-const CAMN = ['Yakın', 'Uzak', 'Kokpit', 'Sinema'];
-function toggleCam() { camMode = (camMode + 1) % 4; cine.t = 0; $('camname').textContent = CAMN[camMode]; if (running && !paused) say('Kamera: ' + CAMN[camMode].toLocaleLowerCase('tr')); still = true; if (cockpit) cockpit.active = camMode === 2 && running; }
+const CAMN = ['Close', 'Far', 'Cockpit', 'Cinema'];
+function toggleCam() { camMode = (camMode + 1) % 4; cine.t = 0; $('camname').textContent = CAMN[camMode]; if (running && !paused) say('Camera: ' + CAMN[camMode].toLowerCase()); still = true; if (cockpit) cockpit.active = camMode === 2 && running; }
 
 // messages
 const msgBox = $('msgs');
@@ -694,7 +694,7 @@ function say(text, cls = '') {
   setTimeout(() => d.remove(), 2100);
   while (msgBox.children.length > 4) msgBox.lastChild.remove();
 }
-const NF = new Intl.NumberFormat('tr-TR');
+const NF = new Intl.NumberFormat('en-GB');
 const fmt = (n) => NF.format(Math.round(n));
 
 // ------------------------------------------------------------ backfire
@@ -740,7 +740,7 @@ function scoring(dt, hit) {
   if (hit > 3.5) {
     audio?.send({ hit: Math.min(1.2, hit / 12) });
     shake = Math.max(shake, Math.min(0.35, hit * 0.02));
-    if (drift.active && drift.pts > 50) say('ÇARPTIN! ' + fmt(drift.pts * drift.mult) + ' puan yandı', 'bad');
+    if (drift.active && drift.pts > 50) say('CRASH! ' + fmt(drift.pts * drift.mult) + ' points lost', 'bad');
     drift.active = false; drift.pts = 0; drift.time = 0; drift.near = 0;
   }
   if (sim.inDrift && kmh > 20 && ang > 10 && sim.u > 0) {
@@ -748,14 +748,14 @@ function scoring(dt, hit) {
     drift.cool = 0; drift.time += dt;
     drift.pts += kmh * ang * 0.32 * dt;
     // near misses
-    const nearList = loc === 'canyon' ? canyon.traffic.filter((c) => Math.hypot(c.x - sim.x, c.z - sim.z) < 8).map((c, i) => ({ x: c.x, z: c.z, r: 1.6, name: 'Trafik ' + canyon.traffic.indexOf(c) })) : [];
+    const nearList = loc === 'canyon' ? canyon.traffic.filter((c) => Math.hypot(c.x - sim.x, c.z - sim.z) < 8).map((c, i) => ({ x: c.x, z: c.z, r: 1.6, name: 'Traffic ' + canyon.traffic.indexOf(c) })) : [];
     for (const c of nearList) {
       const d = Math.hypot(sim.x - c.x, sim.z - c.z) - c.r;
       const cd = nearCD.get(c.name) || 0;
       if (d < 2.4 && performance.now() > cd) {
         nearCD.set(c.name, performance.now() + 2500);
         drift.pts += 900; drift.near++;
-        say('YAKIN GEÇİŞ · ' + c.name + ' +900', 'good');
+        say('CLOSE PASS ' + c.name + ' +900', 'good');
         cheer = Math.min(1.5, cheer + 0.4); audio?.send({ cheer: 0.4 });
       }
     }
@@ -763,7 +763,7 @@ function scoring(dt, hit) {
     if (wall < 2.6 && performance.now() > (nearCD.get('wall') || 0)) {
       nearCD.set('wall', performance.now() + 2000);
       drift.pts += 600; drift.near++;
-      say('DUVAR DİBİ +600', 'good');
+      say('WALL RIDE +600', 'good');
       cheer = Math.min(1.5, cheer + 0.5); audio?.send({ cheer: 0.5 });
     }
     drift.mult = Math.min(8, 1 + Math.floor(drift.time / 2.5) + Math.floor(drift.near / 2));
@@ -772,8 +772,8 @@ function scoring(dt, hit) {
     if (drift.cool > 0.9) {
       const g = Math.round(drift.pts * drift.mult);
       total += g;
-      if (g > best) { best = g; store.set('sd-best', best); if (g > 1500) say('YENİ REKOR!', 'gold'); }
-      if (g > 200) say('+' + fmt(g) + (g > 20000 ? '  EFSANE DRİFT' : g > 8000 ? '  SÜPER DRİFT' : ''), 'bank');
+      if (g > best) { best = g; store.set('sd-best', best); if (g > 1500) say('NEW RECORD!', 'gold'); }
+      if (g > 200) say('+' + fmt(g) + (g > 20000 ? '  LEGENDARY DRIFT' : g > 8000 ? '  SUPER DRIFT' : ''), 'bank');
       cheer = Math.min(1.5, cheer + g / 15000); audio?.send({ cheer: Math.min(1, g / 15000) });
       drift.active = false; drift.pts = 0;
     }
@@ -797,48 +797,50 @@ function drawTach() {
   const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, ang = (r) => a0 + (a1 - a0) * Math.min(r, top * 1000) / (top * 1000);
   g.lineWidth = S * 0.05; g.lineCap = 'butt';
   g.strokeStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.arc(cx, cy, R, a0, a1); g.stroke();
-  g.strokeStyle = 'rgba(230,40,40,0.55)'; g.beginPath(); g.arc(cx, cy, R, ang(L - 600), a1); g.stroke();
+  g.strokeStyle = 'rgba(255,74,60,0.6)'; g.beginPath(); g.arc(cx, cy, R, ang(L - 600), a1); g.stroke();
   const rpm = sim.rpm;
-  g.strokeStyle = rpm > L - 600 ? '#ff3b30' : '#fff'; g.beginPath(); g.arc(cx, cy, R, a0, ang(rpm)); g.stroke();
-  g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = `700 ${S * 0.07}px "Exo 2", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.strokeStyle = rpm > L - 600 ? '#ff4a3c' : '#ffc21c'; g.beginPath(); g.arc(cx, cy, R, a0, ang(rpm)); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = `700 ${S * 0.07}px Overpass, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let i = 0; i <= top; i++) { const a = ang(i * 1000); g.fillText(i, cx + Math.cos(a) * R * 0.76, cy + Math.sin(a) * R * 0.76); }
-  g.fillStyle = '#fff'; g.font = `italic 900 ${S * 0.25}px "Exo 2", sans-serif`;
+  g.fillStyle = '#fff'; g.font = `800 ${S * 0.25}px Overpass, sans-serif`;
   g.fillText(Math.round(sim.speed * 3.6), cx, cy + S * 0.02);
-  g.font = `700 ${S * 0.065}px "Exo 2", sans-serif`; g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillText('km/sa', cx, cy + S * 0.17);
-  g.font = `italic 900 ${S * 0.13}px "Exo 2", sans-serif`; g.fillStyle = sim.cutting ? '#ff3b30' : '#ffcf4a';
+  g.font = `700 ${S * 0.065}px Overpass, sans-serif`; g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillText('km/h', cx, cy + S * 0.17);
+  g.font = `800 ${S * 0.13}px Overpass, sans-serif`; g.fillStyle = sim.cutting ? '#ff4a3c' : '#ffd35c';
   g.fillText(sim.reverse ? 'R' : String(sim.gear + 1), cx, cy + S * 0.33);
-  g.font = `700 ${S * 0.055}px "Exo 2", sans-serif`; g.fillStyle = 'rgba(255,255,255,0.55)';
-  g.fillText(sim.manual ? 'MANUEL' : 'OTO', cx, cy - S * 0.2);
+  g.font = `700 ${S * 0.055}px Overpass, sans-serif`; g.fillStyle = 'rgba(255,255,255,0.55)';
+  g.fillText(sim.manual ? 'Manual' : 'Auto', cx, cy - S * 0.2);
   if (physMode === 'real' && tcLevel) {   // traction control lamp: dim when armed, amber flashing when it is cutting
     const on = sim.tcOn && (performance.now() / 90 | 0) % 2;
-    g.font = `800 ${S * 0.06}px "Exo 2", sans-serif`; g.fillStyle = on ? '#ffb020' : 'rgba(255,255,255,0.3)';
+    g.font = `800 ${S * 0.06}px Overpass, sans-serif`; g.fillStyle = on ? '#ffb020' : 'rgba(255,255,255,0.3)';
     g.fillText(tcLevel === 1 ? 'TC S' : 'TC', cx + S * 0.26, cy + S * 0.33);
   }
   if (sim.manual && rpm > L - 550 && !sim.reverse && sim.gear < sim.P.gears.length - 1 && (performance.now() / 70 | 0) % 2) {
     g.fillStyle = '#4dd2ff'; for (const dx of [-0.12, 0, 0.12]) { g.beginPath(); g.arc(cx + dx * S, cy - S * 0.31, S * 0.03, 0, 7); g.fill(); }
   }
 }
+// the car on the small map
+function arrow(g) { g.fillStyle = '#fff'; g.strokeStyle = '#10263a'; g.lineWidth = 2.5; g.lineJoin = 'round'; g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7.5); g.lineTo(0, 4); g.lineTo(-6.5, 7.5); g.closePath(); g.stroke(); g.fill(); }
 function drawMap() {
   const dpr = Math.min(2, devicePixelRatio), W = hudSize.w, H = hudSize.h;
   if (map.width !== W * dpr) { map.width = W * dpr; map.height = H * dpr; }
   const g = mg; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   if (loc === 'track') {
     if (!track.bb) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < track.N; i++) { a = Math.min(a, track.px[i]); b = Math.max(b, track.px[i]); c = Math.min(c, track.pz[i]); d = Math.max(d, track.pz[i]); } track.bb = [a, b, c, d]; }
-    const [x0, x1, z0, z1] = track.bb, sc = Math.min((W - 12) / (x1 - x0), (H - 12) / (z1 - z0));
+    const [x0, x1, z0, z1] = track.bb, sc = Math.min((W - 24) / (x1 - x0), (H - 24) / (z1 - z0));
     const X = (x) => W / 2 - (x - (x0 + x1) / 2) * sc, Z = (z) => H / 2 - (z - (z0 + z1) / 2) * sc;
-    g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3; g.beginPath();
+    g.strokeStyle = '#ffc21c'; g.lineWidth = 3.5; g.beginPath();
     for (let i = 0; i <= track.N; i += 8) { const k = i % track.N; i ? g.lineTo(X(track.px[k]), Z(track.pz[k])) : g.moveTo(X(track.px[k]), Z(track.pz[k])); }
     g.closePath(); g.stroke();
     g.fillStyle = '#fff'; g.fillRect(X(track.px[0]) - 3, Z(track.pz[0]) - 3, 6, 6);
     g.fillStyle = '#4fc3ff';
   for (const r of remotes.values()) if (r.car.root.visible) { g.beginPath(); g.arc(X(r.car.root.position.x), Z(r.car.root.position.z), 3.5, 0, 7); g.fill(); }
   g.save(); g.translate(X(sim.x), Z(sim.z)); g.rotate(sim.psi + Math.PI);
-    g.fillStyle = '#ff3b30'; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(-5, 6); g.closePath(); g.fill(); g.restore();
+    arrow(g); g.restore();
     return;
   }
   canyon.drawMap(g, W, H, { x: sim.x, z: sim.z }, canyon.route ? (canyon.route.city && (canyon.off || canyon.route.urb(canyon.sAt(canyon.ni)) > 0.4) ? 440 : 1100) : isTouch ? 260 : 340);
   g.save(); g.translate(W / 2, H / 2); g.rotate((canyon.route ? 0 : Math.PI) - sim.psi);
-  g.fillStyle = '#ff3b30'; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(-5, 6); g.closePath(); g.fill(); g.restore();
+  arrow(g); g.restore();
 }
 let hudT = 0, hudN = 0, shownT = -1, shownB = -1;
 function updateHud(dt = 1 / 60) {
@@ -854,7 +856,7 @@ function updateHud(dt = 1 / 60) {
     setText('dang', Math.round(Math.abs(sim.beta) * 57.3) + '°');
   }
   if (loc === 'canyon' && canyon.route) tripHud();
-  if (loc === 'track') setText('lap', 'Tur ' + (lap.start === null ? '–' : fmtT((performance.now() - lap.start) / 1000)) + '  ·  En iyi ' + fmtT(lap.best));
+  if (loc === 'track') setText('lap', 'Lap ' + (lap.start === null ? '–' : fmtT((performance.now() - lap.start) / 1000)) + '   Best ' + fmtT(lap.best));
   if (!(hudN & 3)) miniHud();
   if (!hudCache.incar) drawTach(); if (hudN & 1) drawMap();
 }
@@ -1053,13 +1055,14 @@ function weatherSound() {
   if (atm.bolt && running) { const t = T + atm.bolt, s = ctx.createBufferSource(), l = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = rainSnd.b; s.playbackRate.value = 0.3; l.type = 'lowpass'; l.frequency.setValueAtTime(420, t); l.frequency.exponentialRampToValueAtTime(70, t + 3); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.08); g.gain.exponentialRampToValueAtTime(0.001, t + 3.8); s.connect(l); l.connect(g); g.connect(audio.master); s.start(t); s.stop(t + 4); }
 }
 // the radio's list: on the road it opens over the picture, before that it lies among the settings
-let rTick = 0; function drawRadio() { if (rTick) return; rTick = 1; queueMicrotask(() => { rTick = 0; $('radio').classList.toggle('lit', tuner.lit); const open = !$('rbox').hidden; if (open) $('rlist').innerHTML = tuner.html(); if (!$('intro').hidden) { $('radioRow').innerHTML = tuner.html(); if (!$('radiocc').options.length) $('radiocc').innerHTML = tuner.options(); } }); }
+document.fonts?.load?.('800 20px Overpass', 'Ağşı').catch(() => {});      // road signs and dials are painted with it
+let rTick = 0; function drawRadio() { if (rTick) return; rTick = 1; queueMicrotask(() => { rTick = 0; $('radio').classList.toggle('lit', tuner.lit); const open = !$('rbox').hidden; if (open) $('rlist').innerHTML = tuner.html(); if (!$('intro').hidden) { $('radioRow').innerHTML = tuner.html(); $('ccwhy').textContent = tuner.auto ? (landNow ? 'Changes at the border. Now: ' : 'The country your route runs through. Now: ') + countryName(tuner.cc) : 'Stays with this country wherever you drive'; if (!$('radiocc').options.length) $('radiocc').innerHTML = tuner.options(); } }); }
 function radioBox(on) { $('rbox').hidden = !on; $('radio').setAttribute('aria-expanded', on); if (on) { tuner.load(); drawRadio(); } }
 
 // ------------------------------------------------------------ the pilot, the journey, the instruments that belong to them
 const auto = { on: false };
 const walk = new Walk({ canyon, sim, carY: () => carY, say: (t, c) => say(t, c), audio: () => audio });
-function setAuto(on) { if (on && loc !== 'canyon') { say('Otopilot yolda çalışır, pistte değil'); return; } auto.on = on; auto.li = undefined; auto.grace = 0.6; $('auto').classList.toggle('lit', on); if (running) say(on ? 'Otopilot açık · gaz, fren ya da direksiyona dokununca kapanır' : 'Otopilot kapalı', on ? 'good' : ''); voice.say(on ? 'Otopilot devrede.' : 'Kontrol sende.'); if (!on) held.clear(); }
+function setAuto(on) { if (on && loc !== 'canyon') { say('Autopilot works on roads, not on the circuit'); return; } auto.on = on; auto.li = undefined; auto.grace = 0.6; $('auto').classList.toggle('lit', on); if (running) say(on ? 'Autopilot on. Touch gas, brake or steering to take over' : 'Autopilot off', on ? 'good' : ''); voice.say(on ? 'Autopilot is on.' : 'You have control.'); if (!on) held.clear(); }
 function drive(dt) {
   if (auto.on && canyon.off) setAuto(false);
   if (auto.on) { auto.grace -= dt; if (auto.grace < 0 && (held.size || slide !== null)) setAuto(false); else if (journey.empty) setAuto(false); else { pilot(auto, canyon, sim, inp, dt, canyon.limitAt(canyon.sAt(canyon.ni)), atm.grip); if (auto.still > 10) { auto.still = 0; resetCar(true); } } }
@@ -1071,7 +1074,7 @@ function journeyStep(dt) {
   if (journey.flash) { journey.flash = 0; const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 }
 function miniHud() {
-  if (loc !== 'canyon') return; const j = journey, h = atm.hour, t = atm.live ? String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') : TODNAME[atm.time]; setText('jlim', String(j.limit ?? '')); $('jlim').classList.toggle('over', !!j.over); setText('jinfo', t + (atm.pick !== 'acik' || atm.live ? '\n' + (atm.name() || WXNAME[atm.pick]) : '')); setText('jcash', '₺' + fmt(j.j.money)); { const q = canyon.route ? j.jobText() : null; $('jjob').hidden = !q; if (q) { setText('jjob', q[0]); $('jjob').classList.toggle('low', !!q[1]); } }
+  if (loc !== 'canyon') return; const j = journey, h = atm.hour, t = atm.live ? String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') : TODNAME[atm.time]; setText('jlim', String(j.limit ?? '')); $('jlim').classList.toggle('over', !!j.over); setText('jinfo', t + (atm.pick !== 'acik' || atm.live ? '\n' + (atm.name() || WXNAME[atm.pick]) : '')); setText('jcash', fmt(j.j.money) + ' cr'); { const q = canyon.route ? j.jobText() : null; $('jjob').hidden = !q; if (q) { setText('jjob', q[0]); $('jjob').classList.toggle('low', !!q[1]); } }
   const f = canyon.route && j.useFuel; $('jfuel').hidden = !f; if (f) { $('jfuel').firstElementChild.style.width = Math.round(j.j.fuel * 100) + '%'; $('jfuel').classList.toggle('low', j.j.fuel < 0.15); $('jfuel').classList.toggle('fill', !!j.pumping); } const sos = !!(f && j.empty && sim.speed < 1.5); if ($('sos').hidden === sos) $('sos').hidden = !sos;
 }
 
@@ -1082,7 +1085,7 @@ const two = (v) => String(Math.floor(v)).padStart(2, '0'), DI = { map: (g, w, h)
 } };
 function dashInfo() {
   const n = new Date(), live = loc === 'canyon' && atm.live, h = atm.hour; DI.dark = atm.dark; DI.tunnel = tunF > 0.4; DI.fuel = loc === 'canyon' && canyon.route && journey.useFuel ? journey.j.fuel : 0.78; DI.clock = live ? two(h) + ':' + two(h % 1 * 60) : two(n.getHours()) + ':' + two(n.getMinutes()); DI.out = atm.name?.() || WXNAME[atm.pick] || ''; DI.brake = inp.hand; DI.lights = lightsOn; DI.high = flashT > 0;
-  DI.radio = tuner.s.mode === 'live' ? tuner.s.name : tuner.s.mode === 'made' ? 'Gece radyosu' : tuner.s.mode === 'own' ? 'Telefondan' : ''; if (loc === 'canyon' && canyon.route) { const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), p = r.places.find((q) => q.s > s + 250 && q.kind !== 'hamlet') || { name: r.to.name, s: r.len }, m = Math.max(0, p.s - s); DI.next = p.name + '\n' + (m < 9950 ? (m / 1000).toFixed(1).replace('.', ',') : Math.round(m / 1000)) + ' km'; } else DI.next = ''; return DI;
+  DI.radio = tuner.s.mode === 'live' ? tuner.s.name : tuner.s.mode === 'made' ? 'Night radio' : tuner.s.mode === 'own' ? 'From the phone' : ''; if (loc === 'canyon' && canyon.route) { const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), p = r.places.find((q) => q.s > s + 250 && q.kind !== 'hamlet') || { name: r.to.name, s: r.len }, m = Math.max(0, p.s - s); DI.next = p.name + '\n' + (m < 9950 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; } else DI.next = ''; return DI;
 }
 
 // ------------------------------------------------------------ cinema: the camera looks for its own places
@@ -1115,26 +1118,26 @@ function footPhoto(on, glass = false) {
   $('pfov').addEventListener('input', () => { photo.fov = +$('pfov').value; still = true; }); $('plook').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; photo.look = +b.dataset.v; for (const q of $('plook').children) q.classList.toggle('sel', q === b); still = true; });
   $('pclose').addEventListener('click', () => setPhoto(false)); $('pshare').addEventListener('click', () => photo.last && sharePhoto(photo.last)); $('pself').addEventListener('click', () => { photo.self = !photo.self; walk.arm(photo.self); walk.yaw += Math.PI; $('pself').classList.toggle('sel', photo.self); photo.fov = photo.self ? 64 : 58; $('pfov').value = photo.fov; }); $('pshot').addEventListener('click', async () => {
     if (photo.busy) return; photo.busy = true; walk.snd('shutter'); const fl = $('flash'); const pr = renderer.getPixelRatio(); renderer.setPixelRatio(Math.min(3, Math.max(2, devicePixelRatio))); renderer.setSize(innerWidth, innerHeight, false); if (quality !== 'low') { composer._pixelRatio = renderer.getPixelRatio(); composer.setSize(innerWidth, innerHeight); } visuals(0.0001, tAll); render(); const c = renderer.domElement; PH.width = c.width; PH.height = c.height; const g = PH.getContext('2d'); g.drawImage(c, 0, 0); renderer.setPixelRatio(pr); resize();
-    const u = c.width / 1000; g.font = `italic 900 ${Math.max(16, 22 * u)}px "Exo 2",sans-serif`; g.textAlign = 'right'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8 * u; g.fillStyle = '#fff'; g.fillText(NAME.toLocaleUpperCase('en'), PH.width - 24 * u, PH.height - 24 * u); { const T = photoPlace(); if (T) { g.font = `600 ${Math.max(11, 14 * u)}px "Exo 2",sans-serif`; g.fillText(T, PH.width - 24 * u, PH.height - 50 * u); } } fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+    const u = c.width / 1000; g.textAlign = 'right'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8 * u; g.fillStyle = '#fff'; { const h = Math.max(13, 17 * u); drawWord(g, PH.width - 24 * u - h * WORDW, PH.height - 24 * u - h, h); } { const T = photoPlace(); if (T) { g.font = `600 ${Math.max(11, 14 * u)}px Overpass,sans-serif`; g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.fillText(T, PH.width - 24 * u, PH.height - 24 * u - Math.max(13, 17 * u) - 9 * u); } } fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
     const b = await new Promise((r) => PH.toBlob(r, 'image/jpeg', 0.92)), t = document.createElement('canvas'), k = 420 / PH.width; t.width = 420; t.height = Math.round(PH.height * k); t.getContext('2d').drawImage(PH, 0, 0, t.width, t.height); photo.last = b; photo.busy = false; $('pshare').hidden = false; $('pthumb').src = t.toDataURL('image/jpeg', 0.75);
-    try { await album.add({ t: Date.now(), place: photoPlace(), blob: b, thumb: $('pthumb').src }); journey.shot(); } catch (e) { console.warn('albüm', e); sharePhoto(b); }
+    try { await album.add({ t: Date.now(), place: photoPlace(), blob: b, thumb: $('pthumb').src }); journey.shot(); } catch (e) { console.warn('album', e); sharePhoto(b); }
   }); }
 // ------------------------------------------------------------ out of the car
-function photoPlace() { const r = canyon.route; if (loc !== 'canyon') return LOCNAME[loc] || ''; if (!r) return canyon.zoneHere() || 'Serbest sürüş'; const s = canyon.sAt(canyon.ni), q = r.view(s); if (q && !q.name.startsWith('Seyir')) return q.name; const p = r.places.filter((e) => Math.abs(e.s - s) < 6000).sort((a, b) => Math.abs(a.s - s) - Math.abs(b.s - s))[0]; return p ? p.name : r.title; }
+function photoPlace() { const r = canyon.route; if (loc !== 'canyon') return LOCNAME[loc] || ''; if (!r) return canyon.zoneHere() || 'Free drive'; const s = canyon.sAt(canyon.ni), q = r.view(s); if (q && !q.name.startsWith('Viewpoint')) return q.name; const p = r.places.filter((e) => Math.abs(e.s - s) < 6000).sort((a, b) => Math.abs(a.s - s) - Math.abs(b.s - s))[0]; return p ? p.name : r.title; }
 let outT = 0, outShown = false;
 function outHud(dt) { if ((outT -= dt) > 0) return; outT = 0.2; const ok = loc === 'canyon' && !net.game && !auto.on && walk.can(); if (ok !== outShown) { outShown = ok; $('out').hidden = !ok; } }
 function getOut() {
   if (walk.on || !running || !walk.can()) return; if (auto.on) setAuto(false); held.clear(); walk.enter(); outShown = false; $('out').hidden = true; document.body.classList.add('foot'); $('foot').hidden = false; audio?.send({ p: { on: 0 } }); footT = 0;
   const r = canyon.route, q = r && r.view(canyon.locate(sim.x, sim.z).s); if (q) journey.view(q);
-  if (!store.get('fd-foot')) { store.set('fd-foot', 1); say(document.body.classList.contains('touch') ? 'Solda yürü, sağda etrafa bak' : 'W A S D ile yürü, sürükleyerek bak, F ile arabaya bin', 'blue'); }
+  if (!store.get('fd-foot')) { store.set('fd-foot', 1); say(document.body.classList.contains('touch') ? 'Walk with your left thumb, look round with your right' : 'Walk with W A S D, drag to look, F gets you back in the car', 'blue'); }
 }
 function getIn(quiet) { if (!walk.on) return; if (photo.foot) footPhoto(false); walk.leave(); document.body.classList.remove('foot'); $('foot').hidden = true; held.clear(); camPrev.ok = false; audio?.send({ p: { on: 1 } }); if (!quiet) { camera.position.set(sim.x - Math.sin(sim.psi) * 6, carY + 2.4, sim.z - Math.cos(sim.psi) * 6); } }
 // what is within reach: the telescope, a glass of tea, the car
 let footT = 0, footAct = null;
 function footHud() {
   if ((footT -= 1) > 0) return; footT = 6; const r = canyon.route, q = r && r.view(canyon.locate(walk.x, walk.z).s), near = (p, d) => p && Math.hypot(p[0] - walk.x, p[1] - walk.z) < d; let a = null;
-  if (q && q.at) { if (near(q.at.scope, 1.7)) a = ['glass', 'Dürbünle bak']; else if (near(q.at.tea, 2.9)) a = ['tea', 'Çay iç · ₺20']; } if ((a && a[0]) !== (footAct && footAct[0])) { $('fact').hidden = !a; if (a) $('fact').textContent = a[1]; } footAct = a;
-  const far = walk.carDist() > 5.5; setText('fcar', far ? 'Arabaya dön' : 'Arabaya bin');
+  if (q && q.at) { if (near(q.at.scope, 1.7)) a = ['glass', 'Look through the telescope']; else if (near(q.at.tea, 2.9)) a = ['tea', 'Have a tea, 20 cr']; } if ((a && a[0]) !== (footAct && footAct[0])) { $('fact').hidden = !a; if (a) $('fact').textContent = a[1]; } footAct = a;
+  const far = walk.carDist() > 5.5; setText('fcar', far ? 'Back to the car' : 'Get in');
 }
 // the telescope starts out on the nearest boat, if one is about; else straight out over the water
 function aimGlass() { const r = canyon.route, L = canyon.locate(walk.x, walk.z), q = r && r.view(L.s), out = canyon.at(L.s, 0)[3] + (q ? q.side : 1) * Math.PI / 2, o = extras.life?.K?.boat, M = new THREE.Matrix4(); walk.yaw = out; if (!o) return; let best = 1300; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); const dx = M.elements[12] - walk.x, dz = M.elements[14] - walk.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz); if (d < best && d > 60 && Math.cos(a - out) > 0.35) { best = d; walk.yaw = a; walk.pitch = Math.atan2(M.elements[13] + 4 - walk.y - 1.6, d); } } }
@@ -1157,11 +1160,11 @@ canyon.onMats = () => todMaterials(canyon.group);
 canyon.onEvent = (e, cls) => {
   if (e === 'shift') { for (const o of [sim, camera.position, camPrev]) { o.x -= cls.dx; o.z -= cls.dz; } marks.clear(); smoke.clear(); walk.shift(cls.dx, cls.dz); for (const k in extras) extras[k]?.shift(cls.dx, cls.dz); return; }
   if (!running) return;
-  if (e === 'fork') { const N = cls.names; say((cls.c > 0 ? '← ' + N.left : N.right + ' →') + ' yönüne döndün', 'blue'); return; }
-  if (e === 'flash') { flashT = 0.62; if (tAll > flashMsgT) { say('Selektör · öndeki sağa geçiyor', 'blue'); flashMsgT = tAll + 20; } return; }
-  if (e === 'flashed') { if (tAll > flashedMsgT) { say('Arkadaki selektör yapıyor', 'gold'); flashedMsgT = tAll + 12; } return; }
+  if (e === 'fork') { const N = cls.names; say('You turned towards ' + (cls.c > 0 ? N.left : N.right), 'blue'); return; }
+  if (e === 'flash') { flashT = 0.62; if (tAll > flashMsgT) { say('You flashed your lights, the car ahead is moving over', 'blue'); flashMsgT = tAll + 20; } return; }
+  if (e === 'flashed') { if (tAll > flashedMsgT) { say('The car behind is flashing its lights', 'gold'); flashedMsgT = tAll + 12; } return; }
   if (e !== 'hgs') return;
-  say('HGS ✓ · ' + cls + '. sınıf · iyi yolculuklar', 'good');
+  say('Toll paid, class ' + cls + '. Have a good trip', 'good');
   const ctx = audio && audio.ctx; if (!ctx) return;
   try {
     const o = ctx.createOscillator(), gn = ctx.createGain(); o.type = 'sine'; o.frequency.value = 2200;
@@ -1287,7 +1290,7 @@ const gov = {
   lower(f) {
     if (qPick !== 'auto' || quality === 'low' || f > 40) return;
     quality = QUALS[QUALS.indexOf(quality) - 1]; store.set('fd-autoq', quality); resK = 0.8; applyQuality(); this.hold = 3; renderSettings();
-    say('Akıcılık için grafik: ' + QNAME[quality].toLocaleLowerCase('tr'));
+    say('Graphics lowered for smoothness: ' + QNAME[quality].toLowerCase());
   },
 };
 let paused = false, skip = false;
@@ -1306,11 +1309,14 @@ function frame(now) {
 
 // ------------------------------------------------------------ UI
 const segHTML = (rows, cur) => rows.map(([v, n]) => `<button class="opt${v === cur ? ' sel' : ''}" data-v="${v}" aria-pressed="${v === cur}">${n}</button>`).join('');
-const LOCNAME = { track: 'Liman pisti', canyon: 'Serbest sürüş' };
+const LOCNAME = { track: 'Harbour circuit', canyon: 'Free drive' };
 const place = () => (loc === 'canyon' && canyon.route ? 'route' : loc);
 const placeName = () => (place() === 'route' ? canyon.route.title : LOCNAME[loc] || '');
 // how far it still is, where the next town is; and the moment of arrival
 let tripT = 0, arrived = false;
+// the country the road is in here: what the radio plays, and a word of welcome at the border
+let landNow = null;
+function landAt(r, s) { const L = r.lands; if (!L?.length) return; let cc = L[0][1]; for (const [a, c] of L) if (a <= s) cc = c; if (cc === landNow) return; const first = landNow === null; landNow = cc; setCC(cc); tuner.follow(cc); if (!first && running) { const n = countryName(cc); say('Welcome to ' + n, 'gold'); voice.say('Welcome to ' + n + '.'); } }
 // the next filling station, rest area and toll, the nearest first
 function stopLine(r, s, km) { const L = [], seen = {}; for (const q of r.stops) if (q.s > s - 20 && !(q.kind === 'view' && q.s < s + 60) && q.kind !== 'gantry' && !seen[q.kind]) { seen[q.kind] = 1; L.push(STOPNAME[q.kind] + ' ' + km(Math.max(0, q.s - s))); if (L.length === 2) break; } return L.length ? '\n' + L.join('  ·  ') : ''; }
 function showRouteMap() { const r = canyon.route; for (const id of ['rmapP', 'rmapD']) { const c = $(id), on = !!r && loc === 'canyon'; c.parentElement.hidden = !on; if (on) wholeMap(c, r, running ? Math.max(0, canyon.sAt(canyon.ni)) : canyon.startS); } }
@@ -1318,50 +1324,54 @@ function showRouteMap() { const r = canyon.route; for (const id of ['rmapP', 'rm
 let offT = 0, offSaid = false, offOn = false;
 function offHud(r, s) {
   const o = canyon.off, on = !!o; if (on !== offOn) { offOn = on; document.body.classList.toggle('offroute', on); if (!on) { offT = 0; offSaid = false; } } if (!o) return;
-  const g = o.guide, el = $('navarrow'), km = (m) => (m < 950 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km'), free = arrived || s > r.len - 5; setText('navtop', o.lost ? 'Yol dışı' : free || !g ? 'Serbest gezinti' : 'Rotaya dönüş ' + km(g.d + Math.hypot(g.aim[0] - sim.x, g.aim[1] - sim.z) * 0.3)); setText('navname', o.name || (o.lost ? 'Yola geri koy düğmesini kullan' : 'Ara sokak'));
+  const g = o.guide, el = $('navarrow'), km = (m) => (m < 950 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1) + ' km'), free = arrived || s > r.len - 5; setText('navtop', o.lost ? 'Off the road' : free || !g ? 'Free roaming' : 'Back to route ' + km(g.d + Math.hypot(g.aim[0] - sim.x, g.aim[1] - sim.z) * 0.3)); setText('navname', o.name || (o.lost ? 'Use the Back on the road button' : 'Side street'));
   el.hidden = !g || free; if (g && !free) el.style.transform = `rotate(${(-(Math.atan2(g.aim[0] - sim.x, g.aim[1] - sim.z) - camYaw) * 180 / Math.PI).toFixed(1)}deg)`;
-  if (!free && !offSaid && ++offT > 90) { offSaid = true; voice.say('Rotadan ayrıldın. Ok dönüş yolunu gösteriyor.'); }
+  if (!free && !offSaid && ++offT > 90) { offSaid = true; voice.say('You left the route. The arrow shows the way back.'); }
 }
 function tripHud() {
-  const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), left = Math.max(0, r.len - s), km = (m) => (m < 9950 ? (m / 1000).toFixed(1).replace('.', ',') : Math.round(m / 1000)) + ' km', nx = r.places.find((p) => p.s > s + 250 && p.kind !== 'hamlet' && p.name !== r.to.name && p.s < r.len - 1500);
+  const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), left = Math.max(0, r.len - s), km = (m) => (m < 9950 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km', nx = r.places.find((p) => p.s > s + 250 && p.kind !== 'hamlet' && p.name !== r.to.name && p.s < r.len - 1500);
   setText('lap', r.to.name + ' ' + km(left) + (nx ? '  ·  ' + nx.name + ' ' + km(nx.s - s) : '') + stopLine(r, s, km));
-  offHud(r, s); if (!arrived && left < 60 && !(canyon.off && Math.hypot(...[0, 1].map((i) => [sim.x, sim.z][i] - r.pos(r.len)[i])) > 150)) { arrived = true; say(r.to.name + '. Vardın!', 'gold'); trip.save(0); tripT = 1e12; }
+  landAt(r, s); offHud(r, s); if (!arrived && left < 60 && !(canyon.off && Math.hypot(...[0, 1].map((i) => [sim.x, sim.z][i] - r.pos(r.len)[i])) > 150)) { arrived = true; say(r.to.name + ': you have arrived!', 'gold'); trip.save(0); tripT = 1e12; }
   if (running && performance.now() > tripT + 5000 && !arrived) { tripT = performance.now(); trip.save(s); }
 }
-const TODNAME = { day: 'Gündüz', dusk: 'Gün batımı', night: 'Gece', flow: 'Akan zaman', real: 'Şu anki saat' }, WXNAME = { ...Object.fromEntries(Object.entries(WEATHER).map(([k, v]) => [k, v.ad])), degisken: 'Değişken', canli: 'Gerçek hava' };
+const TODNAME = { day: 'Day', dusk: 'Sunset', night: 'Night', flow: 'Day and night', real: 'Right now' }, WXNAME = { ...Object.fromEntries(Object.entries(WEATHER).map(([k, v]) => [k, v.ad])), degisken: 'Changing', canli: 'Live weather' };
 let btnSize = store.get('sd-bsize', 1), steerKind = store.get('sd-steer', 'keys');
 let routeOpen = false;
+const PLACEWHY = { route: 'Pick any two places. The real road between them is fetched and built while you wait.', canyon: 'Coast, villages, a small town, motorway and canyon. A new road every time.', track: 'A closed 2 km circuit. Drive for the best lap.' };
+// the sheet is printed for day or for night, like the sky over the car
+function paper() { const h = atm.hour, n = atm.time === 'night' || (atm.live && (h < 6.5 || h > 19.5)); if (n === document.body.classList.contains('night')) return; document.body.classList.toggle('night', n); document.querySelector('meta[name=theme-color]').content = n ? '#10202d' : '#10263a'; }
 function renderGarage() {
+  paper();
   $('cars').innerHTML = CARS.map((c, i) => `<button class="opt carb${i === carIdx ? ' sel' : ''}" data-i="${i}" aria-pressed="${i === carIdx}"><b>${c.name}</b><span>${tune(c, stageOf(i)).hp} hp</span></button>`).join('');
   const d = def(), st = stageOf();
-  const eng = !CARS[carIdx].phys.turbo && st === 3 ? d.engine.replace('atmosferik', 'turbo kitli') : d.engine;
-  $('carinfo').textContent = `${eng} · ${tuned.hp} hp · ${d.kg - 20 * st} kg · ${CARS[carIdx].awd ? 'dört çeker' : CARS[carIdx].fwd ? 'önden çekiş' : 'arkadan itiş'}`;
+  const eng = !CARS[carIdx].phys.turbo && st === 3 ? d.engine.replace('naturally aspirated', 'turbo kit') : d.engine;
+  $('carinfo').textContent = `${eng}, ${tuned.hp} hp, ${d.kg - 20 * st} kg, ${CARS[carIdx].awd ? 'all-wheel drive' : CARS[carIdx].fwd ? 'front-wheel drive' : 'rear-wheel drive'}`;
   $('stages').innerHTML = segHTML(STAGES.map(([n], k) => [k, n]), st);
-  $('stagewhy').textContent = st ? STAGES[st][1] + (!CARS[carIdx].phys.turbo && st === 3 ? ', turbo kiti' : '') : 'Fabrika ayarı';
+  $('stagewhy').textContent = st ? STAGES[st][1] + (!CARS[carIdx].phys.turbo && st === 3 ? ', turbo kit' : '') : 'As it left the factory';
   $('swatches').innerHTML = [null, ...COLORS.map((_, i) => i)].map((ci) => {
     const col = '#' + (ci === null ? d.color : COLORS[ci]).toString(16).padStart(6, '0');
-    return `<button class="sw${ci === colorIdx ? ' sel' : ''}" data-c="${ci}" style="background:${col}" aria-label="${ci === null ? 'Fabrika rengi' : 'Renk ' + (ci + 1)}" aria-pressed="${ci === colorIdx}"></button>`;
+    return `<button class="sw${ci === colorIdx ? ' sel' : ''}" data-c="${ci}" style="background:${col}" aria-label="${ci === null ? 'Factory colour' : 'Colour ' + (ci + 1)}" aria-pressed="${ci === colorIdx}"></button>`;
   }).join('');
   $('livs').innerHTML = segHTML(LIVERIES, livery);
   const guest = !!(net.game && !net.game.isHost);
   for (const b of document.querySelectorAll('.place')) { const on = b.dataset.l === (routeOpen ? 'route' : place()); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.disabled = guest || !!(net.game && b.dataset.l !== 'track'); }
-  $('route').hidden = !routeOpen && place() !== 'route'; showRouteMap();
-  $('todRow').innerHTML = segHTML(Object.entries(TODNAME), atm.time); $('wxRow').innerHTML = segHTML(Object.entries(WXNAME), atm.pick); $('wxwhy').textContent = atm.pick === 'canli' ? 'Rotada bulunduğun yerin şu anki havası indirilir.' : atm.pick === 'degisken' ? 'Yolda kendi kendine açar, kapanır, yağar.' : atm.time === 'flow' ? 'Bir oyun günü yaklaşık bir saat sürer.' : ''; $('neon').innerHTML = [['', 'Yok'], ...NEON.map(([k, n]) => [k, n + (journey.j.neon.includes(k) ? '' : ' · ₺' + NEONTL)])].map(([k, n]) => `<button class="opt${neon === k ? ' sel' : ''}" data-v="${k}">${n}</button>`).join('')
-  $('physRow').innerHTML = segHTML([['drift', 'Drift'], ['real', 'Gerçekçi']], physMode);
-  $('optwhy').textContent = physMode === 'real' ? 'Araba gerçekte nasılsa öyle davranır. Çekiş kontrolünü Ayarlar bölümünden değiştirebilirsin.' : 'Kaydırması kolay, açıyı gazla taşırsın.';
-  $('sumcar').textContent = CARS[carIdx].name; $('sumloc').textContent = placeName() + ' · ' + TODNAME[atm.time] + (atm.pick === 'acik' ? '' : ' · ' + WXNAME[atm.pick]);
+  const RP = routeOpen || place() === 'route'; $('route').hidden = !RP; $('placewhy').textContent = PLACEWHY[RP ? 'route' : loc] || ''; $('placewhy').hidden = RP && !!canyon.route; showRouteMap();
+  $('todRow').innerHTML = segHTML(Object.entries(TODNAME), atm.time); $('wxRow').innerHTML = segHTML(Object.entries(WXNAME), atm.pick); $('wxwhy').textContent = atm.pick === 'canli' ? 'Uses the weather right now at the place you are driving through.' : atm.pick === 'degisken' ? 'Clears, clouds over and rains by itself along the way.' : atm.time === 'flow' ? 'A day in the game takes about an hour.' : ''; $('neon').innerHTML = [['', 'None'], ...NEON.map(([k, n]) => [k, n + (journey.j.neon.includes(k) ? '' : ', ' + fmt(NEONTL) + ' cr')])].map(([k, n]) => `<button class="opt${neon === k ? ' sel' : ''}" data-v="${k}">${n}</button>`).join('')
+  $('physRow').innerHTML = segHTML([['drift', 'Drift'], ['real', 'Realistic']], physMode);
+  $('optwhy').textContent = physMode === 'real' ? 'The car behaves as it would in real life. Traction control is in Settings.' : 'Easy to slide. Hold the angle with the throttle.';
+  $('sumcar').textContent = CARS[carIdx].name; $('sumloc').textContent = (routeOpen && place() !== 'route' ? 'Real route' : placeName()) + ', ' + TODNAME[atm.time].toLowerCase() + (atm.pick === 'acik' ? '' : ', ' + WXNAME[atm.pick].toLowerCase());
   renderMod(); renderSettings();
 }
 function renderSettings() {
-  $('qRow').innerHTML = segHTML([['auto', 'Otomatik'], ['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek']], qPick);
-  $('qwhy').textContent = qPick === 'auto' ? 'Telefonuna göre ayarlanır, şu an ' + QNAME[quality].toLocaleLowerCase('tr') : { low: 'En akıcı, gölge yok', medium: 'Dengeli', high: 'En güzel görüntü, en çok pil' }[qPick];
-  $('steerRow').innerHTML = segHTML([['keys', 'Tuşlar'], ['slide', 'Kaydırma']], steerKind);
+  $('qRow').innerHTML = segHTML([['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], qPick);
+  $('qwhy').textContent = qPick === 'auto' ? 'Adapts to your device, now ' + QNAME[quality].toLowerCase() : { low: 'Smoothest, no shadows', medium: 'Balanced', high: 'Best picture, most battery' }[qPick];
+  $('steerRow').innerHTML = segHTML([['keys', 'Buttons'], ['slide', 'Slide']], steerKind);
   for (const [id, v] of [['voiceBtn', voice.on], ['fuelBtn', journey.useFuel], ['blurBtn', blurOn], ['adsBtn', adsOn]]) $(id).setAttribute('aria-checked', v); $('adsmsg').textContent = meter.text(); $('adsZero').hidden = !meter.v.t; drawRadio();
-  $('sizeRow').innerHTML = segHTML([[0.85, 'Küçük'], [1, 'Normal'], [1.18, 'Büyük']], btnSize);
-  $('gearRow').innerHTML = segHTML([[0, 'Otomatik'], [1, 'Manuel']], sim.manual ? 1 : 0);
+  $('sizeRow').innerHTML = segHTML([[0.85, 'Small'], [1, 'Normal'], [1.18, 'Large']], btnSize);
+  $('gearRow').innerHTML = segHTML([[0, 'Auto'], [1, 'Manual']], sim.manual ? 1 : 0);
   $('tcLine').hidden = physMode !== 'real';
-  $('tcRow').innerHTML = segHTML([[0, 'Kapalı'], [1, 'Spor'], [2, 'Açık']], tcLevel);
-  $('tcwhy').textContent = ['Gazı virajda sen ayarlarsın', 'Biraz kaydırır, savrulmadan önce gücü keser', 'Patinajı ve savrulmayı hemen keser'][tcLevel];
+  $('tcRow').innerHTML = segHTML([[0, 'Off'], [1, 'Sport'], [2, 'On']], tcLevel);
+  $('tcwhy').textContent = ['You manage the throttle in bends', 'Lets the car slide a little, cuts power before it spins', 'Stops wheelspin and spins right away'][tcLevel];
   $('wheelRow').innerHTML = segHTML([180, 360, 540, 900].map((v) => [v, v + '°']), wheelRange);
   $('vol').value = muted ? 0 : Math.round(volume * 100);
   $('lightsBtn').setAttribute('aria-checked', lightsOn); $('fpsBtn').setAttribute('aria-checked', fpsShow); $('fps').hidden = !fpsShow;
@@ -1369,17 +1379,17 @@ function renderSettings() {
 }
 function applyControls() { document.body.style.setProperty('--bs', btnSize); document.body.classList.toggle('slide', isTouch && steerKind === 'slide'); }
 let shots = [], shotI = 0;
-async function renderAlbum() { shots = await album.all(); const el = $('shots'); if (!el) return; el.innerHTML = '<h2>Fotoğraflar</h2>' + (shots.length ? '<div class="shots"></div>' : '<p class="why">Yol kenarına çekip arabadan in, çektiğin fotoğraflar burada birikir.</p>'); const g = el.querySelector('.shots'); shots.forEach((p, i) => { const b = document.createElement('button'), m = new Image(); m.src = p.thumb; m.alt = p.place || 'Fotoğraf'; b.append(m); b.addEventListener('click', () => openShot(i)); g.append(b); }); }
+async function renderAlbum() { shots = await album.all(); const el = $('shots'); if (!el) return; el.innerHTML = '<h2>Photos</h2>' + (shots.length ? '<div class="shots"></div>' : '<p class="why">Pull over, get out of the car and take a photo. It will be kept here.</p>'); const g = el.querySelector('.shots'); shots.forEach((p, i) => { const b = document.createElement('button'), m = new Image(); m.src = p.thumb; m.alt = p.place || 'Photo'; b.append(m); b.addEventListener('click', () => openShot(i)); g.append(b); }); }
 let shotUrl = null;
-function openShot(i) { shotI = i; const p = shots[i]; if (shotUrl) URL.revokeObjectURL(shotUrl); shotUrl = null; $('shot').hidden = !p; if (!p) return; shotUrl = URL.createObjectURL(p.blob); $('shotimg').src = shotUrl; $('shotcap').textContent = (p.place ? p.place + ' · ' : '') + new Date(p.t).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); $('sprev').disabled = i <= 0; $('snext').disabled = i >= shots.length - 1; }
+function openShot(i) { shotI = i; const p = shots[i]; if (shotUrl) URL.revokeObjectURL(shotUrl); shotUrl = null; $('shot').hidden = !p; if (!p) return; shotUrl = URL.createObjectURL(p.blob); $('shotimg').src = shotUrl; $('shotcap').textContent = (p.place ? p.place + ' · ' : '') + new Date(p.t).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); $('sprev').disabled = i <= 0; $('snext').disabled = i >= shots.length - 1; }
 $('sclose').addEventListener('click', () => openShot(-1)); $('sprev').addEventListener('click', () => openShot(shotI - 1)); $('snext').addEventListener('click', () => openShot(shotI + 1)); $('sshare').addEventListener('click', () => shots[shotI] && sharePhoto(shots[shotI].blob));
-$('sdel').addEventListener('click', async () => { const p = shots[shotI]; if (!p) return; if (!$('sdel').classList.contains('sure')) { $('sdel').classList.add('sure'); $('sdel').textContent = 'Silinsin mi?'; setTimeout(() => { $('sdel').classList.remove('sure'); $('sdel').textContent = 'Sil'; }, 2500); return; } $('sdel').classList.remove('sure'); $('sdel').textContent = 'Sil'; await album.del(p.t); await renderAlbum(); openShot(shots.length ? Math.min(shotI, shots.length - 1) : -1); });
+$('sdel').addEventListener('click', async () => { const p = shots[shotI]; if (!p) return; if (!$('sdel').classList.contains('sure')) { $('sdel').classList.add('sure'); $('sdel').textContent = 'Delete it?'; setTimeout(() => { $('sdel').classList.remove('sure'); $('sdel').textContent = 'Delete'; }, 2500); return; } $('sdel').classList.remove('sure'); $('sdel').textContent = 'Delete'; await album.del(p.t); await renderAlbum(); openShot(shots.length ? Math.min(shotI, shots.length - 1) : -1); });
 function showTab(t) {
   if (t === 'garage') allModels();
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t);
   for (const p of document.querySelectorAll('#panes section')) p.hidden = p.dataset.pane !== t;
   $('panes').scrollTop = 0;
-  if (t === 'online') renderOnline(); if (t === 'settings' && !tuner.list) tuner.load();
+  if (t === 'online') renderOnline(); if (t === 'settings') { renderSettings(); if (!tuner.list) tuner.load(); }
   if (t === 'book') { $('book').innerHTML = '<div id="shots"></div>' + journey.book(); renderAlbum(); }
   showRouteMap();
 }
@@ -1394,12 +1404,12 @@ const modsReady = modLoadAll().then(async (recs) => {
 function renderMod() {
   const id = CARS[carIdx].id, cu = CUSTOM[id], c = car && car.custom;
   $('mod').innerHTML = cu
-    ? [['flip', 'Ön/arka çevir'], ['wheels', cu.gameWheels ? 'Jant: oyunun' : 'Jant: modelin'], ...(c && c.anims ? [['anim', 'Animasyon yönünü çevir']] : []), ['big', 'Büyüt'], ['small', 'Küçült'], ['up', 'Yukarı'], ['down', 'Aşağı'], ['load', 'Değiştir'], ['del', 'Kaldır']]
+    ? [['flip', 'Swap front and back'], ['wheels', cu.gameWheels ? 'Wheels: game' : 'Wheels: model'], ...(c && c.anims ? [['anim', 'Reverse animation']] : []), ['big', 'Bigger'], ['small', 'Smaller'], ['up', 'Up'], ['down', 'Down'], ['load', 'Replace'], ['del', 'Remove']]
       .map(([k, n]) => `<button class="opt" data-m="${k}">${n}</button>`).join('')
-    : `<button class="opt" data-m="load">Kendi modelini yükle (.glb)</button>`;
+    : `<button class="opt" data-m="load">Load your own model (.glb)</button>`;
   $('modinfo').textContent = cu
-    ? `${cu.name} · ${(cu.tris / 1000).toFixed(0)}k üçgen${cu.tris > 1.5e6 ? ' (telefon için ağır)' : ''} · ` + (c ? (c.anims ? `${c.anims} animasyon farlara bağlı (L tuşu / Far butonu) · ` : '') + (c.useOwn ? 'jantları bulundu, dönüyor ve direksiyon alıyor' : c.four ? 'oyunun jantları kullanılıyor' : 'jantları bulunamadı, oyunun jantları takıldı') + ` · boy ${c.len.toFixed(2)} m` : '')
-    : 'Telefonundaki bir .glb araba modelini bu aracın şasisine oturtur. Dosya sadece bu tarayıcıda kalır.';
+    ? `${cu.name} · ${(cu.tris / 1000).toFixed(0)}k triangles${cu.tris > 1.5e6 ? ' (heavy for a phone)' : ''} · ` + (c ? (c.anims ? `${c.anims} animations follow the headlights, ` : '') + (c.useOwn ? 'its own wheels turn and steer' : c.four ? 'using the game\'s wheels' : 'no wheels found, using the game\'s') + `, length ${c.len.toFixed(2)} m` : '')
+    : 'Puts a .glb car model from your device on this chassis. The file stays in this browser.';
 }
 async function modUpdate(patch) {
   const id = CARS[carIdx].id;
@@ -1423,18 +1433,18 @@ $('mod').addEventListener('click', async (e) => {
 $('modfile').addEventListener('change', async () => {
   const f = $('modfile').files[0]; if (!f) return;
   const id = CARS[carIdx].id;
-  $('modinfo').textContent = 'Model okunuyor…';
+  $('modinfo').textContent = 'Reading the model…';
   try {
-    if (f.size > 120e6) throw new Error('dosya çok büyük (120 MB üstü)');
+    if (f.size > 120e6) throw new Error('the file is too large (over 120 MB)');
     const buf = await f.arrayBuffer();
     const { scene, animations, tris } = await parseModel(buf, renderer);
     const rec = { buf, name: f.name.replace(/\.(glb|gltf)$/i, ''), flip: false, gameWheels: false, scale: 1, lift: 0, tris };
     modRecs[id] = rec; CUSTOM[id] = { ...rec, buf: undefined, scene, animations };
-    modSave(id, rec).catch(() => say('Model kaydedilemedi, sadece bu oturumda kalacak'));
+    modSave(id, rec).catch(() => say('The model could not be saved and will last for this session only'));
     await setCar(carIdx, colorIdx, livery); renderGarage();
   } catch (e) {
     console.error(e);
-    $('modinfo').textContent = 'Model açılamadı: ' + (e.message || e) + '. .glb dosyası ya da dokuları gömülü .gltf olmalı.';
+    $('modinfo').textContent = 'The model did not open: ' + (e.message || e) + '. It has to be a .glb, or a .gltf with its textures inside.';
   }
 });
 const onSeg = (id, f) => $(id).addEventListener('click', (e) => { const b = e.target.closest('.opt'); if (b) { f(b.dataset.v, b); still = true; } });
@@ -1470,14 +1480,14 @@ const renderJobs = () => { const id = journey.j.pick || 'gez'; $('jobRow').inner
 const trip = new Trip({
   busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.game,
   go: async (r, s) => {
-    if (!canyon.warmed) canyon.warm(); canyon.setRoute(r, s ? Math.min(s, r.len - 200) : 24); makeExtras(r); journey.begin(r, s, (q) => canyon.limitAt(q)); { const m = r.toMap(...r.pos(s || 0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = false; tripT = performance.now(); lastZone = null; routeOpen = true;
+    if (!canyon.warmed) canyon.warm(); canyon.setRoute(r, s ? Math.min(s, r.len - 200) : 24); makeExtras(r); journey.begin(r, s, (q) => canyon.limitAt(q)); { const m = r.toMap(...r.pos(s || 0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = false; tripT = performance.now(); lastZone = null; routeOpen = true; landNow = null; landAt(r, s || 0);
     document.body.classList.add('routemode'); mood.sea = r.seaAt(canyon.startS); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
   },
 });
 
 // ---- menu <-> play <-> pause
 const relax = () => { held.clear(); slide = null; for (const b of document.querySelectorAll('.btn.on')) b.classList.remove('on'); audio?.send({ p: { thr: 0 } }); };
-function openPanel(play, tab) { document.body.classList.toggle('inplay', play); $('start').textContent = play ? 'DEVAM ET' : 'BAŞLA'; $('intro').hidden = false; $('hud').hidden = true; menuBox.w = 0; showTab(tab); showRouteMap(); }
+function openPanel(play, tab) { document.body.classList.toggle('inplay', play); paper(); $('start').textContent = play ? 'Resume' : 'Drive'; $('intro').hidden = false; $('hud').hidden = true; menuBox.w = 0; showTab(tab); showRouteMap(); }
 function pause() { radioBox(false);
   if (!running || paused) return;
   relax(); paused = !net.game;                  // with friends in the game the world keeps going, only the panel opens
@@ -1488,27 +1498,27 @@ const FS = { el: () => document.fullscreenElement || document.webkitFullscreenEl
 async function fullScreen() {
   if (!isTouch || !FS.on || !FS.req || FS.el() || FS.busy) return; FS.busy = true; try { await FS.req.call(document.documentElement, { navigationUI: 'hide' }); FS.want = true; await screen.orientation?.lock?.('landscape'); } catch {}  FS.busy = false;
 }
-function showFull() { const b = $('full'); b.hidden = !isTouch || FS.app; b.querySelector('small').textContent = FS.req ? (FS.el() ? 'Açık, kapatmak için dokun' : 'Kapalı, açmak için dokun') : 'Tarayıcının Paylaş menüsünden Ana Ekrana Ekle'; }
+function showFull() { const b = $('full'); b.hidden = !isTouch || FS.app; b.querySelector('small').textContent = FS.req ? (FS.el() ? 'On, tap to leave' : 'Off, tap to turn on') : 'Use Add to Home Screen in the Share menu'; }
 document.addEventListener('visibilitychange', () => { FS.seen = performance.now(); });
 for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, () => { showFull(); if (FS.el()) return; setTimeout(() => { if (!document.hidden && !FS.el() && performance.now() - FS.seen > 4000) FS.want = false; }, 1200); });   // left on purpose: leave it be
-addEventListener('pointerup', () => { if (FS.want && running && !paused && !FS.el()) fullScreen(); }, true);
+addEventListener('pointerup', () => { if (running && !paused) tuner.poke(); if (FS.want && running && !paused && !FS.el()) fullScreen(); }, true);
 $('full').addEventListener('click', () => { if (!FS.req) return; if (FS.el()) { FS.on = FS.want = false; (document.exitFullscreen || document.webkitExitFullscreen).call(document); } else { FS.on = true; fullScreen(); } store.set('fd-full', FS.on); });
 showFull();
 function resume() { fullScreen(); paused = false; $('intro').hidden = true; $('hud').hidden = false; audio?.ctx.resume(); tuner.start(); acc = 0; last = performance.now(); gov.reset(); }
 function toMenu() { getIn(true); if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
 async function startGame() {
   if (!car || loc === 'none') return;
-  if (!running && routeOpen && place() !== 'route') {      // "Rota" is open but no road has been built yet
-    if (!$('rfrom').value.trim() || !$('rto').value.trim()) { showTab('drive'); trip.msg('Önce nereden nereye gideceğini yaz.', true); $('route').scrollIntoView({ block: 'nearest' }); return; }
-    fullScreen(); await trip.build(); if (!canyon.route) return;
+  if (!running && ((routeOpen && place() !== 'route') || (place() === 'route' && trip.other))) {      // the form is open, but the road in it has not been built yet
+    if (!$('rfrom').value.trim() || !$('rto').value.trim()) { showTab('drive'); trip.msg('Fill in where you start and where you are going, or pick a road below.', true); $('route').scrollIntoView({ block: 'nearest' }); return; }
+    fullScreen(); if (!await trip.build()) return;
   }
   fullScreen(); $('intro').hidden = true; $('hud').hidden = false; measureHud();
   if (running) { resume(); return; }
   document.body.classList.add('inplay');
   running = true; paused = false; acc = 0; hudCache = {}; shownT = shownB = -1; gov.reset();
   renderBoard();
-  try { await startAudio(); tuner.start(); } catch (e) { say('Ses başlatılamadı'); }
-  voice.mute = false; if (canyon.route && loc === 'canyon' && canyon.sAt(canyon.ni) < 300) voice.say(`${canyon.route.from.name} ${canyon.route.to.name} rotası. ${Math.round(canyon.route.len / 1000)} kilometre. İyi yolculuklar.`);
+  try { await startAudio(); tuner.start(); } catch (e) { say('Sound could not start'); }
+  voice.mute = false; if (canyon.route && loc === 'canyon' && canyon.sAt(canyon.ni) < 300) voice.say(`${canyon.route.from.name} to ${canyon.route.to.name}. ${Math.round(canyon.route.len / 1000)} kilometres. Have a good trip.`);
 }
 $('start').addEventListener('click', startGame);
 $('garage').addEventListener('click', toMenu);
@@ -1525,7 +1535,7 @@ for (const [id, fn] of [['out', getOut], ['fcar', () => getIn()], ['fcam', () =>
 }
 $('auto').addEventListener('click', () => setAuto(!auto.on)); $('radio').addEventListener('click', () => radioBox($('rbox').hidden)); $('photo2').addEventListener('click', () => setPhoto(true)); $('sos').addEventListener('click', () => journey.help());
 for (const [id, f] of [['voiceBtn', () => { voice.on = !voice.on; store.set('fd-voice', voice.on); if (!voice.on) voice.stop(); }], ['fuelBtn', () => { journey.useFuel = !journey.useFuel; store.set('fd-fuel', journey.useFuel); journey.empty = false; }], ['blurBtn', () => { blurOn = !blurOn; store.set('fd-blur', blurOn); }], ['adsBtn', () => { adsOn = !adsOn; store.set('fd-adson', adsOn); showAds(adsOn); }], ['adsZero', () => { meter.reset(); store.set(ADKEY, meter.v); }]]) $(id).addEventListener('click', () => { f(); renderSettings(); });
-$('neon').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; if (v && !journey.buyNeon(v)) { $('neonwhy').textContent = `Bunun için ₺${NEONTL} gerekiyor, cüzdanında ₺${fmt(journey.j.money)} var. Yol yaptıkça kazanırsın.`; return; } neon = v; store.set('fd-neon', v); $('neonwhy').textContent = ''; renderGarage(); });
+$('neon').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; if (v && !journey.buyNeon(v)) { $('neonwhy').textContent = `This costs ${fmt(NEONTL)} cr and you have ${fmt(journey.j.money)} cr. You earn more by driving.`; return; } neon = v; store.set('fd-neon', v); $('neonwhy').textContent = ''; renderGarage(); });
 $('reset2').addEventListener('click', () => { resetCar(true); resume(); });
 $('restart').addEventListener('click', () => { if (canyon.route) { canyon.startS = 24; arrived = false; } resetCar(); resume(); });
 applyControls(); showTab('drive');
@@ -1533,16 +1543,16 @@ applyControls(); showTab('drive');
 // ------------------------------------------------------------ online
 let mySlip = 0, myBrake = false, myPc = 0, boardT = 0, remoteObs = [];
 let nick = clean(store.get('sd-nick', ''), 16);
-const myNick = () => nick || 'Oyuncu';
+const myNick = () => nick || 'Player';
 // inside claude.ai the page uses the platform's live room; anywhere else it goes account-free peer-to-peer
 const testRelays = new URLSearchParams(location.search).get('relay');
 const net = typeof window.claude?.use === 'function' ? new Net() : new P2PNet(testRelays ? [testRelays] : null);
 const remotes = new Map();   // peer -> rendered car of another player
 function nameTag(text) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
-  g.font = '800 30px "Exo 2", Arial, sans-serif';
+  g.font = '800 30px Overpass, Arial, sans-serif';
   const w = Math.min(248, g.measureText(text).width + 30);
-  g.fillStyle = 'rgba(10,8,20,.66)'; g.beginPath(); g.roundRect((256 - w) / 2, 10, w, 44, 12); g.fill();
+  g.fillStyle = 'rgba(16,38,58,.8)'; g.beginPath(); g.roundRect((256 - w) / 2, 10, w, 44, 9); g.fill();
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 33, 232);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
@@ -1628,7 +1638,7 @@ function renderBoard() {
   rows.sort((a, b) => b.sc - a.sc);
   el.replaceChildren(...rows.map((r) => {
     const d = document.createElement('div'); d.className = 'brow' + (r.me ? ' me' : '') + (r.away ? ' away' : '');
-    const n = document.createElement('span'); n.textContent = (r.host ? '★ ' : '') + r.nick + (r.me ? ' (sen)' : '');
+    const n = document.createElement('span'); n.textContent = (r.host ? '★ ' : '') + r.nick + (r.me ? ' (you)' : '');
     const v = document.createElement('b'); v.textContent = fmt(r.sc);
     d.append(n, v); return d;
   }));
@@ -1638,12 +1648,12 @@ let listSig = '';
 function onMsg(t) { $('onmsg').textContent = t; }
 function renderOnline() {
   const st = net.status, inG = !!net.game;
-  $('onstat').textContent = st === 'on' ? (inG ? 'oyundasın' : net.games.length ? net.games.length + ' açık oyun' : 'açık oyun yok') : st === 'wait' ? 'bağlanıyor…' : 'kapalı';
+  $('onstat').textContent = st === 'on' ? (inG ? 'in a game' : net.games.length ? net.games.length + ' open games' : 'no open games') : st === 'wait' ? 'connecting…' : 'offline';
   $('online').classList.toggle('off', st === 'off');
-  $('create').textContent = netStarted ? 'Oyun kur' : 'Bağlan';
+  $('create').textContent = netStarted ? 'Start a game' : 'Connect';
   $('create').disabled = netStarted && (st !== 'on' || inG);
   $('ingame').hidden = !inG;
-  if (inG) $('ingtxt').textContent = (net.game.isHost ? 'Host sensin' : 'Oyundasın') + ' · ' + (net.players.size + 1) + '/' + MAX_PLAYERS + ' oyuncu';
+  if (inG) $('ingtxt').textContent = (net.game.isHost ? 'You are the host' : 'You are in a game') + ' · ' + (net.players.size + 1) + '/' + MAX_PLAYERS + ' players';
   const list = net.games.filter((g) => !(inG && g.id === net.game.id) && !g.mine);
   // only rebuild the list when something visible changed, so a button never disappears under a finger
   const sig = JSON.stringify([netStarted, st, inG, net.kind === 'p2p' && netStarted && net.searching(), list.map((g) => [g.id, g.name, g.loc, g.n])]);
@@ -1656,14 +1666,14 @@ function renderOnline() {
     const m = document.createElement('span'); m.textContent = LOCNAME[g.loc] + ' · ' + g.n + '/' + MAX_PLAYERS;
     info.append(n, m);
     const btn = document.createElement('button'); btn.className = 'ghost gjoin';
-    btn.textContent = g.n >= MAX_PLAYERS ? 'Dolu' : 'Katıl'; btn.disabled = inG || g.n >= MAX_PLAYERS || st !== 'on';
+    btn.textContent = g.n >= MAX_PLAYERS ? 'Full' : 'Join'; btn.disabled = inG || g.n >= MAX_PLAYERS || st !== 'on';
     btn.addEventListener('click', () => joinGame(g));
     row.append(info, btn); return row;
   });
   if (!items.length) {
     const e = document.createElement('p'); e.className = 'gempty';
-    e.textContent = !netStarted ? 'Arkadaşlarınla oynamak için Bağlan\'a bas.' : st === 'off' ? (net.kind === 'p2p' ? 'Eşleşme ağına ulaşılamadı. İnternet bağlantını kontrol edip sayfayı yenile.' : 'Çevrimiçi oyun bu görünümde kullanılamıyor.')
-      : st === 'wait' ? 'Bağlanıyor…' : inG ? 'Başka açık oyun yok.' : net.kind === 'p2p' && net.searching() ? 'Açık oyunlar aranıyor…' : 'Henüz açık oyun yok. İlk oyunu sen kur.';
+    e.textContent = !netStarted ? 'Press Connect to play with friends.' : st === 'off' ? (net.kind === 'p2p' ? 'The matching network did not answer. Check your connection and reload the page.' : 'Online play is not available in this view.')
+      : st === 'wait' ? 'Connecting…' : inG ? 'No other open games.' : net.kind === 'p2p' && net.searching() ? 'Looking for open games…' : 'No open games yet. Start the first one.';
     items.push(e);
   }
   $('games').replaceChildren(...items);
@@ -1671,16 +1681,16 @@ function renderOnline() {
 async function afterEnter() { resetCar(); syncRemotes(); renderOnline(); renderGarage(); await startGame(); }
 async function joinGame(g) {
   onMsg('');
-  try { await net.join(g); if (g.loc !== loc) await setLoc(g.loc); await afterEnter(); say(g.name + ' oyununa katıldın', 'good'); }
-  catch (e) { onMsg(e.message === 'full' ? 'Oyun dolu.' : 'Katılınamadı, tekrar dene.'); renderOnline(); }
+  try { await net.join(g); if (g.loc !== loc) await setLoc(g.loc); await afterEnter(); say(g.name + ': you joined the game', 'good'); }
+  catch (e) { onMsg(e.message === 'full' ? 'That game is full.' : 'Could not join, try again.'); renderOnline(); }
 }
 $('create').addEventListener('click', async () => {
   if (!netStarted) { startNet(); return; }
   onMsg(''); $('create').disabled = true;
   // the endless road is different on every phone, so it cannot be shared: friends meet on the track
   const moved = loc === 'canyon'; if (moved) await setLoc('track');
-  try { await net.host(myNick(), loc); await afterEnter(); say(moved ? 'Serbest sürüş tek kişilik · oyun Liman pistinde kuruldu' : 'Oyun kuruldu · arkadaşların listeden katılabilir', 'good'); }
-  catch (e) { onMsg('Oyun kurulamadı, tekrar dene.'); renderOnline(); }
+  try { await net.host(myNick(), loc); await afterEnter(); say(moved ? 'Free drive is for one player, so the game is on the harbour circuit' : 'Game started. Friends can join from the list', 'good'); }
+  catch (e) { onMsg('Could not start a game, try again.'); renderOnline(); }
 });
 $('leave').addEventListener('click', async () => { await net.leave(); syncRemotes(); renderOnline(); renderGarage(); renderBoard(); resetCar(); });
 $('nick').value = nick;
@@ -1688,10 +1698,10 @@ $('nick').addEventListener('input', () => { nick = clean($('nick').value, 16); s
 net.on('status', renderOnline);
 net.on('list', renderOnline);
 net.on('players', () => { syncRemotes(); if (!$('intro').hidden) renderOnline(); });
-net.on('loc', async (l) => { if (l !== loc) { await setLoc(l); renderGarage(); say('Host haritayı değiştirdi: ' + LOCNAME[l]); } });
+net.on('loc', async (l) => { if (l !== loc) { await setLoc(l); renderGarage(); say('The host changed the place: ' + LOCNAME[l]); } });
 net.on('ended', (why) => {
   syncRemotes(); renderOnline(); renderGarage(); renderBoard();
-  say(why === 'host' ? 'Host oyundan çıktı, oyun kapandı' : why === 'full' ? 'Oyun dolu' : why === 'reach' ? 'Host\'a bağlanılamadı, tek oyunculuya döndün' : 'Bağlantı koptu, tek oyunculuya döndün', 'bad');
+  say(why === 'host' ? 'The host left, so the game has ended' : why === 'full' ? 'That game is full' : why === 'reach' ? 'The host did not answer, you are playing alone again' : 'Connection lost, you are playing alone again', 'bad');
 });
 // online is opt-in: the public relays are only contacted after the player asks for it
 let netStarted = false;
@@ -1706,11 +1716,11 @@ applyQuality();
 setSky(WXNAME[store.get('fd-weather', 'acik')] ? store.get('fd-weather', 'acik') : 'acik'); setClock(TODNAME[store.get('fd-time', todMode)] ? store.get('fd-time', todMode) : 'dusk');
 camera.position.set(-30, 6, -80);
 requestAnimationFrame(frame);
-busy('Araba yükleniyor…', 0.15);
+busy('Loading the car…', 0.15);
 // canyon: mostly cars, with a lorry, bus, box truck, dolmuş and van in every dozen
 const canyonTraffic = () => canyon.setTraffic(streetCar, quality === 'low' ? 12 : quality === 'medium' ? 18 : 24);
 modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
-  if (!car) { busy('Araba yüklenemedi. Sayfayı yenileyip tekrar dene.'); return; }
+  if (!car) { busy('The car did not load. Reload the page and try again.'); return; }
   await setLoc(LOC0);
   renderGarage(); openPanel(false, 'drive');
   canyonTraffic();          // the traffic has its own small models; the other garage cars load when the garage is opened

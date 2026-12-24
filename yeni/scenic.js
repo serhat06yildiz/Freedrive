@@ -370,7 +370,7 @@ export function parked(cy, grp, sp, dp, yaw, idx) {
     if (!ob || !grp.parent) return; ob.lights?.(false);
     const pg = new THREE.Group(); pg.userData.parked = true; const p = cy.at(sp, dp);
     pg.position.set(p[0], p[1], p[2]); pg.rotation.y = p[3] + yaw; pg.add(ob.root); ob.root.position.set(0, 0.03, 0); ob.root.rotation.set(0, 0, 0); pg.userData.c = [p[0], p[2]]; grp.add(pg);
-    for (const [o, r] of ob.circles || [[1.2, 1.05], [-1.2, 1.05]]) statics.push({ x: p[0] + Math.sin(pg.rotation.y) * o, z: p[2] + Math.cos(pg.rotation.y) * o, r, name: 'Park halindeki araç' });
+    for (const [o, r] of ob.circles || [[1.2, 1.05], [-1.2, 1.05]]) statics.push({ x: p[0] + Math.sin(pg.rotation.y) * o, z: p[2] + Math.cos(pg.rotation.y) * o, r, name: 'Parked car' });
   });
 }
 export const CARIDX = (q) => Math.floor(hsh(q) * 60) * 12 + [0, 2, 4, 6, 8, 10, 11][Math.floor(hsh(q + 1) * 7)];
@@ -719,7 +719,7 @@ function village(cy, grp, k0, s0, s1, seg, G) {
     if (s < seg.s0 + 90 || s > seg.s1 - 90) continue; const sg = Math.round(s / 34) % 2 ? 1 : -1, d = sg * (cy.layout(s).eL + 0.9), F = new Frame(cy, B, s, d, sg);
     for (const [r0, r1, h, y] of [[0.16, 0.2, 0.5, 0], [0.06, 0.1, 3.1, 0.5], [0.1, 0.07, 0.14, 3.55]]) { const g = new THREE.CylinderGeometry(r0, r1, h, 10); g.translate(0, y + h / 2, 0); F.put(m.iron, g); }
     F.box(m.iron, 0.7, 0.05, 0.05, 0, 3.35, 0); { const g = new THREE.CylinderGeometry(0.21, 0.13, 0.46, 6); g.translate(0, 3.95, 0); F.put(m.lantern, g); const t = new THREE.ConeGeometry(0.29, 0.26, 6); t.translate(0, 4.3, 0); F.put(snow ? m.snow : m.iron, t); }
-    const p = cy.at(s, d); statics.push({ x: p[0], z: p[2], r: 0.2, name: 'Sokak lambası' });
+    const p = cy.at(s, d); statics.push({ x: p[0], z: p[2], r: 0.2, name: 'Street lamp' });
     { const pos = [], uv = [], idx = [], n = 5; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const q = cy.at(s - 5 + 2.5 * i, d - 5 + 2.5 * j); pos.push(q[0], q[1] + 0.12, q[2]); uv.push(j / 4, i / 4); if (i && j) { const v = i * n + j; idx.push(v - n - 1, v - 1, v - n, v - n, v - 1, v); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); B.add(m.pool, g); }
   }
   const walk = [];

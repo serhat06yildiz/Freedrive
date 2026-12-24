@@ -121,7 +121,7 @@ export class Stub {
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
       const box = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 1.2), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }));
       box.position.set(x, yy + 0.55, z); box.rotation.y = (p[3] + q[3]) / 2; box.castShadow = true; this.group.add(box);
-      this.nose = { x, z, r: 0.9, name: 'Ayrım burnu' };
+      this.nose = { x, z, r: 0.9, name: 'Exit nose' };
     }
   }
   dispose() {
@@ -181,7 +181,7 @@ export class Interchange {
     this.lines = lines;
     for (const L of lines) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of L.pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); } L.bb = [x0 - 20, x1 + 20, z0 - 20, z1 + 20]; L.hint = 0; }
     this.statics = [];
-    for (const u of [0, EM - 1.2, -(EM - 1.2)]) { if (u === 0 && ly.mh < 0.5) continue; const [x, z] = W(0, u); this.statics.push({ x, z, r: 0.9, name: 'Köprü ayağı', y: this.y0 }); }
+    for (const u of [0, EM - 1.2, -(EM - 1.2)]) { if (u === 0 && ly.mh < 0.5) continue; const [x, z] = W(0, u); this.statics.push({ x, z, r: 0.9, name: 'Bridge pier', y: this.y0 }); }
     this.group = new THREE.Group(); this.build(); cy.group.add(this.group);
   }
   near(L, x, z) {

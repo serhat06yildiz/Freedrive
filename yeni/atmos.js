@@ -5,8 +5,8 @@ import { getJson } from './route-data.js';
 
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t, R = Math.PI / 180;
 export const WEATHER = {      // cloud: how covered, gloom: how much sun is lost, rain, snow (falling), fog
-  acik: { ad: 'Açık', cloud: 0, gloom: 0, rain: 0, snow: 0, fog: 0 }, parcali: { ad: 'Parçalı bulutlu', cloud: 0.35, gloom: 0.12, rain: 0, snow: 0, fog: 0 }, bulutlu: { ad: 'Bulutlu', cloud: 0.8, gloom: 0.7, rain: 0, snow: 0, fog: 0.12 },
-  yagmur: { ad: 'Yağmur', cloud: 1, gloom: 0.88, rain: 0.8, snow: 0, fog: 0.4 }, saganak: { ad: 'Sağanak', cloud: 1, gloom: 1, rain: 1.3, snow: 0, fog: 0.6, storm: 1 }, sis: { ad: 'Sis', cloud: 0.95, gloom: 0.82, rain: 0, snow: 0, fog: 1 }, kar: { ad: 'Kar', cloud: 1, gloom: 0.75, rain: 0, snow: 1, fog: 0.5 },
+  acik: { ad: 'Clear', cloud: 0, gloom: 0, rain: 0, snow: 0, fog: 0 }, parcali: { ad: 'Partly cloudy', cloud: 0.35, gloom: 0.12, rain: 0, snow: 0, fog: 0 }, bulutlu: { ad: 'Cloudy', cloud: 0.8, gloom: 0.7, rain: 0, snow: 0, fog: 0.12 },
+  yagmur: { ad: 'Rain', cloud: 1, gloom: 0.88, rain: 0.8, snow: 0, fog: 0.4 }, saganak: { ad: 'Downpour', cloud: 1, gloom: 1, rain: 1.3, snow: 0, fog: 0.6, storm: 1 }, sis: { ad: 'Fog', cloud: 0.95, gloom: 0.82, rain: 0, snow: 0, fog: 1 }, kar: { ad: 'Snow', cloud: 1, gloom: 0.75, rain: 0, snow: 1, fog: 0.5 },
 };
 const code = (c) => (c <= 1 ? 'acik' : c === 2 ? 'parcali' : c === 3 ? 'bulutlu' : c === 45 || c === 48 ? 'sis' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'kar' : c === 65 || c === 82 || c >= 95 ? 'saganak' : c >= 51 ? 'yagmur' : 'bulutlu');
 

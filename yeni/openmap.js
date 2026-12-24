@@ -17,7 +17,7 @@ async function range(url, a, b, timeout = 15000) {
 }
 const gunzip = async (b) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 // what was worked out of them is kept on the device
-async function kept(key, make) {
+export async function kept(key, make) {
   let c = null; try { c = await caches.open(STORE); const h = await c.match(OWN + key); if (h) return await h.json(); } catch { c = null; }
   const v = await make(); if (c) try { await c.put(OWN + key, new Response(JSON.stringify(v))); } catch { /* storage full or blocked */ } return v;
 }
@@ -33,17 +33,17 @@ function tileId(z, x, y) { let a = 0, d = 0; for (let t = 0; t < z; t++) a += 4 
 let release = null; const ARCH = new Map();
 async function latest(fresh) {
   if (!fresh) try { const o = JSON.parse(localStorage.getItem('fd-open')); if (o && Date.now() - o.t < 6048e5) return o.rel; } catch { /* storage blocked */ }
-  const c = new AbortController(), t = setTimeout(() => c.abort(), 9000); let rel; try { rel = (await (await fetch(CATALOG, { signal: c.signal })).json()).latest; } finally { clearTimeout(t); } if (!/^[\w.-]+$/.test(rel || '')) throw new Error('sürüm yok');
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 9000); let rel; try { rel = (await (await fetch(CATALOG, { signal: c.signal })).json()).latest; } finally { clearTimeout(t); } if (!/^[\w.-]+$/.test(rel || '')) throw new Error('no release');
   try { localStorage.setItem('fd-open', JSON.stringify({ rel, t: Date.now() })); } catch { /* storage blocked */ } return rel;
 }
 function archive(theme) {
   if (!ARCH.has(theme)) { const p = (async () => {
     const head = async (rel) => { const url = ARCHIVE(rel, theme); return [url, await range(url, 0, 16384)]; }; let r; try { r = await head(await (release ??= latest())); } catch { release = latest(true); r = await head(await release); }      // an old edition is taken away one day
-    const [url, h] = r, d = new DataView(h.buffer), at = (o) => Number(d.getBigUint64(o, true)); if (String.fromCharCode(...h.subarray(0, 7)) !== 'PMTiles' || h[7] !== 3) throw new Error('arşiv biçimi'); const o = at(8), n = at(16), unzip = (b) => (h[97] === 2 ? gunzip(b) : b), root = directory(await unzip(o + n <= h.length ? h.subarray(o, o + n) : await range(url, o, o + n)));
+    const [url, h] = r, d = new DataView(h.buffer), at = (o) => Number(d.getBigUint64(o, true)); if (String.fromCharCode(...h.subarray(0, 7)) !== 'PMTiles' || h[7] !== 3) throw new Error('archive format'); const o = at(8), n = at(16), unzip = (b) => (h[97] === 2 ? gunzip(b) : b), root = directory(await unzip(o + n <= h.length ? h.subarray(o, o + n) : await range(url, o, o + n)));
     return { url, root, leaves: at(40), data: at(56), unzip, zipped: h[98] === 2, L: new Map() };
   })(); ARCH.set(theme, p); p.catch(() => setTimeout(() => ARCH.delete(theme), 3e4)); } return ARCH.get(theme);
 }
-async function tile(theme, z, x, y) {
+export async function tile(theme, z, x, y) {
   const A = await archive(theme), id = tileId(z, x, y); let D = A.root;
   for (let k = 0; k < 4; k++) {
     let lo = 0, hi = D.n - 1, f = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (D.id[m] <= id) { f = m; lo = m + 1; } else hi = m - 1; } if (f < 0) return null; const o = D.off[f], n = D.len[f];
@@ -86,9 +86,9 @@ async function heights(W, H, live, onStep) {
   const miss = []; let c = null; try { c = await caches.open(STORE); } catch { /* no storage */ }
   await pool(W, 6, async ([x, y]) => { let v = null; if (c) try { v = await (await c.match(OWN + `h/${x}/${y}`))?.json(); } catch { /* read again */ } if (v) H.set(x + '/' + y, v); else miss.push([x, y]); }); if (!miss.length) return;
   const by = new Map(); for (const [x, y] of miss) { const w = unX(x, Z), e = unX(x + 1, Z), n = unY(y, Z), s = unY(y + 1, Z), k = Math.floor((w + e) / 10) * 5 + ',' + Math.floor((n + s) / 10) * 5; const t = { x, y, w, e, n, s, L: [], wait: 0 }; by.get(k)?.push(t) ?? by.set(k, [t]); }
-  let done = 0, left = MAXGROUPS; const J = []; for (const [k, L] of by) { const [lo, la] = k.split(',').map(Number); let T; try { T = await table(lo, la); } catch (e) { console.warn('yükseklik', e); continue; } const need = new Map(); for (const t of L) { const G = T.G.filter((g) => g.box[0] < t.e && g.box[2] > t.w && g.box[1] < t.n && g.box[3] > t.s), more = G.filter((g) => !need.has(g)); if (more.length > left) { t.wait = -1; continue; } left -= more.length; for (const g of G) { t.wait++; need.get(g)?.push(t) ?? need.set(g, [t]); } } for (const [g, ts] of need) J.push([T, g, ts]); }
+  let done = 0, left = MAXGROUPS; const J = []; for (const [k, L] of by) { const [lo, la] = k.split(',').map(Number); let T; try { T = await table(lo, la); } catch (e) { console.warn('heights', e); continue; } const need = new Map(); for (const t of L) { const G = T.G.filter((g) => g.box[0] < t.e && g.box[2] > t.w && g.box[1] < t.n && g.box[3] > t.s), more = G.filter((g) => !need.has(g)); if (more.length > left) { t.wait = -1; continue; } left -= more.length; for (const g of G) { t.wait++; need.get(g)?.push(t) ?? need.set(g, [t]); } } for (const [g, ts] of need) J.push([T, g, ts]); }
   await pool(J, 3, async ([T, g, ts]) => {
-    if (!live()) return; let R; try { R = await rows(T, g); } catch (e) { console.warn('yükseklik', e); for (const t of ts) t.wait = -1; return; } onStep?.(++done / J.length);
+    if (!live()) return; let R; try { R = await rows(T, g); } catch (e) { console.warn('heights', e); for (const t of ts) t.wait = -1; return; } onStep?.(++done / J.length);
     for (const r of R) { const b = r.bbox, h = +r.height; if (!b || !(h > 0) || h > 400) continue; const cx = (b.xmin + b.xmax) / 2, cy = (b.ymin + b.ymax) / 2; for (const t of ts) if (cx >= t.w && cx < t.e && cy < t.n && cy >= t.s) { t.L.push(Math.round((TX(b.xmin, Z) - t.x) * 4096), Math.round((TY(b.ymax, Z) - t.y) * 4096), Math.round((TX(b.xmax, Z) - t.x) * 4096), Math.round((TY(b.ymin, Z) - t.y) * 4096), +h.toFixed(1)); break; } }
     for (const t of ts) if (--t.wait === 0) { H.set(t.x + '/' + t.y, t.L); if (c) c.put(OWN + `h/${t.x}/${t.y}`, new Response(JSON.stringify(t.L))).catch(() => {}); }
   });
@@ -111,11 +111,11 @@ export async function fetchOpen(city, onStep, ms = 16000) {
       const rad = Math.sqrt(area(r)) / 2, o = near(q, rad + 40 / m); if (o && Math.hypot(o.c[0] - q[0], o.c[1] - q[1]) < (rad + o.r) * 0.7) continue; const n = { h: h || (fl ? storeys(fl) : 5), y0: 0, ring: [], ml: 1, cls, name, c: q, r: rad }; for (let i = 0; i < r.length; i += 2) n.ring.push([unX(x + r[i] / 4096, z), unY(y + r[i + 1] / 4096, z)]); city.buildings.push(n); t.B.push(n); put(n); city.added++;
     }
   };
-  const base = async () => { const P = new Map(W.map(([x, y]) => [(x >> 1) + '/' + (y >> 1), [x >> 1, y >> 1]])), inn = (p) => city.tiles.has(Math.floor(TX(p[0], z)) + '/' + Math.floor(TY(p[1], z))); await pool([...P.values()], 4, async ([x, y]) => { if (!on) return; try { const o = await details(x, y); if (!on) return; city.detail.add(x + '/' + y); for (const p of o.light) if (inn(p)) city.lights.push({ at: p, dir: p[2] }); for (const p of o.cross) if (inn(p)) city.cross.push({ at: p, sig: !!p[2] }); for (const [h, l] of o.wall) if (l.some(inn)) city.walls.push({ h, line: l }); } catch (e) { console.warn('ayrıntı karosu', e); } finally { b += 1 / P.size; step(); } }); };
+  const base = async () => { const P = new Map(W.map(([x, y]) => [(x >> 1) + '/' + (y >> 1), [x >> 1, y >> 1]])), inn = (p) => city.tiles.has(Math.floor(TX(p[0], z)) + '/' + Math.floor(TY(p[1], z))); await pool([...P.values()], 4, async ([x, y]) => { if (!on) return; try { const o = await details(x, y); if (!on) return; city.detail.add(x + '/' + y); for (const p of o.light) if (inn(p)) city.lights.push({ at: p, dir: p[2] }); for (const p of o.cross) if (inn(p)) city.cross.push({ at: p, sig: !!p[2] }); for (const [h, l] of o.wall) if (l.some(inn)) city.walls.push({ h, line: l }); } catch (e) { console.warn('detail tile', e); } finally { b += 1 / P.size; step(); } }); };
   const high = async () => {
     const H = new Map(), Q = W.filter(([x, y]) => T.get(x + '/' + y).B.some((o) => !known(o.h))); await heights(Q, H, live, (p) => { c = p; step(); }); if (!on) return;
     for (const [k, L] of H) { const t = T.get(k), m = px(t), G = new Map(); for (let i = 0; i < L.length; i += 5) for (let u = Math.floor(L[i] / C); u <= Math.floor(L[i + 2] / C); u++) for (let v = Math.floor(L[i + 1] / C); v <= Math.floor(L[i + 3] / C); v++) { const q = u * 100 + v; G.get(q)?.push(i) ?? G.set(q, [i]); }
       for (const o of t.B) { if (known(o.h)) continue; const [u, v] = o.c; let best = -1, s = 1e9; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const e of G.get((Math.floor(u / C) + i) * 100 + Math.floor(v / C) + j) || []) { const w = L[e + 2] - L[e], n = L[e + 3] - L[e + 1]; let d; if (u >= L[e] && u <= L[e + 2] && v >= L[e + 1] && v <= L[e + 3]) d = Math.sqrt(w * n) * 0.01; else { d = Math.hypot(u - (L[e] + L[e + 2]) / 2, v - (L[e + 1] + L[e + 3]) / 2); if (d * m > 9) continue; d += 1000; } if (d < s) { s = d; best = e; } } if (best >= 0) { o.g = L[best + 4]; city.gba++; } } }
   };
-  const all = Promise.all([pool(W, 6, one).then(high), base()]).catch((e) => console.warn('açık veri', e)); let timer; await Promise.race([all, new Promise((ok) => { timer = setTimeout(ok, ms); })]); clearTimeout(timer); on = false; city.openMs = Math.round(performance.now() - now); return city;
+  const all = Promise.all([pool(W, 6, one).then(high), base()]).catch((e) => console.warn('open data', e)); let timer; await Promise.race([all, new Promise((ok) => { timer = setTimeout(ok, ms); })]); clearTimeout(timer); on = false; city.openMs = Math.round(performance.now() - now); return city;
 }

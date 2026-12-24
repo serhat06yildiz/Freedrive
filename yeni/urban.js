@@ -11,11 +11,11 @@ import { settle, sprout } from './flora.js';
 import { paving } from './ground.js';
 
 const hsh = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-export const SHOPS = ['BAKKAL', 'FIRIN', 'BERBER', 'ECZANE', 'KASAP', 'MANAV', 'LOKANTA', 'KAHVEHANE', 'TERZİ', 'KUAFÖR', 'NALBUR', 'BÜFE',
-  'PASTANE', 'ÇAY OCAĞI', 'EMLAK', 'KIRTASİYE', 'TEKEL BAYİ', 'OTO YEDEK PARÇA', 'ZÜCCACİYE', 'ŞARKÜTERİ', 'DÖNER', 'PİDE SALONU', 'TELEFONCU', 'KUYUMCU',
-  'ÇİÇEKÇİ', 'BALIKÇI', 'KAFE', 'OTEL', 'BANKA', 'SİGORTA', 'DİŞ KLİNİĞİ', 'VETERİNER', 'OPTİK', 'AYAKKABI', 'GİYİM', 'FOTOĞRAFÇI',
-  'MOBİLYA', 'BEYAZ EŞYA', 'KUNDURACI', 'LASTİKÇİ', 'KEBAPÇI', 'TATLICI', 'KURUYEMİŞ', 'OYUNCAK', 'MANAV', 'FIRIN', 'ECZANE', 'BAKKAL'];
-const OWNERS = ['YILDIZ', 'ÖZ KARDEŞLER', 'ÇINAR', 'AKDENİZ', 'GÜVEN', 'DOĞAN', 'MERKEZ', 'ŞİMŞEK', 'ESKİ', 'YENİ', 'EMEK', 'BEREKET'];
+export const SHOPS = ['CORNER SHOP', 'BAKERY', 'BARBER', 'PHARMACY', 'BUTCHER', 'GREENGROCER', 'DINER', 'COFFEE HOUSE', 'TAILOR', 'HAIRDRESSER', 'HARDWARE', 'KIOSK',
+  'PATISSERIE', 'TEA ROOM', 'ESTATE AGENT', 'STATIONERY', 'OFF-LICENCE', 'CAR PARTS', 'GLASSWARE', 'DELI', 'DÖNER', 'PIZZERIA', 'PHONES', 'JEWELLER',
+  'FLORIST', 'FISHMONGER', 'CAFE', 'HOTEL', 'BANK', 'INSURANCE', 'DENTIST', 'VET', 'OPTICIAN', 'SHOES', 'CLOTHING', 'PHOTOS',
+  'FURNITURE', 'APPLIANCES', 'SHOE REPAIR', 'TYRES', 'KEBAB', 'DESSERTS', 'NUTS & DRIED FRUIT', 'TOYS', 'GREENGROCER', 'BAKERY', 'PHARMACY', 'CORNER SHOP'];
+const OWNERS = ['STAR', 'BROTHERS', 'PLANE TREE', 'RIVIERA', 'TRUSTY', 'FALCON', 'CENTRAL', 'LIGHTNING', 'OLD TOWN', 'NEW', 'CORNER', 'PLENTY'];
 const SIGN_BG = ['#b3202a', '#0f4c8a', '#1e7a3e', '#f2c200', '#e46a12', '#5b2a86', '#222', '#0b7d8a'];
 const PAINT = [[0.95, 0.9, 0.78], [0.96, 0.93, 0.86], [0.92, 0.8, 0.66], [0.97, 0.86, 0.62], [0.82, 0.86, 0.9], [0.93, 0.76, 0.7], [0.88, 0.88, 0.84], [0.78, 0.84, 0.74], [0.98, 0.96, 0.92]];
 
@@ -79,7 +79,7 @@ export function mats(cy) {
       g.fillStyle = bg === '#f2c200' ? '#222' : '#fff'; g.font = '800 40px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const name = (i % 3 === 0 ? OWNERS[i % OWNERS.length] + ' ' : '') + SHOPS[i];
       g.fillText(name, 512, y + 34);
-      if (SHOPS[i] === 'ECZANE') { g.fillStyle = '#fff'; g.fillRect(60, y + 8, 48, 48); g.fillStyle = '#d0202a'; g.font = '900 44px Arial'; g.fillText('E', 84, y + 34); }
+      if (SHOPS[i] === 'PHARMACY') { g.fillStyle = '#fff'; g.fillRect(60, y + 8, 48, 48); g.fillStyle = '#d0202a'; g.font = '900 44px Arial'; g.fillText('E', 84, y + 34); }
     }
   });
   const st = tex(M.signCanvas, false);
@@ -220,10 +220,10 @@ function extra(cy) {
   const board = (txt, bg, fg = '#fff', w = 1024, extraDraw) => tex(canvas(w, 128, (g) => { g.fillStyle = bg; g.fillRect(0, 0, w, 128); g.fillStyle = fg; g.font = '800 64px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2 + (extraDraw ? 50 : 0), 68); if (extraDraw) extraDraw(g); }), false);
   const hBox = (g) => { g.fillStyle = '#fff'; g.fillRect(24, 14, 100, 100); g.fillStyle = '#1c4f9e'; g.font = '900 86px Arial'; g.textAlign = 'center'; g.fillText('H', 74, 70); };
   X.signs = {
-    hospital: board('DEVLET HASTANESİ', '#1c4f9e', '#fff', 1024, hBox),
-    school: board('CUMHURİYET İLKOKULU', '#e8e2d2', '#2a2a2a'),
-    market: board('SÜPERMARKET', '#c8102e'),
-    townhall: board('BELEDİYE BAŞKANLIĞI', '#e8e2d2', '#1a1a1a'),
+    hospital: board('CITY HOSPITAL', '#1c4f9e', '#fff', 1024, hBox),
+    school: board('PRIMARY SCHOOL', '#e8e2d2', '#2a2a2a'),
+    market: board('SUPERMARKET', '#c8102e'),
+    townhall: board('TOWN HALL', '#e8e2d2', '#1a1a1a'),
     hbig: tex(canvas(128, 128, (g) => { g.fillStyle = '#1c4f9e'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#fff'; g.font = '900 104px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('H', 64, 70); }), false),
   };
   const sm = (t) => new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.4, roughness: 0.5 });
@@ -348,7 +348,7 @@ function* cell(cy, grp, c0, sg, g, U) {
           rail: hsh(q + 7) < 0.5 ? [0.2, 0.2, 0.22] : [0.92, 0.92, 0.9],
         });
         // a greengrocer puts its crates out on the pavement
-        if (shop && SHOPS[shopIdx % SHOPS.length] === 'MANAV') for (let c = -2; c <= 2; c++) {
+        if (shop && SHOPS[shopIdx % SHOPS.length] === 'GREENGROCER') for (let c = -2; c <= 2; c++) {
           const cr = roadBox(cy, s + w / 2 + c * 0.9, sg * (e(s) + d0 - 0.6), 0.8, 0.55, 0.35, 0.13);
           B.add(m.plain, cr.place(), [[0.85, 0.2, 0.1], [0.95, 0.6, 0.1], [0.4, 0.65, 0.2], [0.9, 0.85, 0.2], [0.6, 0.15, 0.3]][(c + 2 + Math.floor(sd)) % 5]);
         }
@@ -407,13 +407,13 @@ function* cell(cy, grp, c0, sg, g, U) {
         const fs = t === 'school' ? sb - 6 : sC, fa = t === 'school' ? d0 + 2 : d0 + 1, q = cy.at(fs, sg * (e(fs) + fa)), pole = new THREE.CylinderGeometry(0.06, 0.08, t === 'school' ? 9 : floors * 3 + 6, 8);
         const ph = t === 'school' ? 9 : floors * 3 + 6; pole.translate(q[0], q[1] + ph / 2, q[2]); B.add(X.metal, pole);
         const fl = new THREE.PlaneGeometry(1.8, 1.2); fl.translate(0.92, 0, 0); fl.rotateY(q[3] + Math.PI / 2); fl.translate(q[0], q[1] + ph - 0.7, q[2]); B.add(X.flagMat, fl);
-        statics.push({ x: q[0], z: q[2], r: 0.2, name: 'Bayrak direği' });
+        statics.push({ x: q[0], z: q[2], r: 0.2, name: 'Flagpole' });
       }
       if (t === 'school') paths.push([sb - 12, sb - 2, d0 + 1.5, d1 - 1.5, false]);
     } else if (t === 'park') {
       strip(X.grass, sa + 0.2, sb - 0.2, d0 + 0.2, d1 - 0.2, 0.05);
       strip(m.pave, sa + 0.2, sb - 0.2, (d0 + d1) / 2 - 1, (d0 + d1) / 2 + 1, 0.07);
-      for (let i = 0; i < 6; i++) { const s = sa + 4 + i * (L - 8) / 5, a = i % 2 ? d0 + 2 : d1 - 2; tree(B, cy, s, sg * (e(s) + a), 0.8 + hsh(sd + i) * 0.4, 0.05); const p = cy.at(s, sg * (e(s) + a)); statics.push({ x: p[0], z: p[2], r: 0.35, name: 'Ağaç' }); }
+      for (let i = 0; i < 6; i++) { const s = sa + 4 + i * (L - 8) / 5, a = i % 2 ? d0 + 2 : d1 - 2; tree(B, cy, s, sg * (e(s) + a), 0.8 + hsh(sd + i) * 0.4, 0.05); const p = cy.at(s, sg * (e(s) + a)); statics.push({ x: p[0], z: p[2], r: 0.35, name: 'Tree' }); }
       for (let i = 0; i < 3; i++) bench(B, cy, sa + 8 + i * 10, sg * (e(sa) + (d0 + d1) / 2 + 1.6), sg > 0 ? Math.PI : 0);
       // a swing frame
       { const s = sb - 7, p = cy.at(s, dc(s)); for (const z of [-1.4, 1.4]) for (const x of [-0.8, 0.8]) { const l = new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6); l.rotateX(x > 0 ? 0.3 : -0.3); l.translate(x * 0.6, 1.25, z); l.rotateY(p[3]); l.translate(p[0], p[1], p[2]); B.add(X.metal, l); }
@@ -427,14 +427,14 @@ function* cell(cy, grp, c0, sg, g, U) {
       const cornice = new THREE.BoxGeometry(4.2, 0.5, 4.2); cornice.translate(0, 15.2, 0); cornice.rotateY(p[3]); cornice.translate(p[0], p[1], p[2]); B.add(m.white, cornice);
       const roof = new THREE.ConeGeometry(3.1, 4.2, 4); roof.rotateY(Math.PI / 4); roof.translate(0, 17.5, 0); roof.rotateY(p[3]); roof.translate(p[0], p[1], p[2]); B.add(m.dome, roof);
       for (let f = 0; f < 4; f++) { const cf = new THREE.CircleGeometry(1.25, 28); cf.translate(0, 12.6, 1.82); cf.rotateY(p[3] + f * Math.PI / 2); cf.translate(p[0], p[1], p[2]); B.add(X.clockMat, cf); }
-      statics.push({ x: p[0], z: p[2], r: 2.6, name: 'Saat kulesi' });
+      statics.push({ x: p[0], z: p[2], r: 2.6, name: 'Clock tower' });
       const fp = cy.at(sC - 12, sg * (e(sC) + ac)), fb = new THREE.CylinderGeometry(2.2, 2.4, 0.6, 20); fb.translate(fp[0], fp[1] + 0.3, fp[2]); B.add(X.stone, fb);
       const fw = new THREE.CylinderGeometry(2.0, 2.0, 0.05, 20); fw.translate(fp[0], fp[1] + 0.58, fp[2]); B.add(X.water, fw);
       const fc = new THREE.CylinderGeometry(0.25, 0.35, 1.6, 10); fc.translate(fp[0], fp[1] + 1.1, fp[2]); B.add(X.stone, fc);
-      statics.push({ x: fp[0], z: fp[2], r: 2.4, name: 'Çeşme' });
+      statics.push({ x: fp[0], z: fp[2], r: 2.4, name: 'Fountain' });
       for (const [ds, a] of [[-6, ac - 4], [6, ac - 4], [-6, ac + 4], [6, ac + 4], [14, ac]]) {
         const s = sC + ds, q = cy.at(s, sg * (e(s) + a)), pl = new THREE.BoxGeometry(1.6, 0.6, 1.6); pl.translate(0, 0.3, 0); pl.rotateY(q[3]); pl.translate(q[0], q[1], q[2]); B.add(X.stone, pl);
-        tree(B, cy, s, sg * (e(s) + a), 0.75, 0.6); statics.push({ x: q[0], z: q[2], r: 1.0, name: 'Saksı' });
+        tree(B, cy, s, sg * (e(s) + a), 0.75, 0.6); statics.push({ x: q[0], z: q[2], r: 1.0, name: 'Planter' });
       }
       for (let i = 0; i < 4; i++) bench(B, cy, sa + 5 + i * 9.5, sg * (e(sa) + d1 - 1.2), sg > 0 ? Math.PI : 0);
       paths.push([sa + 3, sb - 3, 3, 5, false], [sa + 3, sb - 3, d1 - 3, d1 - 2, false]);
@@ -456,7 +456,7 @@ function* cell(cy, grp, c0, sg, g, U) {
       }
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); pg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); pg.setIndex(idx); pg.computeVertexNormals();
       B.add(X.pool, pg); }
-    statics.push({ x: a0[0], z: a0[2], r: 0.25, name: 'Direk' });
+    statics.push({ x: a0[0], z: a0[2], r: 0.25, name: 'Pole' });
   };
   if (!village && types[0] !== 'square') for (const ds of [USW + 6, USW + 27]) lamp(c0 + ds, 0.6, -2.2);
   for (let k = 0; k < N - 1; k++) { const a = UA0 + k * UROW + UDEP + 0.5; lamp(c0 + USW + 20, a, a + 2.5); }
@@ -479,7 +479,7 @@ function* cell(cy, grp, c0, sg, g, U) {
       const p = cy.at(sp, D(sp, ap)); pg.position.set(p[0], p[1], p[2]); pg.rotation.y = p[3] + (hsh(q + 4) < 0.5 ? 0 : Math.PI);
       pg.add(ob.root); ob.root.position.set(0, 0.02, 0); ob.root.rotation.set(0, 0, 0); pg.userData.c = [p[0], p[2]];
       grp.add(pg);
-      for (const [off2, r] of ob.circles || [[1.2, 1.05], [-1.2, 1.05]]) statics.push({ x: p[0] + Math.sin(pg.rotation.y) * off2, z: p[2] + Math.cos(pg.rotation.y) * off2, r, name: 'Park halindeki araç' });
+      for (const [off2, r] of ob.circles || [[1.2, 1.05], [-1.2, 1.05]]) statics.push({ x: p[0] + Math.sin(pg.rotation.y) * off2, z: p[2] + Math.cos(pg.rotation.y) * off2, r, name: 'Parked car' });
     });
   }
   // people: walking the pavements, the park, the square; they step aside for a car coming onto the pavement

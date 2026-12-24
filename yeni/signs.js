@@ -4,6 +4,7 @@
 //   place     finds each business its spot on the walls of its building: [{ x, z, nx, nz, w, h, row, blade, c, name }]
 //   Sheet     one picture with all the signs of a 200 m square, so that they are drawn in one go
 import * as THREE from 'three';
+import { up } from './brand.js';
 
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const code = (s) => { let k = 7; for (let i = 0; i < s.length; i++) k = (k * 31 + s.charCodeAt(i)) % 1000003; return k; };
@@ -14,12 +15,12 @@ const C = {
   hardal: ['#c98f1d', '#221d14', '#5b2f16'], turuncu: ['#b9501f', '#fdf2e2', '#3a1d12'], mor: ['#4c335f', '#f3ebf5', '#d99ab8'], petrol: ['#1f5458', '#eef3ee', '#e6b25c'], beyaz: ['#e6e6e2', '#26313b', '#2b6a8f'], gul: ['#e8d3cf', '#5a2734', '#a2495d'], toprak: ['#7a4a2b', '#f7ecdc', '#e9c07c'], gri: ['#55606a', '#f3f4f2', '#d8c27a'],
 };
 const T = {
-  yemek: ['RESTORAN', 'catal', 'bordo koyu toprak krem'], hizli: ['LOKANTA', 'catal', 'turuncu hardal bordo'], kafe: ['KAFE', 'fincan', 'koyu yesil krem toprak'], firin: ['FIRIN', 'ekmek', 'hardal krem toprak'], tatli: ['TATLI', 'dondurma', 'gul krem mor'],
-  market: ['MARKET', 'sepet', 'turuncu mavi yesil lacivert'], manav: ['MANAV', 'yaprak', 'yesil hardal'], kasap: ['KASAP', '', 'bordo krem'], bar: ['', 'kadeh', 'koyu mor petrol'], tekel: ['TEKEL', 'sise', 'koyu lacivert'],
-  eczane: ['ECZANE', 'E', 'beyaz'], saglik: ['SAĞLIK', 'nabiz', 'beyaz petrol', 1], dis: ['DİŞ KLİNİĞİ', 'dis', 'beyaz mavi', 1], optik: ['OPTİK', 'gozluk', 'beyaz lacivert'], veteriner: ['VETERİNER', 'pati', 'petrol beyaz'],
-  banka: ['', 'sutun', 'lacivert yesil bordo gri'], otel: ['OTEL', 'yatak', 'lacivert koyu bordo'], berber: ['KUAFÖR', 'makas', 'koyu gul mor'], giyim: ['GİYİM', 'aski', 'beyaz koyu gul'], kuyumcu: ['KUYUMCU', 'elmas', 'bordo lacivert'],
-  teknoloji: ['', 'telefon', 'mavi gri turuncu'], ev: ['', 'koltuk', 'petrol toprak gri'], yapi: ['', 'cekic', 'hardal gri mavi'], oto: ['', 'araba', 'gri lacivert turuncu'], kitap: ['KİTAP', 'kitap', 'yesil krem bordo'], cicek: ['ÇİÇEK', 'cicek', 'gul yesil'],
-  spor: ['SPOR', 'halter', 'koyu turuncu', 1], emlak: ['EMLAK', 'evcik', 'mavi hardal gri'], ofis: ['', 'canta', 'gri lacivert beyaz', 1], kurs: ['', 'kep', 'lacivert mavi turuncu', 1], kurum: ['', '', 'lacivert gri'], kultur: ['', 'perde', 'bordo mor koyu'], temizlik: ['KURU TEMİZLEME', 'aski', 'mavi beyaz'], evcil: ['PET SHOP', 'pati', 'turuncu yesil'], seyahat: ['SEYAHAT', 'bavul', 'mavi turuncu', 1], dukkan: ['', '', 'gri koyu krem petrol'],
+  yemek: ['RESTAURANT', 'catal', 'bordo koyu toprak krem'], hizli: ['DINER', 'catal', 'turuncu hardal bordo'], kafe: ['CAFE', 'fincan', 'koyu yesil krem toprak'], firin: ['BAKERY', 'ekmek', 'hardal krem toprak'], tatli: ['DESSERTS', 'dondurma', 'gul krem mor'],
+  market: ['MARKET', 'sepet', 'turuncu mavi yesil lacivert'], manav: ['GREENGROCER', 'yaprak', 'yesil hardal'], kasap: ['BUTCHER', '', 'bordo krem'], bar: ['', 'kadeh', 'koyu mor petrol'], tekel: ['OFF-LICENCE', 'sise', 'koyu lacivert'],
+  eczane: ['PHARMACY', 'E', 'beyaz'], saglik: ['CLINIC', 'nabiz', 'beyaz petrol', 1], dis: ['DENTIST', 'dis', 'beyaz mavi', 1], optik: ['OPTICIAN', 'gozluk', 'beyaz lacivert'], veteriner: ['VET', 'pati', 'petrol beyaz'],
+  banka: ['', 'sutun', 'lacivert yesil bordo gri'], otel: ['HOTEL', 'yatak', 'lacivert koyu bordo'], berber: ['HAIRDRESSER', 'makas', 'koyu gul mor'], giyim: ['CLOTHING', 'aski', 'beyaz koyu gul'], kuyumcu: ['JEWELLER', 'elmas', 'bordo lacivert'],
+  teknoloji: ['', 'telefon', 'mavi gri turuncu'], ev: ['', 'koltuk', 'petrol toprak gri'], yapi: ['', 'cekic', 'hardal gri mavi'], oto: ['', 'araba', 'gri lacivert turuncu'], kitap: ['BOOKS', 'kitap', 'yesil krem bordo'], cicek: ['FLOWERS', 'cicek', 'gul yesil'],
+  spor: ['GYM', 'halter', 'koyu turuncu', 1], emlak: ['ESTATE AGENT', 'evcik', 'mavi hardal gri'], ofis: ['', 'canta', 'gri lacivert beyaz', 1], kurs: ['', 'kep', 'lacivert mavi turuncu', 1], kurum: ['', '', 'lacivert gri'], kultur: ['', 'perde', 'bordo mor koyu'], temizlik: ['DRY CLEANING', 'aski', 'mavi beyaz'], evcil: ['PET SHOP', 'pati', 'turuncu yesil'], seyahat: ['TRAVEL', 'bavul', 'mavi turuncu', 1], dukkan: ['', '', 'gri koyu krem petrol'],
 };
 const BY = {}; for (const [k, l] of Object.entries({
   yemek: 'restaurant food_court', hizli: 'fast_food', kafe: 'cafe coffee tea', firin: 'bakery pastry', tatli: 'confectionery chocolate ice_cream', market: 'supermarket convenience grocery general wholesale frozen_food deli delicatessen dairy kiosk newsagent', manav: 'greengrocer farm', kasap: 'butcher seafood', bar: 'bar pub nightclub biergarten beer', tekel: 'alcohol beverages wine alcohol_shop tobacco',
@@ -56,7 +57,7 @@ export function place(b, way, shut) {
 }
 
 // ---------------------------------------------------------------- the pictures
-const tr = (s) => s.toLocaleUpperCase('tr'), FACES = ['800 {}px system-ui, "Segoe UI", Roboto, Arial, sans-serif', '700 {}px Georgia, "Noto Serif", "Times New Roman", serif', '700 {}px "Roboto Condensed", "Arial Narrow", sans-serif-condensed, Arial, sans-serif', 'italic 700 {}px Georgia, "Noto Serif", serif', '600 {}px "Trebuchet MS", Roboto, "Noto Sans", sans-serif'];
+const tr = up, FACES = ['800 {}px system-ui, "Segoe UI", Roboto, Arial, sans-serif', '700 {}px Georgia, "Noto Serif", "Times New Roman", serif', '700 {}px "Roboto Condensed", "Arial Narrow", sans-serif-condensed, Arial, sans-serif', 'italic 700 {}px Georgia, "Noto Serif", serif', '600 {}px "Trebuchet MS", Roboto, "Noto Sans", sans-serif'];
 // little pictures on a field of 24 x 24
 const D = {
   catal: (g) => { for (const x of [5, 7.5, 10]) g.fillRect(x, 3, 1.3, 7); g.fillRect(5, 9, 6.3, 2); g.fillRect(7.3, 10, 1.8, 11); g.beginPath(); g.ellipse(16.6, 7.5, 2.7, 4.6, 0, 0, 7); g.fill(); g.fillRect(15.7, 11, 1.8, 10); },

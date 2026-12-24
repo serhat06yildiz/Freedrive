@@ -1,4 +1,6 @@
-# Freedrive
+# Driveatlas
+
+Eski adı Freedrive. Yeni ad, İngilizce metinler ve yeni menü `yeni/` klasöründedir; kök klasördeki oyun eski sürümdür.
 
 Tarayıcıda çalışan 3B sürüş ve drift oyunu (Three.js, saf JavaScript modülleri, derleme adımı yok).
 
@@ -42,11 +44,12 @@ Logodaki yazı Exo 2 (SIL OFL) harflerinden çizildi.
 ## /yeni/ sürümü
 
 `yeni/` klasörü oyunun ayrı duran deneme sürümüdür: https://serhat06yildiz.github.io/Freedrive/yeni/
-Kök klasördeki oyuna dokunmaz; yalnızca `models/` klasörünü ve simgeleri ortak kullanır.
+Kök klasördeki oyuna dokunmaz; yalnızca `models/` klasörünü ortak kullanır; simgesi, yazı tipi (`fonts/`, Overpass, SIL OFL) ve bildirimi kendindedir.
 
 - `atmos.js` hava, akan zaman, lambalar; `farland.js` ufuktaki gerçek dağlar, uzak kasaba ışıkları, ot; `scenery.js` elektrik hatları, rüzgâr gülleri, radarlar
 - `wonders.js` sürüler, tekneler, balonlar, yamaç paraşütü, uçak
-- `tuner.js` radyo: ülkenin en çok açılan 10 istasyonu (radio-browser.info), telefonda çalan müzik, internetsiz `radio.js`
+- `brand.js` oyunun adı ve logonun çizimi (afiş ve fotoğraflar için); `country.js` rotanın geçtiği ülkeler ve sınırların yeri (Overture Maps)
+- `tuner.js` radyo: rotanın o anda geçtiği ülkenin en çok açılan 10 istasyonu (radio-browser.info), telefonda çalan müzik, internetsiz `radio.js`
 - `route.js` içinde `_underpasses` şehir içi alt geçitler (yol alçalır, üstü düz kalır), `_seamsAt` köprülü kavşaklar: ana yol tam genişlikte sürer, rampa dış şeritten ayrılır ya da katılır
 - `route-data.js` içinde `keepToMain`: rota ana yoldan yan yola çıkıp aynı yola geri dönüyorsa düz devam edecek biçimde yeniden sorulur
 - `peel.js` ayrım ve katılımlar: ana yolun şeritleri sürer, kol kenarda ek şerit olarak başlar, arada taralı alan ve ayrım ucu

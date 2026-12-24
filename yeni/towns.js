@@ -6,7 +6,7 @@
 // y up, z towards the street, the street front at z = 0).
 import * as THREE from 'three';
 
-export const STYLES = ['Taş köy', 'Osmanlı kasabası', 'Yayla köyü', 'Teraslı taş kasaba'];
+export const STYLES = ['Stone village', 'Ottoman town', 'Highland village', 'Terraced stone town'];
 const WOOD = [0.2, 0.125, 0.075], WOODL = [0.42, 0.27, 0.16];
 
 export function townMats(T) {

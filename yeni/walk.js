@@ -47,7 +47,7 @@ export class Walk {
       for (const g of this.canyon.chunks.values()) for (const o of g.userData.statics || []) if (Math.abs(o.x - nx) < 4 && Math.abs(o.z - nz) < 4) push(o.x, o.z, o.r + 0.28);
       const s = this.sim, sn = Math.sin(s.psi), cs = Math.cos(s.psi); for (const o of [-1.35, 0, 1.35]) push(s.x + sn * o, s.z + cs * o, 1.18);
       const ok = (x, z) => { this.floor(x, z, G); if (F.bay && G.bay && (F.a < F.w + 0.1) !== (G.a < G.w + 0.1)) return false; if (F.bay && G.bay && G.a > G.w - 0.33 && G.a < G.w + 0.6) return false; if (G.stop && !F.stop) return false; const dy = G.y - this.y, h = Math.hypot(x - this.x, z - this.z); return dy < 0.16 + h * 1.15 && dy > -0.3 - h * 1.7; };
-      if (Math.hypot(nx - s.x, nz - s.z) > 160 && Math.hypot(nx - s.x, nz - s.z) > this.carDist()) { nx = this.x; nz = this.z; if (!this.far) { this.far = 1; this.say('Arabadan daha fazla uzaklaşamazsın'); } } else if (this.carDist() < 150) this.far = 0;
+      if (Math.hypot(nx - s.x, nz - s.z) > 160 && Math.hypot(nx - s.x, nz - s.z) > this.carDist()) { nx = this.x; nz = this.z; if (!this.far) { this.far = 1; this.say('You cannot go further from the car'); } } else if (this.carDist() < 150) this.far = 0;
       if (ok(nx, nz)) { this.x = nx; this.z = nz; } else if (ok(nx, this.z)) { this.x = nx; } else if (ok(this.x, nz)) { this.z = nz; } else this.v *= 0.6;
       const p0 = Math.floor(this.ph / Math.PI + 0.5); this.ph += dt * this.v * (this.v > 2 ? 4.3 : 5.2); if (Math.floor(this.ph / Math.PI + 0.5) !== p0) this.snd(G.soft ? 'grass' : 'step');
     } else { this.dir = undefined; this.ph += (Math.round(this.ph / Math.PI) * Math.PI - this.ph) * Math.min(1, dt * 8); }

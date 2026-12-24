@@ -11,7 +11,7 @@ export const CUSTOM = {};
 // rear-glass base, roof height, cabin half width. The shapes themselves come from the model files (car3/cars.py).
 export const CARS = [
   {
-    id: 'sahin', name: 'Şahin RB25', engine: 'RB25 · 2.5 sıralı 6 · turbo', hp: 330, kg: 1250, color: 0xc8121c,
+    id: 'sahin', name: 'Şahin RB25', engine: 'RB25 2.5 straight-six, turbo', hp: 330, kg: 1250, color: 0xc8121c,
     plate: '34 RB 25',
     body: { stations: [[-2.145, 0.8, 0.3, 0.86, 0.905], [-1.27, 0.82, 0.21, 0.875, 0.935], [0, 0.822, 0.19, 0.9, 0.93], [1.18, 0.815, 0.2, 0.85, 0.9], [2.085, 0.795, 0.26, 0.78, 0.81]] },
     glass: { ws0: 0.94, ws1: 0.30, rf1: -0.94, rb: -1.39, roof: 1.385, gw: 0.77 },
@@ -24,7 +24,7 @@ export const CARS = [
       rasp: 3.0, drive: 1.5, lp: [1800, 4200], turbo: 1.0, whistle: [2300, 0.3], bov: 1.0, flutter: 0.6, intake: 0, lope: 0, cylVar: 0.06, gain: 1.0, popRate: 1.0 },
   },
   {
-    metal: 0.45, id: 'kuzgun', name: 'Kuzgun GT', engine: '3.0 sıralı 6 · çift turbo', hp: 420, kg: 1510, color: 0x1d4fa8,
+    metal: 0.45, id: 'kuzgun', name: 'Kuzgun GT', engine: '3.0 straight-six, twin-turbo', hp: 420, kg: 1510, color: 0x1d4fa8,
     plate: '34 KZ 2030',
     body: { stations: [[-2.265, 0.76, 0.28, 0.86, 0.945], [-1.22, 0.875, 0.155, 0.875, 0.94], [0, 0.845, 0.145, 0.87, 0.92], [1.33, 0.875, 0.145, 0.81, 0.845], [2.265, 0.71, 0.175, 0.51, 0.555]] },
     glass: { ws0: 1.02, ws1: 0.12, rf1: -0.80, rb: -1.95, roof: 1.265, gw: 0.75 },
@@ -37,7 +37,7 @@ export const CARS = [
       rasp: 1.9, drive: 1.3, lp: [1300, 3000], turbo: 1.7, whistle: [1850, 0.24], bov: 1.35, flutter: 0.85, intake: 0.15, lope: 0, cylVar: 0.025, gain: 1.15, popRate: 0.7 },
   },
   {
-    id: 'ruzgar', name: 'Rüzgâr RT', engine: '1.3 çift rotorlu Wankel · çift turbo', hp: 300, kg: 1290, color: 0xe8b510,
+    id: 'ruzgar', name: 'Rüzgâr RT', engine: '1.3 twin-rotor Wankel, twin-turbo', hp: 300, kg: 1290, color: 0xe8b510,
     plate: '34 RT 13',
     body: { stations: [[-2.135, 0.72, 0.28, 0.775, 0.845], [-1.23, 0.845, 0.155, 0.795, 0.86], [0, 0.81, 0.14, 0.79, 0.835], [1.2, 0.853, 0.14, 0.75, 0.76], [2.135, 0.655, 0.17, 0.42, 0.465]] },
     glass: { ws0: 0.80, ws1: 0.0, rf1: -0.66, rb: -1.70, roof: 1.172, gw: 0.72 },
@@ -50,7 +50,7 @@ export const CARS = [
       rasp: 4.0, drive: 2.2, lp: [2500, 5600], turbo: 1.0, whistle: [2600, 0.27], bov: 1.0, flutter: 0.25, intake: 0, lope: 0.6, cylVar: 0.1, gain: 0.85, popRate: 1.5 },
   },
   {
-    metal: 0.55, id: 'kartal', name: 'Kartal CS', engine: '3.2 sıralı 6 · atmosferik', hp: 321, kg: 1460, color: 0x2b3a33,
+    metal: 0.55, id: 'kartal', name: 'Kartal CS', engine: '3.2 straight-six, naturally aspirated', hp: 321, kg: 1460, color: 0x2b3a33,
     plate: '34 CS 32',
     body: { stations: [[-2.215, 0.79, 0.27, 0.875, 0.93], [-1.34, 0.842, 0.175, 0.905, 0.98], [0, 0.84, 0.155, 0.925, 0.955], [1.37, 0.836, 0.155, 0.82, 0.885], [2.215, 0.785, 0.18, 0.69, 0.72]] },
     glass: { ws0: 1.08, ws1: 0.22, rf1: -0.88, rb: -1.54, roof: 1.367, gw: 0.76 },
@@ -63,7 +63,7 @@ export const CARS = [
       rasp: 2.4, drive: 1.65, lp: [2100, 5800], turbo: 0, whistle: [2000, 0], bov: 0, flutter: 0, intake: 0.9, lope: 0, cylVar: 0.03, gain: 1.05, popRate: 0.45 },
   },
   {
-    id: 'atmaca', name: 'Atmaca K20', engine: '2.0 sıralı 4 · atmosferik · VTEC tarzı kam geçişi · önden çekiş', hp: 215, kg: 1190, color: 0xe9e9e6,
+    id: 'atmaca', name: 'Atmaca K20', engine: '2.0 four-cylinder, naturally aspirated, two-stage cams', hp: 215, kg: 1190, color: 0xe9e9e6,
     plate: '34 K 2020', fwd: true,
     body: { stations: [[-1.84, 0.785, 0.27, 0.93, 1.0], [-1.27, 0.845, 0.185, 0.93, 1.0], [0, 0.844, 0.16, 0.94, 0.985], [1.3, 0.836, 0.158, 0.8, 0.92], [2.135, 0.75, 0.185, 0.62, 0.665]] },
     glass: { ws0: 1.26, ws1: 0.17, rf1: -1.46, rb: -1.76, roof: 1.415, gw: 0.765 },
@@ -78,7 +78,7 @@ export const CARS = [
       vtec: 5500, vtecIntake: 1.8, vtecHowl: 0.4, vtecDrive: 0.45, limHardMin: 1 },
   },
   {
-    metal: 0.6, id: 'poyraz', name: 'Poyraz 4x4', engine: '2.0 boxer 4 · turbo', hp: 280, kg: 1390, color: 0x7d868f,
+    metal: 0.6, id: 'poyraz', name: 'Poyraz 4x4', engine: '2.0 flat-four, turbo', hp: 280, kg: 1390, color: 0x7d868f,
     plate: '34 PYZ 44', awd: true, lampDark: true,
     body: { stations: [[-2.285, 0.80, 0.27, 0.90, 0.93], [-1.27, 0.85, 0.185, 0.915, 1.0], [0, 0.846, 0.165, 0.93, 0.98], [1.27, 0.842, 0.165, 0.84, 0.92], [2.175, 0.79, 0.17, 0.66, 0.69]] },
     glass: { ws0: 1.02, ws1: 0.16, rf1: -0.92, rb: -1.66, roof: 1.44, gw: 0.76 }, accent: '#d4202a',
@@ -93,7 +93,7 @@ export const CARS = [
       rasp: 1.9, drive: 1.55, lp: [1500, 3600], turbo: 1.25, whistle: [2150, 0.3], bov: 1.2, flutter: 0.75, intake: 0.1, lope: 0.12, cylVar: 0.06, gain: 1.0, popRate: 1.15 },
   },
 ];
-export const STAGES = [['Stok', 'fabrika'], ['Stage 1', 'yazılım + egzoz'], ['Stage 2', 'intercooler + downpipe + yüksek basınç'], ['Stage 3', 'büyük turbo + yakıt sistemi']];
+export const STAGES = [['Stock', 'factory'], ['Stage 1', 'Remap and exhaust'], ['Stage 2', 'Intercooler, downpipe and more boost'], ['Stage 3', 'Big turbo and fuel system']];
 // returns tuned copies of phys + sound for a stage (0..3)
 export function tune(def, stage) {
   const na = !def.phys.turbo;
@@ -128,7 +128,7 @@ export function tune(def, stage) {
   const hp = Math.round(def.hp * tq * (P.rpmLimit / def.phys.rpmLimit) ** 0.3);
   return { phys: P, sound: S, hp };
 }
-export const LIVERIES = [['plain', 'Düz'], ['stripes', 'Şerit'], ['drift', 'Drift'], ['twotone', 'İki renk']];
+export const LIVERIES = [['plain', 'Plain'], ['stripes', 'Stripes'], ['drift', 'Drift'], ['twotone', 'Two-tone']];
 export const COLORS = [0xc8121c, 0x1d4fa8, 0xe8b510, 0x2b3a33, 0xe9e9e6, 0x111114, 0xd8611a, 0x6f2da8];
 
 // ------------------------------------------------------------------ helpers

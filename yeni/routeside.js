@@ -1,6 +1,7 @@
 // What stands along a road made from map data: the road itself with its shoulders, guard rails where the ground falls
 // away, bridges on piers, tunnels with their portals, bend markers, place and distance signs, the finish.
 import * as THREE from 'three';
+import { up } from './brand.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildScenic, SEA } from './scenic.js';
 import { besideAt, buildSide, closures, openAt, covered, rise, streetOpen } from './sideroads.js';
@@ -19,8 +20,7 @@ import { roadSign, speedSign, gantry, signTex, text, signMat, mats as signMats, 
 const CH = 50, DS = 2, BLUE = '#1c4f9e', GREEN = '#0d6b3c', WHITE = '#f4f4f0';
 const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const merge = (l) => (l.length ? mergeGeometries(l) : null);
-const up = (t) => t.toLocaleUpperCase('tr');
-const fitText = (g, t, x, y, px, w, align = 'center', col = '#fff') => { let p = px; g.font = `700 ${p}px sans-serif`; while (p > 26 && g.measureText(t).width > w) { p -= 4; g.font = `700 ${p}px sans-serif`; } text(g, t, x, y, p, align, col); };
+const fitText = (g, t, x, y, px, w, align = 'center', col = '#fff') => { let p = px; g.font = `700 ${p}px Overpass, sans-serif`; while (p > 26 && g.measureText(t).width > w) { p -= 4; g.font = `700 ${p}px Overpass, sans-serif`; } text(g, t, x, y, p, align, col); };
 const SIGN = {
   place: (n) => signTex('rplace' + n, 768, 300, WHITE, (g, w, h) => { fitText(g, up(n), w / 2, h / 2 + 4, 120, w - 90, 'center', '#111'); }),
   dist: (L, green) => signTex('rdist' + L.map((l) => l.join('')).join() + green, 768, 130 * L.length + 40, green ? GREEN : BLUE, (g, w) => { L.forEach(([n, k], i) => { fitText(g, up(n), 50, 85 + i * 130, 76, w - 260, 'left'); text(g, String(k), w - 50, 85 + i * 130, 76, 'right'); }); }),
@@ -154,8 +154,8 @@ function* trench(cy, rt, k0, runs, add) {
 function totem(cy, grp, s, name, L = looks(name, s)) {
   const o = new THREE.Group(), p = cy.at(s, -(cy.layout(s).eR + 2.6)), k = new Kit(cy, o), D = [0.13, 0.135, 0.14]; o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3] + Math.PI;
   if (L.k === 1) { k.box(D, 0.5, 9.2, 0.36, -1.5, 4.6, 0); k.box(L.ca, 0.16, 9.3, 0.4, -1.8, 4.65, 0); } else for (const x of [-0.85, 0.85]) k.box(D, 0.3, 9, 0.3, x, 4.5, 0); k.box(D, 2.62, 5.3, 0.32, 0, 6.6, 0); if (L.k !== 1) k.box(L.cb, 2.7, 0.16, 0.42, 0, 9.3, 0); k.box([0.5, 0.49, 0.47], 2.9, 0.3, 1.1, 0, 0.12, 0); k.done();
-  const ls = (name || 'AKARYAKIT').split(/\s+/).reduce((a, x) => { if (a.length && (a[a.length - 1] + ' ' + x).length < 12) a[a.length - 1] += ' ' + x; else a.push(x); return a; }, []).slice(0, 3).map(up), t = totemTex(L, name, fitText, ls);
-  for (const r of [0, Math.PI]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 5), signMat(t)); f.position.set(0, 6.6, r ? -0.17 : 0.17); f.rotation.y = r; o.add(f); } o.userData.c = [p[0], p[2]]; grp.add(o); (grp.userData.statics ||= []).push({ x: p[0], z: p[2], r: 1, name: 'Tabela' });
+  const ls = (name || 'FUEL').split(/\s+/).reduce((a, x) => { if (a.length && (a[a.length - 1] + ' ' + x).length < 12) a[a.length - 1] += ' ' + x; else a.push(x); return a; }, []).slice(0, 3).map(up), t = totemTex(L, name, fitText, ls);
+  for (const r of [0, Math.PI]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 5), signMat(t)); f.position.set(0, 6.6, r ? -0.17 : 0.17); f.rotation.y = r; o.add(f); } o.userData.c = [p[0], p[2]]; grp.add(o); (grp.userData.statics ||= []).push({ x: p[0], z: p[2], r: 1, name: 'Sign' });
 }
 // the station's name round the roof over the pumps: on the side to the road and on both ends, where one drives up. hx, hz: half its size, y: middle of the band
 export function fascia(o, L, hx, hz, y, h, name) {
@@ -167,10 +167,10 @@ function filling(cy, grp, q) {
   const S = grp.userData.statics || (grp.userData.statics = []), s = q.s, l = cy.layout(s), din = -(l.eR + 0.6), sm = q.small, dF = din - (sm ? 7.4 : 9), dM = -(l.rR - (sm ? 3.6 : 4.2)), sS = s + (sm ? 21 : 2), L = looks(q.name, s);
   const at = (s1, d) => { const o = new THREE.Group(), p = cy.at(s1, d); o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3]; o.userData.c = [p[0], p[2]]; grp.add(o); return o; }, stop = (s1, d, r, name) => { const p = cy.at(s1, d); S.push({ x: p[0], z: p[2], r, name }); };
   const o = at(s, dF); canopy(cy, o, L, 5.5, 9.5, [0], [-4, 0, 4]); fascia(o, L, 5.5, 9.5, BAND[L.k], L.k === 1 ? 0.62 : 0.84, q.name);
-  for (const z of [-7, -5.5, -4, -2, 0, 2, 4, 5.5, 7]) stop(s + z, dF, 0.7, 'Pompa');
-  shop(cy, at(sS, dM), L, 6, 15, 3.8, ['MARKET  ·  ÇAY  ·  WC', 'MARKET  ·  KAFE', 'MARKET  ·  OTO YIKAMA'][L.h % 3]);
-  for (let z = -7; z <= 7; z += 1.6) stop(sS + z, dM + 2.6, 0.9, 'Market');
-  const X = []; for (const z of sm ? [-20] : [-26, 27]) { X.push(['agac', dM + 1 - dF, z], ['lamba', din - 3.5 - dF, z * 0.8]); stop(s + z, dM + 1, 0.4, 'Ağaç'); } if (!sm) { X.push(['hava', dM + 1.6 - dF, 13.5], ['saksi', dM + 2 - dF, -14]); stop(s + 13.5, dM + 1.6, 0.6, 'Hava'); stop(s - 14, dM + 2, 1, 'Saksı'); }
+  for (const z of [-7, -5.5, -4, -2, 0, 2, 4, 5.5, 7]) stop(s + z, dF, 0.7, 'Pump');
+  shop(cy, at(sS, dM), L, 6, 15, 3.8, ['SHOP  ·  COFFEE  ·  WC', 'SHOP  ·  CAFE', 'SHOP  ·  CAR WASH'][L.h % 3]);
+  for (let z = -7; z <= 7; z += 1.6) stop(sS + z, dM + 2.6, 0.9, 'Shop');
+  const X = []; for (const z of sm ? [-20] : [-26, 27]) { X.push(['agac', dM + 1 - dF, z], ['lamba', din - 3.5 - dF, z * 0.8]); stop(s + z, dM + 1, 0.4, 'Tree'); } if (!sm) { X.push(['hava', dM + 1.6 - dF, 13.5], ['saksi', dM + 2 - dF, -14]); stop(s + 13.5, dM + 1.6, 0.6, 'Air'); stop(s - 14, dM + 2, 1, 'Planter'); }
   extras(cy, at(s, dF), L, X); totem(cy, grp, s - (sm ? 27 : 38), q.name, L);
 }
 
@@ -181,7 +181,7 @@ function plan(cy, rt) {
   // where to stop, announced the way the road does it; motorway signs are green
   const mot = (s) => rt.lay(rt.motw, s) > 0.5, early = (s, f) => { if (s > 30) put(s, f, -14); };
   for (const q of rt.stops) {
-    const g = mot(q.s), name = q.name && q.name.length > 2 ? q.name : g ? 'Dinlenme Tesisi' : 'Tesis';
+    const g = mot(q.s), name = q.name && q.name.length > 2 ? q.name : g ? 'Rest Area' : 'Services';
     if (q.kind === 'toll') { for (const [d, t] of [[2000, '2 km'], [1000, '1 km'], [500, '500 m']]) early(q.s - d, (s) => roadSign(cy, _g, s, SIGNS.toll(t), 3.6, 1.8)); early(q.s - 215, (s) => gantry(cy, _g, s, SIGNS.tollGantry())); }
     if (q.kind === 'rest') { for (const [d, t] of [[2000, '2 km'], [1000, '1 km'], [400, '400 m']]) early(q.s - d, (s) => roadSign(cy, _g, s, SIGNS.named(name, t, g), 3.4, 1.86)); early(q.s - 196, (s) => roadSign(cy, _g, s, SIGNS.restIn(g), 2.4, 1.5)); }
     if (q.kind === 'view') viewSigns(cy, () => _g, early, q);

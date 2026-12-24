@@ -18,15 +18,15 @@ async function get(url, as, { timeout = 20000, ...opt } = {}) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), timeout);
   try {
     const r = await fetch(url, { ...opt, signal: c.signal });
-    if (r.status === 429) throw new RouteError('limit', 'çok sık istek (429)');
-    if (!r.ok) throw new RouteError('http', 'sunucu yanıtı ' + r.status);
+    if (r.status === 429) throw new RouteError('limit', 'too many requests (429)');
+    if (!r.ok) throw new RouteError('http', 'server answered ' + r.status);
     if (as !== 'json') return await r[as]();
     const x = await r.text();
-    try { return JSON.parse(x); } catch { throw new RouteError('http', 'sunucu hata sayfası gönderdi: ' + x.replace(/<(style|title)[^]*?<\/\1>|<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)); }
+    try { return JSON.parse(x); } catch { throw new RouteError('http', 'server sent an error page: ' + x.replace(/<(style|title)[^]*?<\/\1>|<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)); }
   } catch (e) {
     if (e instanceof RouteError) throw e;
-    if (e.name === 'AbortError') throw new RouteError('timeout', 'yanıt gelmedi (' + timeout / 1000 + ' sn)');
-    throw new RouteError('network', e.message || 'bağlantı kurulamadı');
+    if (e.name === 'AbortError') throw new RouteError('timeout', 'no answer (' + timeout / 1000 + ' s)');
+    throw new RouteError('network', e.message || 'no connection');
   } finally { clearTimeout(t); }
 }
 export const getJson = (url, opt) => get(url, 'json', opt);
@@ -66,7 +66,7 @@ export async function fetchShape(from, to, via = []) {
   const at = (p) => p.map((v) => v.toFixed(5)).join(','), more = via.length ? `&continue_straight=true&bearings=;${via.map((v) => Math.round(v.deg) + ',30;').join('')}&radiuses=unlimited;${via.map(() => '35;').join('')}unlimited` : '';
   const d = await kept(`${OSRM}${[from, ...via.map((v) => v.at), to].map(at).join(';')}?overview=full&geometries=geojson&steps=true${more}`, 'json');
   const r = d.routes && d.routes[0];
-  if (!r || !r.geometry || r.geometry.coordinates.length < 2) throw new RouteError('empty', 'iki nokta arasında yol bulunamadı');
+  if (!r || !r.geometry || r.geometry.coordinates.length < 2) throw new RouteError('empty', 'no road between the two places');
   // what kind of road it is, from where on: { d: metres from the start, at, mot, toll, tunnel, ramp }
   const C = r.geometry.coordinates, kx = Math.cos(C[0][1] * Math.PI / 180), cum = new Float64Array(C.length), kinds = [], lanes = [], turns = []; let i = 0, last = '';
   for (let k = 1; k < C.length; k++) cum[k] = cum[k - 1] + Math.hypot((C[k][0] - C[k - 1][0]) * Math.cos(C[k][1] * Math.PI / 180), C[k][1] - C[k - 1][1]) * 111195; void kx;
@@ -82,7 +82,7 @@ export async function fetchShape(from, to, via = []) {
 // more, with a point on that road to be passed. side: the roads on the map, [{ cls, ramp, one, back, line }]
 export async function keepToMain(from, to, shape, side) {
   let left = 5; for (let round = 0; round < 2 && left > 0; round++) {
-    const V = detours(shape, side); if (!V.length) break; const had = shape.via || [], ask = async (A) => { left--; const v = [...had, ...A].sort((a, b) => a.d - b.d); try { const s = await fetchShape(from, to, v); if (s.dist > shape.dist * 1.05 + 350) return null; s.via = v; return s; } catch (e) { console.warn('ana yol', e); return null; } };
+    const V = detours(shape, side); if (!V.length) break; const had = shape.via || [], ask = async (A) => { left--; const v = [...had, ...A].sort((a, b) => a.d - b.d); try { const s = await fetchShape(from, to, v); if (s.dist > shape.dist * 1.05 + 350) return null; s.via = v; return s; } catch (e) { console.warn('main road', e); return null; } };
     const all = await ask(V); if (all) { shape = all; continue; } if (V.length === 1) break; const good = []; let best = null; for (const v of V) { if (left <= 0) break; const s = await ask([...good, v]); if (s) { good.push(v); best = s; } } if (!best) break; shape = best;
   } return shape;
 }
@@ -136,7 +136,7 @@ const ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary'])
 const LAYER = { sea: [0, 0], wood: [0, 1], town: [0, 2], farm: [1, 0], rock: [1, 1], water: [1, 2] }, CN = 256;      // which picture and colour channel holds what
 export async function fetchMap(coords, onStep, { z = 12, pad = 1500, areas = true, mainOnly = false } = {}) {
   let tj; try { tj = await getJson(FREEMAP); localStorage.setItem('fd-freemap', JSON.stringify(tj.tiles)); } catch (e) { let t = null; try { t = JSON.parse(localStorage.getItem('fd-freemap')); } catch { /* none */ } if (!t) throw e; tj = { tiles: t }; }
-  const tpl = tj.tiles && tj.tiles[0]; if (!tpl) throw new RouteError('empty', 'karo adresi yok');
+  const tpl = tj.tiles && tj.tiles[0]; if (!tpl) throw new RouteError('empty', 'no tile address');
   const out = { tunnels: [], bridges: [], places: [], roads: [], side: [], areas: [], bytes: 0, tiles: 0, server: 'OpenFreeMap' }, seen = new Set();
   // roads within reach of the route, for the scenery of junctions: cut off where the tile ends, or neighbours would repeat them
   const sp = plane(...coords[Math.floor(coords.length / 2)]), SG = new Set(); if (mainOnly) for (const q of resample(coords.map(sp.to), 150)) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) SG.add((Math.floor(q[0] / 300) + i) + ',' + (Math.floor(q[1] / 300) + j));
@@ -154,7 +154,7 @@ export async function fetchMap(coords, onStep, { z = 12, pad = 1500, areas = tru
       for (const f of L.features) {
         const p = f.props;
         if (L.name === 'transportation') { if (mainOnly && ROADS.has(p.class) && f.type === 2) for (const r of f.rings) addSide(p, r, L.extent, ll); if (ROADS.has(p.class) && !p.ramp && (!mainOnly || p.class === 'motorway' || p.class === 'trunk')) for (const r of f.rings) out.roads.push({ cls: p.class, one: p.oneway === 1, line: r.map(ll) }); if (ROADS.has(p.class) && (p.brunnel === 'tunnel' || p.brunnel === 'bridge')) for (const r of f.rings) out[p.brunnel + 's'].push({ line: r.map(ll) }); }
-        else if (L.name === 'place') { const n = p['name:tr'] || p.name; if (n && ['city', 'town', 'village', 'suburb', 'hamlet'].includes(p.class)) { const at = ll(f.rings[0][0]), k = n + at.map((v) => v.toFixed(2)); if (!seen.has(k)) { seen.add(k); out.places.push({ name: n, kind: p.class, at }); } } }
+        else if (L.name === 'place') { const n = p['name:latin'] || p.name; if (n && ['city', 'town', 'village', 'suburb', 'hamlet'].includes(p.class)) { const at = ll(f.rings[0][0]), k = n + at.map((v) => v.toFixed(2)); if (!seen.has(k)) { seen.add(k); out.places.push({ name: n, kind: p.class, at }); } } }
         else {
           const kind = L.name === 'water' ? (p.class === 'ocean' ? 'sea' : p.class === 'swimming_pool' ? null : 'water') : L.name === 'landuse' ? (['residential', 'commercial', 'industrial', 'retail', 'suburb', 'quarter', 'neighbourhood'].includes(p.class) ? 'town' : null) : { wood: 'wood', forest: 'wood', farmland: 'farm', grass: 'grass', rock: 'rock', sand: 'sand', wetland: 'water', ice: 'ice' }[p.class] || null;
           if (kind && LAYER[kind] && f.type === 3) { const [q, ch] = LAYER[kind], g = pic[q]; g.fillStyle = ['#f00', '#0f0', '#00f'][ch]; g.beginPath(); for (const r of f.rings) { r.forEach(([a, b], i) => (i ? g.lineTo(a / L.extent * CN, b / L.extent * CN) : g.moveTo(a / L.extent * CN, b / L.extent * CN))); g.closePath(); } g.fill('evenodd'); }
@@ -190,7 +190,7 @@ export async function fetchHeights(pts, onStep) {
   for (let i = 0; i < pts.length; i += 100) {
     const p = pts.slice(i, i + 100), url = `${ELEV}?latitude=${p.map((q) => q[1].toFixed(5)).join(',')}&longitude=${p.map((q) => q[0].toFixed(5)).join(',')}`;
     let d; try { d = await getJson(url); } catch (e) { if (e.kind !== 'limit') throw e; await wait(5000); d = await getJson(url); }
-    if (!Array.isArray(d.elevation) || d.elevation.length !== p.length) throw new RouteError('empty', 'yükseklik listesi eksik');
+    if (!Array.isArray(d.elevation) || d.elevation.length !== p.length) throw new RouteError('empty', 'height list incomplete');
     out.push(...d.elevation); onStep?.(out.length / pts.length);
     if (i + 100 < pts.length) await wait(250);
   }
@@ -229,12 +229,19 @@ export function describe(XY, step, H, hStep) {
 // [{ name, where, at: [lon, lat] }], the biggest first
 export async function findPlace(q) {
   q = q.trim(); if (q.length < 2) return [];
+  // names in English, and what the player's own language calls a place (Selanik finds Thessaloniki)
+  const own = (navigator.language || 'en').slice(0, 2).toLowerCase(), langs = [...new Set(['en', own, ...(/[ğışĞİŞ]/.test(q) ? ['tr'] : [])])];
+  const home = langs.includes('tr') && own !== 'tr' ? 'TR' : (navigator.language || '').slice(3, 5).toUpperCase() || { tr: 'TR', it: 'IT', fr: 'FR', de: 'DE', es: 'ES', pt: 'PT', pl: 'PL', el: 'GR' }[own];
   try {
-    const d = await getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=tr&format=json`, { timeout: 9000 }), R = (d.results || []).filter((r) => r.country_code === 'TR').concat((d.results || []).filter((r) => r.country_code !== 'TR'));
-    if (R.length) return R.map((r) => ({ name: r.name, where: [r.admin2 !== r.name && r.admin2, r.admin1 !== r.name && r.admin1, r.country_code !== 'TR' && r.country].filter(Boolean).join(', '), at: [r.longitude, r.latitude] }));
+    const A = await Promise.allSettled(langs.map((l) => getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=${q.length < 6 ? 60 : 20}&language=${l}&format=json`, { timeout: 9000 })));
+    if (A.every((a) => a.status === 'rejected')) throw A[0].reason;
+    const M = new Map(), fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').toLowerCase(), f = fold(q.split(',')[0].trim());
+    A.forEach((a, k) => (a.value?.results || []).forEach((r, i) => { const o = M.get(r.id) || { r, at: i + k * 0.1, hit: 0 }; if (fold(r.name) === f) o.hit = Math.max(o.hit, Math.log10(10 + (r.population || 0)) + (r.name.toLowerCase() === q.toLowerCase() ? 0.5 : 0) + (r.country_code === home ? 1.5 : 0)); o.at = Math.min(o.at, i + k * 0.1); M.set(r.id, o); }));
+    const R = [...M.values()].sort((a, b) => (b.hit - a.hit) || (a.at - b.at)).slice(0, 8);
+    if (R.length) return R.map(({ r }) => ({ name: r.name, where: [r.admin2 !== r.name && r.admin2, r.admin1 !== r.name && r.admin1, r.country].filter(Boolean).join(', '), cc: r.country_code, at: [r.longitude, r.latitude] }));
   } catch (e) { if (e.kind !== 'network' && e.kind !== 'http' && e.kind !== 'timeout' && e.kind !== 'limit') throw e; }
-  const d = await getJson(`https://photon.komoot.io/api/?limit=8&lat=39&lon=33&q=${encodeURIComponent(q)}`, { timeout: 9000 });
-  return (d.features || []).map((f) => ({ name: f.properties.name, where: [f.properties.county, f.properties.state, f.properties.countrycode !== 'TR' && f.properties.country].filter(Boolean).join(', '), at: f.geometry.coordinates })).filter((r) => r.name);
+  const d = await getJson(`https://photon.komoot.io/api/?limit=8&lang=en&q=${encodeURIComponent(q)}`, { timeout: 9000 });
+  return (d.features || []).map((f) => ({ name: f.properties.name, where: [f.properties.county, f.properties.state, f.properties.country].filter(Boolean).join(', '), cc: f.properties.countrycode, at: f.geometry.coordinates })).filter((r) => r.name);
 }
 // ---------------------------------------------------------------- places to stop at
 // [{ kind: 'toll' | 'gantry' | 'rest' | 'fuel', name, at }] near the road. Overpass knows them all in one small answer; when it
@@ -258,10 +265,10 @@ export async function fetchStops(coords, onStep) {
       return save(out);
     } catch { /* the next one */ }
   }
-  const tpl = JSON.parse(localStorage.getItem('fd-freemap') || 'null')?.[0]; if (!tpl) throw new RouteError('network', 'tesis bilgisi alınamadı');
+  const tpl = JSON.parse(localStorage.getItem('fd-freemap') || 'null')?.[0]; if (!tpl) throw new RouteError('network', 'no data on stops');
   await pool(tilesAlong(coords, 14, 160), 6, async ([x, y]) => {
     const buf = await get(tpl.replace('{z}', 14).replace('{x}', x).replace('{y}', y), 'arrayBuffer');
-    for (const L of readTile(buf, ['poi'])) for (const f of L.features) { const p = f.props, k = p.subclass === 'toll_booth' || p.class === 'toll_booth' ? 'toll' : p.class === 'fuel' || p.subclass === 'fuel' ? 'fuel' : null, g = f.rings[0]?.[0]; if (k && g) out.push({ kind: k, name: p['name:tr'] || p.name || '', at: [unX(x + g[0] / L.extent, 14), unY(y + g[1] / L.extent, 14)] }); }
+    for (const L of readTile(buf, ['poi'])) for (const f of L.features) { const p = f.props, k = p.subclass === 'toll_booth' || p.class === 'toll_booth' ? 'toll' : p.class === 'fuel' || p.subclass === 'fuel' ? 'fuel' : null, g = f.rings[0]?.[0]; if (k && g) out.push({ kind: k, name: p['name:latin'] || p.name || '', at: [unX(x + g[0] / L.extent, 14), unY(y + g[1] / L.extent, 14)] }); }
   }, onStep);
   return save(out);
 }
@@ -292,14 +299,14 @@ async function cityTile(out, x, y) {
       for (const f of L.features) {
         const p = f.props;
         if (L.name === 'transportation') { if (f.type === 2 && STREETS.has(p.class) && !(p.class === 'service' && p.service) && p.access !== false) for (const r of f.rings) for (const part of clipLine(r, E)) out.lines.push({ cls: p.class, ramp: !!p.ramp, one: p.oneway === 1, back: p.oneway === -1, br: p.brunnel === 'bridge', tun: p.brunnel === 'tunnel', city: true, line: part.map(ll) }); }
-        else if (L.name === 'transportation_name') { const n = p['name:tr'] || p.name; if (n && f.type === 2) for (const r of f.rings) out.names.push({ name: n, line: r.map(ll) }); }
+        else if (L.name === 'transportation_name') { const n = p['name:latin'] || p.name; if (n && f.type === 2) for (const r of f.rings) out.names.push({ name: n, line: r.map(ll) }); }
         else if (L.name === 'park' || L.name === 'landcover' || L.name === 'landuse') {      // what the ground between the houses is: red lawns, parks and woods; green schools, hospitals and the like; blue works, half blue shops and offices
           const c = L.name === 'park' || (L.name === 'landcover' && ['grass', 'wood', 'forest'].includes(p.class)) || p.class === 'cemetery' || p.class === 'playground' || p.class === 'pitch' ? '#f00' : ['school', 'university', 'college', 'hospital', 'kindergarten', 'stadium'].includes(p.class) ? '#0f0' : p.class === 'industrial' ? '#00f' : p.class === 'commercial' || p.class === 'retail' ? '#000080' : null; if (!c || f.type !== 3) continue;
           gg.fillStyle = c; gg.beginPath(); for (const r of f.rings) { r.forEach(([a, b], i) => (i ? gg.lineTo(a / E * GN, b / E * GN) : gg.moveTo(a / E * GN, b / E * GN))); gg.closePath(); } gg.fill('evenodd');
         }
-        else if (L.name === 'poi') { const g = f.rings[0]?.[0], kd = p.class === 'fuel' || p.subclass === 'fuel' ? 'fuel' : p.class === 'place_of_worship' ? 'cami' : p.class === 'school' || p.class === 'college' ? 'okul' : p.class === 'hospital' ? 'hastane' : p.subclass === 'mall' || p.subclass === 'department_store' ? 'avm' : p.subclass === 'supermarket' ? 'market' : p.class === 'shop' || p.class === 'clothing_store' ? 'dukkan' : null; if (g && kd && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) (kd === 'fuel' ? out.fuel : out.pois).push({ kind: kd, name: p['name:tr'] || p.name || '', at: ll(g) });
-          const sn = p['name:tr'] || p.name || '', sk = sightOf(p, sn); if (sk && g && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) out.sights.push({ kind: sk, name: sn, at: ll(g) });
-          const c = tradeOf(p.class, p.subclass), nm = c && tidy(p['name:tr'] || p.name || p['name:latin']); if (nm && nm.length > 1 && g && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) out.biz.push({ c, name: nm, at: ll(g), rank: p.rank || 99 }); }
+        else if (L.name === 'poi') { const g = f.rings[0]?.[0], kd = p.class === 'fuel' || p.subclass === 'fuel' ? 'fuel' : p.class === 'place_of_worship' ? 'cami' : p.class === 'school' || p.class === 'college' ? 'okul' : p.class === 'hospital' ? 'hastane' : p.subclass === 'mall' || p.subclass === 'department_store' ? 'avm' : p.subclass === 'supermarket' ? 'market' : p.class === 'shop' || p.class === 'clothing_store' ? 'dukkan' : null; if (g && kd && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) (kd === 'fuel' ? out.fuel : out.pois).push({ kind: kd, name: p['name:latin'] || p.name || '', at: ll(g) });
+          const sn = p['name:latin'] || p.name || '', sk = sightOf(p, sn); if (sk && g && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) out.sights.push({ kind: sk, name: sn, at: ll(g) });
+          const c = tradeOf(p.class, p.subclass), nm = c && tidy(p['name:latin'] || p.name); if (nm && nm.length > 1 && g && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E) out.biz.push({ c, name: nm, at: ll(g), rank: p.rank || 99 }); }
         else if (f.type === 3 && !p.hide_3d) {
           const A = (r) => { let s = 0; for (let i = 0; i < r.length - 1; i++) s += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return s / 2; }; let sg = 0;
           for (const r of f.rings) { const a = A(r); if (!sg) sg = Math.sign(a); if (Math.sign(a) !== sg || r.length < 4) continue; let cx = 0, cy = 0; for (let i = 0; i < r.length - 1; i++) { cx += r[i][0]; cy += r[i][1]; } cx /= r.length - 1; cy /= r.length - 1; if (cx < 0 || cx >= E || cy < 0 || cy >= E) continue; out.buildings.push({ h: p.render_height ?? 5, y0: p.render_min_height || 0, ring: r.slice(0, -1).map(ll) }); }      // each building belongs to the tile its middle lies in
@@ -322,7 +329,7 @@ export async function fetchRoadside(coords, city, onStep) {
   const found = [], far = 85 / m; let stop = false; const over = setTimeout(() => { stop = true; }, 14000);
   await pool(W, 7, async ([x, y]) => {
     const P = at.get(x + '/' + y); if (!P || stop) return; let buf; try { buf = await kept(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y), 'arrayBuffer', { timeout: 8000 }); } catch { return; } let n = 0;
-    for (const L of readTile(buf, ['poi'])) for (const f of L.features) { const p = f.props, c = tradeOf(p.class, p.subclass), g = f.rings[0]?.[0]; if (!c || !roadside(c) || !g || !(p['name:tr'] || p.name)) continue; const u = x + g[0] / L.extent, v = y + g[1] / L.extent; if (u < x || v < y || u >= x + 1 || v >= y + 1) continue; if (P.some((q) => Math.hypot(q[0] - u, q[1] - v) < far)) n++; }
+    for (const L of readTile(buf, ['poi'])) for (const f of L.features) { const p = f.props, c = tradeOf(p.class, p.subclass), g = f.rings[0]?.[0]; if (!c || !roadside(c) || !g || !(p['name:latin'] || p.name)) continue; const u = x + g[0] / L.extent, v = y + g[1] / L.extent; if (u < x || v < y || u >= x + 1 || v >= y + 1) continue; if (P.some((q) => Math.hypot(q[0] - u, q[1] - v) < far)) n++; }
     if (n) found.push([x, y, n]);
   }, onStep); clearTimeout(over);
   if (!found.length) return city; found.sort((a, b) => b[2] - a[2]);
@@ -340,7 +347,7 @@ export async function fetchSurface(city, onStep) {
     try {
       const img = await createImageBitmap(await kept(`${SURFACE}12/${k}.webp`, 'blob', { timeout: 12000 }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, N, N); img.close?.();
       const d = g.getImageData(0, 0, N, N).data, h = new Float32Array(N * N); for (let i = 0; i < h.length; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768; T.set(k, h);
-    } catch (e) { console.warn('yüzey', e); }
+    } catch (e) { console.warn('surface', e); }
   }, onStep);
   return T.size ? (X, Y) => { const i = Math.floor(X / N), j = Math.floor(Y / N), t = T.get(i + '/' + j); return t ? t[(Y - j * N) * N + X - i * N] : NaN; } : null;
 }

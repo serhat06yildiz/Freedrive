@@ -5,16 +5,16 @@ import { loadModel, loadLevels } from './glb.js';
 // ---------------------------------------------------------------- present-day traffic
 // Our own designs and names, one per everyday class. They exist only as traffic models (src/car3_modern.py.txt builds them).
 export const MODERN = {
-  kirlangic: { id: 'kirlangic', name: 'Kırlangıç', cls: 'küçük hatchback', wheels: { f: 1.29, r: -1.27, R: 0.325, track: 0.762 }, phys: { m: 1120 }, front: 2.075, rear: -1.955, wid: 1.744, glass: { roof: 1.472 } },
+  kirlangic: { id: 'kirlangic', name: 'Kırlangıç', cls: 'small hatchback', wheels: { f: 1.29, r: -1.27, R: 0.325, track: 0.762 }, phys: { m: 1120 }, front: 2.075, rear: -1.955, wid: 1.744, glass: { roof: 1.472 } },
   turna: { id: 'turna', name: 'Turna', cls: 'sedan', wheels: { f: 1.39, r: -1.32, R: 0.335, track: 0.785 }, phys: { m: 1390 }, front: 2.295, rear: -2.395, wid: 1.8, glass: { roof: 1.446 } },
-  toygar: { id: 'toygar', name: 'Toygar', cls: 'station', wheels: { f: 1.42, r: -1.38, R: 0.34, track: 0.79 }, phys: { m: 1520 }, front: 2.305, rear: -2.395, wid: 1.816, glass: { roof: 1.488 } },
-  keklik: { id: 'keklik', name: 'Keklik', cls: 'küçük SUV', wheels: { f: 1.33, r: -1.28, R: 0.35, track: 0.778 }, phys: { m: 1340 }, front: 2.14, rear: -2.105, wid: 1.78, glass: { roof: 1.612 } },
-  balaban: { id: 'balaban', name: 'Balaban', cls: 'yedi kişilik SUV', wheels: { f: 1.45, r: -1.39, R: 0.375, track: 0.812 }, phys: { m: 1880 }, front: 2.29, rear: -2.385, wid: 1.86, glass: { roof: 1.735 } },
-  meltem: { id: 'meltem', name: 'Meltem E', cls: 'elektrikli', wheels: { f: 1.46, r: -1.44, R: 0.35, track: 0.8 }, phys: { m: 1920 }, front: 2.31, rear: -2.375, wid: 1.85, glass: { roof: 1.44 } },
-  leylek: { id: 'leylek', name: 'Leylek', cls: 'hafif ticari', wheels: { f: 1.38, r: -1.36, R: 0.325, track: 0.775 }, phys: { m: 1450 }, front: 2.17, rear: -2.225, wid: 1.8, glass: { roof: 1.845 } },
-  lodos: { id: 'lodos', name: 'Lodos', cls: 'çift kabin pikap', wheels: { f: 1.62, r: -1.5, R: 0.39, track: 0.8 }, phys: { m: 2100 }, front: 2.445, rear: -2.785, wid: 1.824, glass: { roof: 1.785 } },
-  turac: { id: 'turac', name: 'Turaç', cls: 'panelvan', wheels: { f: 1.9, r: -1.76, R: 0.35, track: 0.855 }, phys: { m: 2300 }, front: 2.765, rear: -2.87, wid: 1.99, glass: { roof: 2.44 } },
-  turacm: { id: 'turacm', name: 'Turaç minibüs', cls: 'minibüs', wheels: { f: 1.9, r: -1.76, R: 0.35, track: 0.855 }, phys: { m: 3100 }, front: 2.765, rear: -2.87, wid: 1.99, glass: { roof: 2.44 } },
+  toygar: { id: 'toygar', name: 'Toygar', cls: 'estate', wheels: { f: 1.42, r: -1.38, R: 0.34, track: 0.79 }, phys: { m: 1520 }, front: 2.305, rear: -2.395, wid: 1.816, glass: { roof: 1.488 } },
+  keklik: { id: 'keklik', name: 'Keklik', cls: 'small SUV', wheels: { f: 1.33, r: -1.28, R: 0.35, track: 0.778 }, phys: { m: 1340 }, front: 2.14, rear: -2.105, wid: 1.78, glass: { roof: 1.612 } },
+  balaban: { id: 'balaban', name: 'Balaban', cls: 'seven-seat SUV', wheels: { f: 1.45, r: -1.39, R: 0.375, track: 0.812 }, phys: { m: 1880 }, front: 2.29, rear: -2.385, wid: 1.86, glass: { roof: 1.735 } },
+  meltem: { id: 'meltem', name: 'Meltem E', cls: 'electric', wheels: { f: 1.46, r: -1.44, R: 0.35, track: 0.8 }, phys: { m: 1920 }, front: 2.31, rear: -2.375, wid: 1.85, glass: { roof: 1.44 } },
+  leylek: { id: 'leylek', name: 'Leylek', cls: 'small van', wheels: { f: 1.38, r: -1.36, R: 0.325, track: 0.775 }, phys: { m: 1450 }, front: 2.17, rear: -2.225, wid: 1.8, glass: { roof: 1.845 } },
+  lodos: { id: 'lodos', name: 'Lodos', cls: 'double-cab pickup', wheels: { f: 1.62, r: -1.5, R: 0.39, track: 0.8 }, phys: { m: 2100 }, front: 2.445, rear: -2.785, wid: 1.824, glass: { roof: 1.785 } },
+  turac: { id: 'turac', name: 'Turaç', cls: 'panel van', wheels: { f: 1.9, r: -1.76, R: 0.35, track: 0.855 }, phys: { m: 2300 }, front: 2.765, rear: -2.87, wid: 1.99, glass: { roof: 2.44 } },
+  turacm: { id: 'turacm', name: 'Turaç minibus', cls: 'minibus', wheels: { f: 1.9, r: -1.76, R: 0.35, track: 0.855 }, phys: { m: 3100 }, front: 2.765, rear: -2.87, wid: 1.99, glass: { roof: 2.44 } },
 };
 // how often each class turns up on the road, and what it is usually painted
 const MIX = ['turna', 'kirlangic', 'keklik', 'turna', 'leylek', 'balaban', 'meltem', 'kirlangic', 'toygar', 'keklik', 'turna', 'lodos', 'kirlangic', 'balaban', 'leylek', 'meltem', 'keklik', 'turna', 'old', 'kirlangic', 'old', 'toygar', 'keklik', 'old'];

@@ -51,7 +51,7 @@ export class Route {
     const c = shape.coords, mid = c[Math.floor(c.length / 2)]; this.pl = plane(mid[0], mid[1]);
     this.city = map?.city ? new City(this, map.city) : null; this._line(c); this._lanes(shape); this._ends(); this._kinds(shape); this.others = layLines(this, [...(map?.side || []), ...(map?.city?.lines || [])]); this._lg = null; this.gaps = medianGaps(this, map?.city?.lines || []); this._heights(); this._features(); this._stops(stops); layHeights(this); this._index();
     if (this.city) { this.city.finish(); this.city.raw.lines = this.city.raw.names = this.city.raw.buildings = null; }
-    this.title = from.name + ' → ' + to.name;
+    this.title = from.name + ' to ' + to.name;
   }
   // What the country is like at a place: humid north, Mediterranean or dry plateau, and four slowly changing numbers (-1..1)
   // that decide which soil, which rock, how green and which plants. A long road leads through all of it.

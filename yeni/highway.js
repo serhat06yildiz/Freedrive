@@ -19,7 +19,7 @@ export function canvasTex(key, w, h, draw) {
   texCache.set(key, t);
   return t;
 }
-const FONT = (px, w = 700) => `${w} ${px}px "Helvetica Neue", Arial, sans-serif`;
+const FONT = (px, w = 700) => `${w} ${px}px Overpass, "Helvetica Neue", Arial, sans-serif`;
 function rounded(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function panel(g, w, h, bg) {
   g.fillStyle = '#e9ecef'; rounded(g, 0, 0, w, h, 26); g.fill();
@@ -50,47 +50,47 @@ export function cutleryIcon(g, x, y, s) {
 }
 // [lines], colour; lines: [text, size, y]
 export function signTex(key, w, h, bg, draw) { return canvasTex('sign:' + key, w, h, (g) => { panel(g, w, h, bg); draw(g, w, h); }); }
-export const text = (g, t, x, y, px, align = 'center', col = '#fff', wgt = 700) => { g.fillStyle = col; g.font = FONT(px, wgt); g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y); };
+export const text = (g, t, x, y, px, align = 'center', col = '#fff', wgt = 700, room = 0) => { g.fillStyle = col; g.font = FONT(px, wgt); if (room) { const m = g.measureText(t).width; if (m > room) g.font = FONT(px * room / m, wgt); } g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y); };
 
 export const SIGNS = {
   toll: (dist) => signTex('toll' + dist, 768, 384, GREEN, (g, w, h) => {
-    text(g, 'GİŞELER', w / 2 - 40, 120, 104);
-    g.fillStyle = '#fff'; rounded(g, w - 210, 70, 150, 100, 14); g.fill(); text(g, 'HGS', w - 135, 121, 58, 'center', GREEN, 800);
+    text(g, 'TOLL', w / 2 - 40, 120, 104);
+    g.fillStyle = '#fff'; rounded(g, w - 210, 70, 150, 100, 14); g.fill(); text(g, 'TAG', w - 135, 121, 58, 'center', GREEN, 800);
     text(g, dist, w / 2, 268, 124);
   }),
   tollGantry: () => signTex('tollgantry', 1536, 320, GREEN, (g, w, h) => {
-    text(g, 'GİŞELER  200 m', w / 2, 100, 96);
-    for (let i = 0; i < 3; i++) { const x = w * (0.22 + i * 0.28); g.fillStyle = '#fff'; rounded(g, x - 105, 170, 210, 100, 14); g.fill(); text(g, 'HGS', x, 222, 64, 'center', GREEN, 800); g.beginPath(); g.moveTo(x - 22, 286); g.lineTo(x + 22, 286); g.lineTo(x, 306); g.fill(); }
+    text(g, 'TOLL  200 m', w / 2, 100, 96);
+    for (let i = 0; i < 3; i++) { const x = w * (0.22 + i * 0.28); g.fillStyle = '#fff'; rounded(g, x - 105, 170, 210, 100, 14); g.fill(); text(g, 'TAG', x, 222, 64, 'center', GREEN, 800); g.beginPath(); g.moveTo(x - 22, 286); g.lineTo(x + 22, 286); g.lineTo(x, 306); g.fill(); }
   }),
   // fork: left destination with a left arrow, right destination with a right arrow
   fork: (N, wide) => signTex('fork' + N.left + N.right + wide, wide ? 1536 : 768, wide ? 320 : 384, BLUE, (g, w, h) => {
     const arrow = (x, y, sz, dir) => { g.save(); g.translate(x, y); g.scale(dir * sz, sz); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-40, 0); g.lineTo(0, -30); g.lineTo(0, -12); g.lineTo(40, -12); g.lineTo(40, 12); g.lineTo(0, 12); g.lineTo(0, 30); g.closePath(); g.fill(); g.restore(); };
     if (wide) {
-      arrow(110, h / 2, 1.6, 1); text(g, N.left.toUpperCase(), 200, h / 2 - 34, 78, 'left'); text(g, N.kmL + ' km', 200, h / 2 + 50, 60, 'left');
-      arrow(w - 110, h / 2, 1.6, -1); text(g, N.right.toUpperCase(), w - 200, h / 2 - 34, 78, 'right'); text(g, N.kmR + ' km', w - 200, h / 2 + 50, 60, 'right');
+      arrow(110, h / 2, 1.6, 1); text(g, N.left.toLocaleUpperCase('tr'), 200, h / 2 - 34, 78, 'left', '#fff', 700, w / 2 - 225); text(g, N.kmL + ' km', 200, h / 2 + 50, 60, 'left');
+      arrow(w - 110, h / 2, 1.6, -1); text(g, N.right.toLocaleUpperCase('tr'), w - 200, h / 2 - 34, 78, 'right', '#fff', 700, w / 2 - 225); text(g, N.kmR + ' km', w - 200, h / 2 + 50, 60, 'right');
       g.fillStyle = '#fff'; g.fillRect(w / 2 - 4, 40, 8, h - 80);
     } else {
-      arrow(90, 120, 1.1, 1); text(g, N.left.toUpperCase(), 160, 120, 64, 'left'); text(g, String(N.kmL), w - 60, 120, 58, 'right');
-      arrow(90, 268, 1.1, -1); text(g, N.right.toUpperCase(), 160, 268, 64, 'left'); text(g, String(N.kmR), w - 60, 268, 58, 'right');
+      arrow(90, 120, 1.1, 1); text(g, N.left.toLocaleUpperCase('tr'), 160, 120, 64, 'left', '#fff', 700, w - 320); text(g, String(N.kmL), w - 60, 120, 58, 'right');
+      arrow(90, 268, 1.1, -1); text(g, N.right.toLocaleUpperCase('tr'), 160, 268, 64, 'left', '#fff', 700, w - 320); text(g, String(N.kmR), w - 60, 268, 58, 'right');
       g.fillStyle = '#fff'; g.fillRect(40, h / 2 - 3, w - 80, 6);
     }
   }),
-  motorway: () => signTex('mw', 512, 512, GREEN, (g, w, h) => { motorwayIcon(g, w / 2, 210, 2.2, false); text(g, 'OTOYOL', w / 2, 420, 80); }),
-  motorwayEnd: (dist) => signTex('mwend' + dist, 640, 512, GREEN, (g, w, h) => { motorwayIcon(g, w / 2, 190, 1.9, true); text(g, dist ? 'OTOYOL SONU' : 'OTOYOL SONU', w / 2, 370, 70); if (dist) text(g, dist, w / 2, 450, 62); }),
+  motorway: () => signTex('mw', 512, 512, GREEN, (g, w, h) => { motorwayIcon(g, w / 2, 210, 2.2, false); text(g, 'MOTORWAY', w / 2, 415, 72); }),
+  motorwayEnd: (dist) => signTex('mwend' + dist, 640, 512, GREEN, (g, w, h) => { motorwayIcon(g, w / 2, 190, 1.9, true); text(g, 'MOTORWAY ENDS', w / 2, 370, 60); if (dist) text(g, dist, w / 2, 450, 62); }),
   rest: (dist, green) => signTex('rest' + dist + green, 768, 420, green ? GREEN : BLUE, (g, w, h) => {
-    text(g, 'DİNLENME TESİSİ', w / 2, 92, 74);
+    text(g, 'REST AREA', w / 2, 92, 74);
     g.fillStyle = '#fff'; for (let i = 0; i < 3; i++) { rounded(g, 120 + i * 190, 150, 150, 150, 16); g.stroke(); }
     fuelIcon(g, 195, 225, 1.25); cutleryIcon(g, 385, 228, 1.2);
     g.fillStyle = '#fff'; g.font = FONT(64, 800); g.textAlign = 'center'; g.fillText('WC', 575, 228);
     text(g, dist, w / 2, 360, 72);
   }),
   restIn: (green) => signTex('restin' + green, 512, 320, green ? GREEN : BLUE, (g, w, h) => {
-    text(g, 'TESİS', w / 2 - 40, 110, 92);
+    text(g, 'SERVICES', 52, 110, 66, 'left');
     g.save(); g.translate(w - 110, 120); g.rotate(Math.PI * 0.75); g.fillStyle = '#fff'; g.fillRect(-10, -50, 20, 70); g.beginPath(); g.moveTo(-36, -40); g.lineTo(36, -40); g.lineTo(0, -82); g.fill(); g.restore();
-    text(g, 'AKARYAKIT · MARKET', w / 2, 240, 40);
+    text(g, 'FUEL, SHOP', 52, 232, 44, 'left');
   }),
   fuel: (dist) => signTex('fuel' + dist, 512, 420, BLUE, (g, w, h) => { fuelIcon(g, w / 2, 160, 2.2); text(g, dist, w / 2, 350, 76); }),
-  hgsFree: () => signTex('hgsfree', 1536, 320, GREEN, (g, w, h) => { g.fillStyle = '#fff'; rounded(g, 90, 80, 300, 160, 22); g.fill(); text(g, 'HGS', 240, 164, 104, 'center', GREEN, 800); text(g, 'SERBEST GEÇİŞ', w / 2 + 190, 164, 104); }),
+  hgsFree: () => signTex('hgsfree', 1536, 320, GREEN, (g, w, h) => { g.fillStyle = '#fff'; rounded(g, 90, 80, 300, 160, 22); g.fill(); text(g, 'TAG', 240, 164, 104, 'center', GREEN, 800); text(g, 'FREE FLOW', w / 2 + 190, 164, 104); }),
   named: (n, dist, green) => signTex('named' + n + dist + green, 768, 420, green ? GREEN : BLUE, (g, w, h) => { fuelIcon(g, 150, 130, 1.35); cutleryIcon(g, 330, 133, 1.3); text(g, 'WC', 520, 133, 84); let p = 66; g.font = FONT(p); while (p > 30 && g.measureText(n).width > w - 70) { p -= 3; g.font = FONT(p); } text(g, n, w / 2, 262, p); text(g, dist, w / 2, 360, 66); }),
   speed: (v) => canvasTex('speed' + v, 256, 256, (g, w, h) => {
     g.fillStyle = '#fff'; g.beginPath(); g.arc(128, 128, 124, 0, 7); g.fill();
@@ -227,14 +227,14 @@ function drawScreen(t, state) {
   const g = t.userData.c.getContext('2d');
   g.fillStyle = '#05070a'; g.fillRect(0, 0, 256, 160);
   if (state === 'idle') {
-    g.fillStyle = '#0d6b3c'; g.fillRect(0, 0, 256, 44); text(g, 'HGS', 128, 24, 34);
-    text(g, 'YAVAŞLAYINIZ', 128, 86, 26, 'center', '#ffd24a');
-    text(g, 'ŞERİT AÇIK', 128, 128, 22, 'center', '#7dff9a', 600);
+    g.fillStyle = '#0d6b3c'; g.fillRect(0, 0, 256, 44); text(g, 'TAG', 128, 24, 34);
+    text(g, 'SLOW DOWN', 128, 86, 26, 'center', '#ffd24a');
+    text(g, 'LANE OPEN', 128, 128, 22, 'center', '#7dff9a', 600);
   } else {
     const cls = state.split(':')[1];
-    text(g, 'ARAÇ SINIFI', 128, 24, 24, 'center', '#ffd24a');
+    text(g, 'VEHICLE CLASS', 128, 24, 24, 'center', '#ffd24a');
     text(g, cls, 128, 76, 64, 'center', '#ffffff', 800);
-    g.fillStyle = '#0d6b3c'; g.fillRect(0, 112, 256, 48); text(g, 'HGS ✓  İYİ YOLCULUKLAR', 128, 136, 19);
+    g.fillStyle = '#0d6b3c'; g.fillRect(0, 112, 256, 48); text(g, 'PAID ✓  GOOD TRIP', 128, 136, 19);
   }
   t.needsUpdate = true;
 }
@@ -256,15 +256,15 @@ export function buildPlaza(cy, grp, sT) {
     for (const z of [-L, L]) for (let k = 0; k < 4; k++) B.box(k % 2 ? m.black : m.yellow, wI + 0.02, 0.26, 0.25, x, 0.13, z + (z > 0 ? -0.125 - k * 0.25 : 0.125 + k * 0.25));
     for (const z of [-L + 1.2, L - 1.2]) B.box(m.steel, 0.42, H, 0.42, x, H / 2, z);
     if (Math.abs(x) < mh + 3.5 * 6 - 0.1) { B.box(m.glassLit, Math.min(wI, 1.2), 2.4, 2.8, x, 1.44, 0); B.box(m.canopy, Math.min(wI, 1.2) + 0.2, 0.18, 3.0, x, 2.73, 0); }
-    for (let z = -L; z <= L; z += 1.5) { const p = cy.at(sT + z, x); statics.push({ x: p[0], z: p[2], r: x === 0 ? mh : 0.47, name: 'Gişe' }); }
+    for (let z = -L; z <= L; z += 1.5) { const p = cy.at(sT + z, x); statics.push({ x: p[0], z: p[2], r: x === 0 ? mh : 0.47, name: 'Toll booth' }); }
   }
   B.flush(o);
   // fascia: GİŞELER / HGS lane labels, front and back
   const fasc = canvasTex('fascia' + mh.toFixed(2), 2048, 64, (g, w, h) => {
     g.fillStyle = '#0d6b3c'; g.fillRect(0, 0, w, h);
     const X = (x) => (x / (2 * E + 1) + 0.5) * w;
-    for (const x of lanesX) { g.fillStyle = '#fff'; rounded(g, X(x) - 30, 10, 60, 44, 6); g.fill(); text(g, 'HGS', X(x), 33, 22, 'center', '#0d6b3c', 800); }
-    g.fillStyle = '#0d6b3c'; g.fillRect(X(-mh - 0.2), 0, X(mh + 0.2) - X(-mh - 0.2), h); text(g, 'GİŞELER', X(0), 33, 34);
+    for (const x of lanesX) { g.fillStyle = '#fff'; rounded(g, X(x) - 30, 10, 60, 44, 6); g.fill(); text(g, 'TAG', X(x), 33, 22, 'center', '#0d6b3c', 800); }
+    g.fillStyle = '#0d6b3c'; g.fillRect(X(-mh - 0.2), 0, X(mh + 0.2) - X(-mh - 0.2), h); text(g, 'TOLL', X(0), 33, 34);
   });
   for (const [z, ry] of [[-L - 1.01, Math.PI], [L + 1.01, 0]]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(2 * E + 1, 1.0), signMat(fasc)); f.position.set(0, H + 0.55, z); f.rotation.y = ry; o.add(f); }
   // per lane: a screen on a post before the booth and a barrier arm after it
@@ -326,17 +326,17 @@ export function buildRest(cy, grp, sR, name = '') {
   const B = new Bucket();
   const add = (s, d, yaw, build) => { const o = new THREE.Group(); place(o, s, d, yaw); const b = new Bucket(); build(b); b.flush(o); grp.add(o); o.userData.c = [o.position.x, o.position.z]; return o; };
   const ring = (s, d, w, l, r = 1.0) => {   // rectangle outline as collision circles (w across, l along)
-    for (let a = -l / 2; a <= l / 2; a += 1.6) for (const x of [-w / 2, w / 2]) { const p = cy.at(s + a, d + x); statics.push({ x: p[0], z: p[2], r, name: 'Tesis' }); }
-    for (let x = -w / 2; x <= w / 2; x += 1.6) for (const a of [-l / 2, l / 2]) { const p = cy.at(s + a, d + x); statics.push({ x: p[0], z: p[2], r, name: 'Tesis' }); }
+    for (let a = -l / 2; a <= l / 2; a += 1.6) for (const x of [-w / 2, w / 2]) { const p = cy.at(s + a, d + x); statics.push({ x: p[0], z: p[2], r, name: 'Services' }); }
+    for (let x = -w / 2; x <= w / 2; x += 1.6) for (const a of [-l / 2, l / 2]) { const p = cy.at(s + a, d + x); statics.push({ x: p[0], z: p[2], r, name: 'Services' }); }
   };
   // fuel station: canopy, columns, two pump islands
   const sF = sR - 50, dF = din - 15, LK = looks(name, sR), at = (s, d) => { const o = new THREE.Group(); place(o, s, d); grp.add(o); o.userData.c = [o.position.x, o.position.z]; return o; };
   canopy(cy, at(sF, dF), LK, 6.5, 12, [-3, 3], [-2.5, 2.5], 4.95);
-  for (const x of [-3, 3]) for (const z of [-2.5, 2.5]) { const p = cy.at(sF + z, dF + x); statics.push({ x: p[0], z: p[2], r: 0.7, name: 'Pompa' }); }
-  for (const x of [-4.5, 4.5]) for (const z of [-8, 8]) { const p = cy.at(sF + z, dF + x); statics.push({ x: p[0], z: p[2], r: 0.35, name: 'Kolon' }); }
+  for (const x of [-3, 3]) for (const z of [-2.5, 2.5]) { const p = cy.at(sF + z, dF + x); statics.push({ x: p[0], z: p[2], r: 0.7, name: 'Pump' }); }
+  for (const x of [-4.5, 4.5]) for (const z of [-8, 8]) { const p = cy.at(sF + z, dF + x); statics.push({ x: p[0], z: p[2], r: 0.35, name: 'Column' }); }
   // market + tea house: glass front facing the road
   const sM = sR + 28, dM = dout + 6;
-  shop(cy, at(sM, dM), LK, 10, 28, 4.5, ['MARKET  ·  ÇAY OCAĞI  ·  RESTORAN  ·  WC', 'LOKANTA  ·  MARKET  ·  ÇAY BAHÇESİ', 'RESTORAN  ·  HEDİYELİK  ·  WC'][LK.h % 3]);
+  shop(cy, at(sM, dM), LK, 10, 28, 4.5, ['SHOP  ·  TEA  ·  RESTAURANT  ·  WC', 'DINER  ·  SHOP  ·  TEA GARDEN', 'RESTAURANT  ·  GIFTS  ·  WC'][LK.h % 3]);
   ring(sM, dM, 10, 28, 0.9);
   // tables under parasols in front of it, playground at the end
   { const o = at(sM, dM + 9.4), k = new Kit(cy, o), wood = [0.42, 0.26, 0.15]; for (let i = 0; i < 5; i++) { const z = -11 + i * 5.2, x = (i % 2) * 1.4 - 0.4; k.box(wood, 1.0, 0.06, 1.0, x, 0.74, z); k.box([0.2, 0.2, 0.21], 0.1, 0.72, 0.1, x, 0.36, z); for (const [e, f] of [[-0.85, 0], [0.85, 0], [0, -0.85], [0, 0.85]]) { k.box(LK.cb, 0.4, 0.05, 0.4, x + e, 0.45, z + f); k.box([0.2, 0.2, 0.21], 0.06, 0.44, 0.06, x + e, 0.22, z + f); } k.post([0.7, 0.7, 0.68], 0.035, 2.5, x, 0, z, 6); const g = new THREE.ConeGeometry(1.5, 0.55, 8, 1, true); g.translate(x, 2.45, z); k.B.add(scenicMats(cy).plain, g, i % 2 ? LK.ca : [0.86, 0.83, 0.75]); }
@@ -354,7 +354,7 @@ export function buildRest(cy, grp, sR, name = '') {
   // parking bays (lines) in the middle of the lot, trees along the back
   const bayD = din - 26;
   { const b = new Bucket(), o = new THREE.Group(); place(o, sR + 15, bayD, 0); const c = Math.cos(-o.rotation.y), n = Math.sin(-o.rotation.y); for (let s = sR - 22; s <= sR + 52; s += 2.8) { const p = cy.at(s, bayD), dx = p[0] - o.position.x, dz = p[2] - o.position.z; b.box(m.paint, 5.2, 0.02, 0.12, dx * c + dz * n, 0.05 + p[1] - o.position.y, dz * c - dx * n, p[3] - o.rotation.y); } b.flush(o, false); grp.add(o); }      // all the lines of the bays in one piece
-  for (const ds of [-95, -72, -20, 2, 52, 95]) { const o = new THREE.Group(); place(o, sR + ds, dout + 1.5, 0); const b = new Bucket(); tree(b, m, 0, 0, 0, 0.9 + ((ds * 7) % 5) * 0.05); b.flush(o); grp.add(o); const p = cy.at(sR + ds, dout + 1.5); statics.push({ x: p[0], z: p[2], r: 0.4, name: 'Ağaç' }); }
+  for (const ds of [-95, -72, -20, 2, 52, 95]) { const o = new THREE.Group(); place(o, sR + ds, dout + 1.5, 0); const b = new Bucket(); tree(b, m, 0, 0, 0, 0.9 + ((ds * 7) % 5) * 0.05); b.flush(o); grp.add(o); const p = cy.at(sR + ds, dout + 1.5); statics.push({ x: p[0], z: p[2], r: 0.4, name: 'Tree' }); }
   // lamps over the aisle
   for (const ds of [-60, -15, 30, 75]) add(sR + ds, din - 20, 0, (b) => { b.box(m.steel, 0.16, 8, 0.16, 0, 4, 0); b.box(m.steel, 0.12, 0.12, 2.2, 0, 8, 0); b.box(cy.mats.lampHead, 0.3, 0.12, 0.6, 0, 7.92, 1.0); b.box(cy.mats.lampHead, 0.3, 0.12, 0.6, 0, 7.92, -1.0); });
   // parked vehicles: cars nose-in at the bays, a lorry and a coach along the exit side
@@ -370,7 +370,7 @@ export function buildRest(cy, grp, sR, name = '') {
       for (const w of o.wheels || []) if (w.pivot) w.pivot.rotation.y = 0;
       grp.add(g);
       const th = cy.at(s, d)[3] + yaw;
-      for (const [off, r] of o.circles || [[1.2, 1.05], [-1.2, 1.05]]) statics.push({ x: g.position.x + Math.sin(th) * off, z: g.position.z + Math.cos(th) * off, r, name: 'Park halindeki araç' });
+      for (const [off, r] of o.circles || [[1.2, 1.05], [-1.2, 1.05]]) statics.push({ x: g.position.x + Math.sin(th) * off, z: g.position.z + Math.cos(th) * off, r, name: 'Parked car' });
     });
   }
   // people walking between the cars, the pumps and the shop (drawn by the shared instanced crowd)
