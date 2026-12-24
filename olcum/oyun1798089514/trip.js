@@ -19,9 +19,10 @@ const IDEAS = [
   ['Brenner Pass', 'AT', ['Innsbruck', 11.3927, 47.2654], ['Sterzing', 11.4297, 46.8975]],
   ['Bay of Kotor', 'ME', ['Kotor', 18.7712, 42.4247], ['Cetinje', 18.9142, 42.3906]],
 ];
-const LUCKY = [...IDEAS, ...[['Of', 'Bayburt'], ['Datça', 'Marmaris'], ['Artvin', 'Şavşat'], ['Ürgüp', 'Avanos'], ['Akseki', 'Manavgat'], ['Amasra', 'Cide'], ['Pozantı', 'Tarsus'], ['Anamur', 'Gazipaşa'], ['Eğirdir', 'Isparta'], ['Trabzon', 'Maçka']].map((q) => ['', 'TR', ...q]),
+const LUCKY = [...IDEAS,
+  ['', 'TR', ['Of', 40.2653, 40.9469], ['Bayburt', 40.2249, 40.2553]], ['', 'TR', ['Datça', 27.687, 36.7276], ['Marmaris', 28.274, 36.855]], ['', 'TR', ['Artvin', 41.8183, 41.1828], ['Şavşat', 42.365, 41.2425]], ['', 'TR', ['Ürgüp', 34.9119, 38.6297], ['Avanos', 34.8467, 38.715]], ['', 'TR', ['Akseki', 31.79, 37.0486], ['Manavgat', 31.4431, 36.7867]], ['', 'TR', ['Amasra', 32.3864, 41.7489], ['Cide', 33.0031, 41.8917]], ['', 'TR', ['Pozantı', 34.8717, 37.4275], ['Tarsus', 34.8928, 36.9177]], ['', 'TR', ['Anamur', 32.836, 36.075], ['Gazipaşa', 32.3181, 36.2694]], ['', 'TR', ['Eğirdir', 30.8504, 37.8746], ['Isparta', 30.5566, 37.7648]], ['', 'TR', ['Trabzon', 39.7168, 41.0027], ['Maçka', 39.6117, 40.8194]],
   ['', 'AT', ['Fusch', 12.8268, 47.2263], ['Heiligenblut', 12.8425, 47.0403]], ['', 'DE', ['Baden-Baden', 8.2398, 48.7606], ['Freudenstadt', 8.4111, 48.4638]], ['', 'FR', ['Grasse', 6.9262, 43.6602], ['Castellane', 6.5133, 43.8467]], ['', 'PT', ['Peso da Régua', -7.7892, 41.1647], ['Pinhão', -7.5464, 41.1896]], ['', 'CA', ['Banff', -115.5708, 51.1784], ['Lake Louise', -116.1773, 51.4254]]];
-const spot = (q, cc) => (typeof q === 'string' ? null : { name: q[0], where: '', cc, at: [q[1], q[2]] });
+const spot = (q, cc) => ({ name: q[0], where: '', cc, at: [q[1], q[2]] });
 const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const WHY = { http: 'The map service could not work out this route. Try again in a moment or pick another place.', offline: 'You are offline.', network: 'The map service could not be reached.', timeout: 'The map service did not answer.', limit: 'The map service is busy. Try again in a few minutes.' };
 const seaAway = (a, b) => { const R = Math.PI / 180, c = Math.sin(a[1] * R) * Math.sin(b[1] * R) + Math.cos(a[1] * R) * Math.cos(b[1] * R) * Math.cos((a[0] - b[0]) * R); return Math.acos(Math.min(1, c)) * 6371; };
@@ -79,7 +80,7 @@ export class Trip {
     }
     $('rswap').addEventListener('click', () => { const p = this.pick, v = [$('rfrom').value, $('rto').value]; this.pick = { from: p.to, to: p.from }; $('rfrom').value = v[1]; $('rto').value = v[0]; this.show(); });
     $('rideas').innerHTML = IDEAS.map(([n, cc], i) => `<button class="idea" data-i="${i}"><b>${n}</b><span>${esc(countryName(cc))}</span></button>`).join('') + '<button class="idea" data-i="-1"><b>Surprise me</b><span>Anywhere</span></button>';
-    for (const b of $('rideas').children) b.addEventListener('click', () => { let q = IDEAS[+b.dataset.i]; if (!q) { const seen = read('fd-lucky', []), id = (e) => String(e[2]?.[0] ?? '') + (typeof e[2] === 'string' ? e[2] : ''), free = LUCKY.filter((e) => !seen.includes(id(e))), P = free.length ? free : LUCKY; q = P[Math.floor(Math.random() * P.length)]; write('fd-lucky', [...(free.length ? seen : []), id(q)]); } const [, cc, a, c] = q; this.pick = { from: spot(a, cc), to: spot(c, cc) }; $('rfrom').value = this.pick.from?.name || a; $('rto').value = this.pick.to?.name || c; this.build(); });
+    for (const b of $('rideas').children) b.addEventListener('click', () => { let q = IDEAS[+b.dataset.i]; if (!q) { const seen = read('fd-lucky', []), id = (e) => e[2][0], free = LUCKY.filter((e) => !seen.includes(id(e))), P = free.length ? free : LUCKY; q = P[Math.floor(Math.random() * P.length)]; write('fd-lucky', [...(free.length ? seen : []), id(q)]); } const [, cc, a, c] = q; this.pick = { from: spot(a, cc), to: spot(c, cc) }; $('rfrom').value = a[0]; $('rto').value = c[0]; this.build(); });
     $('rgo').addEventListener('click', () => this.build()); $('rcont').addEventListener('click', () => { const v = read('fd-route', null); if (v) { this.pick = { from: v.from, to: v.to }; $('rfrom').value = v.from.name; $('rto').value = v.to.name; this.build(v.s); } });
     this.show();
   }

@@ -232,7 +232,7 @@ export async function findPlace(q) {
   // names in English, and what the player's own language calls a place (Selanik finds Thessaloniki)
   const own = (navigator.language || 'en').slice(0, 2).toLowerCase(), langs = [...new Set(['en', own, ...(/[ğışĞİŞ]/.test(q) ? ['tr'] : [])])];
   try {
-    const A = await Promise.allSettled(langs.map((l) => getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=${l}&format=json`, { timeout: 9000 })));
+    const A = await Promise.allSettled(langs.map((l) => getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=${q.length < 6 ? 60 : 20}&language=${l}&format=json`, { timeout: 9000 })));
     if (A.every((a) => a.status === 'rejected')) throw A[0].reason;
     const M = new Map(), fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').toLowerCase(), f = fold(q.split(',')[0].trim());
     A.forEach((a, k) => (a.value?.results || []).forEach((r, i) => { const o = M.get(r.id) || { r, at: i + k * 0.1, hit: 0 }; if (fold(r.name) === f) o.hit = Math.max(o.hit, r.name.toLowerCase() === q.toLowerCase() ? 2 : 1); o.at = Math.min(o.at, i + k * 0.1); M.set(r.id, o); }));
