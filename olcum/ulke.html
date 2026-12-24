@@ -3,7 +3,7 @@
 <script type="module">
 const o=document.getElementById('o'),say=(t)=>{o.textContent+='\n'+t};
 const D=document.documentElement.dataset.d||'OYUN';
-const {countriesAlong}=await import('./oyun1798089284/country.js'),{fetchShape,findPlace}=await import('./oyun1798089284/route-data.js'),{Tuner,countryName}=await import('./oyun1798089284/tuner.js');
+const {countriesAlong}=await import('./oyun1798089368/country.js'),{fetchShape,findPlace}=await import('./oyun1798089368/route-data.js'),{Tuner,countryName}=await import('./oyun1798089368/tuner.js');
 const P={Stelvio:[[10.3703,46.4669],[10.593,46.6186]],Likya:[[29.6377,36.2018],[29.1164,36.6217]],BigSur:[[-121.9233,36.5552],[-121.8081,36.2704]],Troll:[[7.6871,62.5675],[7.2596,62.2983]],Amalfi:[[14.485,40.6281],[14.6027,40.634]],Brenner:[[11.3927,47.2654],[11.4297,46.8975]],Kotor:[[18.7712,42.4247],[18.9142,42.3906]],Edirne:[[26.5557,41.6771],[25.874,40.8476]],Glock:[[12.8268,47.2263],[12.8425,47.0403]],BadenB:[[8.2398,48.7606],[8.4111,48.4638]],Grasse:[[6.9262,43.6602],[6.5133,43.8467]],Douro:[[-7.7892,41.1647],[-7.5464,41.1896]],Banff:[[-115.5708,51.1784],[-116.1773,51.4254]]};
 const S=new Map(),store={get:(k,d)=>S.has(k)?S.get(k):d,set:(k,v)=>S.set(k,v)};const t=new Tuner({store,say:(x)=>say('  '+x),vol:()=>0,on(){}});
 for(const k in P){try{const t0=performance.now(),s=await fetchShape(...P[k]),t1=performance.now(),C=await countriesAlong(s.coords,null,null);const t2=performance.now();let n=0;const c=s.coords;for(let i=2;i<c.length;i++){}say(k+' '+(s.dist/1000).toFixed(1)+' km '+JSON.stringify(C.map(([a,b])=>[+(a*s.dist/1000).toFixed(1),b]))+' '+(t2-t1|0)+'ms orta '+s.coords[s.coords.length>>1].map(v=>v.toFixed(3)))}catch(e){say(k+' HATA '+e.message)}await new Promise(r=>setTimeout(r,1100))}

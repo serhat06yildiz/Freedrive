@@ -2,7 +2,7 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 const o=document.getElementById('o'),say=(t)=>{o.textContent+='\n'+t};
-const {findPlace}=await import('./oyun1798089284/route-data.js');
+const {findPlace}=await import('./oyun1798089368/route-data.js');
 for(const q of ['Kaş','Paris','Köln','Ankara','Selanik','London','Fethiye','Of','Bayburt','Datça','Marmaris','Artvin','Şavşat','Ürgüp','Avanos','Akseki','Manavgat','Amasra','Cide','Pozantı','Tarsus','Anamur','Gazipaşa','Eğirdir','Isparta','Trabzon','Maçka','San Francisco','Taksim'])try{const R=await findPlace(q);say(q+': '+R.slice(0,3).map(r=>r.name+' ('+r.where+') '+r.cc).join(' ; '))}catch(e){say(q+' HATA '+e.message)}
 for(const u of ['https://photon.komoot.io/api/?limit=3&lang=en&q=Selanik','https://photon.komoot.io/api/?limit=3&q=Selanik'])try{const r=await fetch(u);say(r.status+' '+(await r.text()).slice(0,200))}catch(e){say(u+' '+e.message)}
 say('BITTI');

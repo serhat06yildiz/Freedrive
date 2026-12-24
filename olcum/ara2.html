@@ -1,0 +1,7 @@
+<!DOCTYPE html><meta charset="utf-8"><title>olcum</title><pre id="o">basliyor</pre>
+<script type="module">
+const o=document.getElementById('o'),say=(t)=>{o.textContent+='\n'+t};
+for(const q of ['Kaş','Kas','Bayburt','Selanik'])for(const l of ['en','tr'])try{const r=await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=${l}&format=json`);const d=await r.json();say(q+' '+l+' '+r.status+' '+(d.results||[]).map(r=>r.name+'/'+r.country_code+'/'+(r.admin1||'')+'/'+r.population).join(' ; '))}catch(e){say(q+l+e.message)}
+for(const u of ['https://photon.komoot.io/api/?limit=3&lang=en&q=Selanik','https://photon.komoot.io/api/?limit=3&q=Bayburt'])try{const r=await fetch(u);say(r.status+' '+(await r.text()).slice(0,300))}catch(e){say(u+' '+e.message)}
+say('BITTI');
+</script>
