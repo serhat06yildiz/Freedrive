@@ -130,41 +130,41 @@ export class Marks {
   clear() { this.alpha.fill(0); this.dirty = true; this.last = [null, null]; this.i = this.used = 0; this.geo.attributes.position.clearUpdateRanges(); this.geo.attributes.alpha.clearUpdateRanges(); this.mesh.visible = false; }
 }
 
+// licks of fire: hot and blue at the pipe, yellow in the middle, torn and red at the end
 function flameTex() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 256;
-  const g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, 'rgba(170,200,255,1)'); gr.addColorStop(0.08, 'rgba(255,245,210,1)'); gr.addColorStop(0.3, 'rgba(255,190,60,0.95)');
-  gr.addColorStop(0.65, 'rgba(255,90,20,0.6)'); gr.addColorStop(1, 'rgba(120,20,0,0)');
-  g.fillStyle = gr;
-  g.beginPath(); g.moveTo(32, 0);
-  g.bezierCurveTo(70, 40, 58, 150, 32, 256); g.bezierCurveTo(6, 150, -6, 40, 32, 0); g.fill();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const W = 96, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), I = g.createImageData(W, H), D = I.data;
+  const h = (i, k) => { const q = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return q - Math.floor(q); }, n = (x, y) => { const a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v); return (h(a, b) * (1 - s) + h(a + 1, b) * s) * (1 - t) + (h(a, b + 1) * (1 - s) + h(a + 1, b + 1) * s) * t; };
+  const R = [[0, 120, 170, 255], [0.07, 255, 250, 235], [0.28, 255, 214, 110], [0.55, 255, 132, 32], [0.8, 235, 58, 10], [1, 120, 12, 0]];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const v = y / H, e = (n(x * 0.09, y * 0.035) - 0.5) * 0.9 * v + (n(x * 0.2 + 9, y * 0.07) - 0.5) * 0.4 * v, w = (0.16 + 0.75 * Math.pow(v, 0.55)) * Math.pow(1 - v, 0.5) * 0.98, r = Math.abs((x / W - 0.5) * 2 + e * 0.5) / Math.max(0.02, w), q = Math.max(0, 1 - r * r) * Math.min(1, (1 - v) * 1.6), t = Math.min(1, v + r * 0.28); let k = 1; while (k < R.length - 1 && R[k][0] < t) k++; const a = R[k - 1], b = R[k], f = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))), i = (y * W + x) * 4;
+    for (let j = 0; j < 3; j++) D[i + j] = a[j + 1] + (b[j + 1] - a[j + 1]) * f; D[i + 3] = 255 * Math.pow(q, 0.8) * (0.75 + 0.5 * n(x * 0.12 + 40, y * 0.05)) ;
+  }
+  g.putImageData(I, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+function glowTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,236,196,1)'); r.addColorStop(0.16, 'rgba(255,176,84,.62)'); r.addColorStop(0.45, 'rgba(255,96,24,.2)'); r.addColorStop(1, 'rgba(255,60,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+let FT = null, GT = null;
 
 export class Flame {
   constructor(parent, pos) {
-    this.g = new THREE.Group(); this.g.position.copy(pos); parent.add(this.g);
-    const mat = new THREE.MeshBasicMaterial({ map: flameTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: new THREE.Color(2.2, 1.6, 1.2) }); mat.userData.fx = true;
-    const pg = new THREE.PlaneGeometry(0.34, 1); pg.translate(0, -0.5, 0); pg.rotateX(Math.PI / 2);   // extends toward -z
-    for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(pg, mat); m.rotation.z = i * Math.PI / 3; m.renderOrder = 6; this.g.add(m); }
-    this.coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 1.6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }); this.coreMat.userData.fx = true;
-    this.core = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), this.coreMat); this.g.add(this.core);
+    this.g = new THREE.Group(); this.g.position.copy(pos); parent.add(this.g); FT ??= flameTex(); GT ??= glowTex();
+    const mat = new THREE.MeshBasicMaterial({ map: FT, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: new THREE.Color(2.3, 1.75, 1.35) }); mat.userData.fx = true;
+    const pg = new THREE.PlaneGeometry(0.42, 1); pg.translate(0, -0.5, 0); pg.rotateX(Math.PI / 2);   // extends toward -z
+    this.licks = new THREE.Group(); this.g.add(this.licks);
+    for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(pg, mat); m.rotation.z = i * Math.PI / 3; m.scale.x = i & 1 ? -1 : 1; m.renderOrder = 6; this.licks.add(m); }
+    this.coreMat = new THREE.SpriteMaterial({ map: GT, color: new THREE.Color(1.5, 1.2, 1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }); this.coreMat.userData.fx = true;
+    this.core = new THREE.Sprite(this.coreMat); this.core.renderOrder = 6; this.g.add(this.core);
     this.mat = mat; this.t = 0; this.dur = 0; this.str = 0; this.g.visible = false;
   }
-  fire(str) { this.t = 0; this.dur = 0.05 + Math.random() * 0.04; this.str = str; this.g.visible = true; }
+  fire(str) { this.t = 0; this.dur = 0.07 + Math.random() * 0.05; this.str = str; this.g.visible = true; }
   update(dt) {
     if (!this.g.visible) return 0;
     this.t += dt;
     const k = 1 - this.t / this.dur;
     if (k <= 0) { this.g.visible = false; return 0; }
-    const L = (0.7 + 1.4 * this.str) * (0.8 + Math.random() * 0.4) * (0.3 + 0.7 * k);
-    const w = (0.9 + this.str * 0.9) * (0.6 + 0.6 * k);
-    this.g.scale.set(w, w, L);
-    this.g.rotation.z = Math.random() * 6.28;
-    this.mat.opacity = Math.min(1, k * 1.6);
-    this.core.scale.setScalar((0.9 + this.str * 1.6) * (0.4 + 0.8 * k));
-    this.coreMat.opacity = k;
+    const L = (0.5 + 1.15 * this.str) * (0.75 + Math.random() * 0.5) * (0.35 + 0.65 * k), w = (0.7 + this.str * 0.7) * (0.65 + 0.5 * k);
+    this.licks.scale.set(w, w, L); this.licks.rotation.z = Math.random() * 6.28;
+    this.mat.opacity = Math.min(1, k * 1.8);
+    this.core.scale.setScalar((0.4 + this.str * 0.62) * (0.5 + 0.7 * k)); this.core.position.z = -0.12 * L; this.coreMat.opacity = 0.35 + 0.65 * k;
     return k * this.str;
   }
 }
