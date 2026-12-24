@@ -2,8 +2,8 @@
 /* A road atlas that one can drive in. The panel is a printed sheet: pale paper, navy ink, the black and white frame of a map at its
    edge, and one yellow for the road. It turns into the night sheet when the sky outside does. In play: dark glass, yellow marks.
    No backdrop blur anywhere: blurring a live 3D picture costs more than drawing the HUD itself. */
-@font-face{font-family:Overpass;font-weight:100 900;font-display:swap;ascent-override:95%;descent-override:25%;line-gap-override:0%;src:url(../yeni/fonts/overpass-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:Overpass;font-weight:100 900;font-display:swap;ascent-override:95%;descent-override:25%;line-gap-override:0%;src:url(../yeni/fonts/overpass-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F}
+@font-face{font-family:Overpass;font-weight:100 900;font-display:swap;ascent-override:95%;descent-override:25%;line-gap-override:0%;src:url(./fonts/overpass-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Overpass;font-weight:100 900;font-display:swap;ascent-override:95%;descent-override:25%;line-gap-override:0%;src:url(./fonts/overpass-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F}
 :root{--paper:#f3f6f4;--sea:#dfe9eb;--field:#fff;--ink:#10263a;--ink2:#4b6175;--line:#c5d2d6;--road:#ffc21c;--navy:#10263a;--mway:#1e5aa8;--alert:#bf2f1c;
   --glass:rgba(13,28,42,.76);--gline:rgba(255,255,255,.17);--gsoft:rgba(255,255,255,.1);--gold:#ffd35c;--rail:92px;--pane:430px;
   --sl:max(14px,env(safe-area-inset-left));--sr:max(14px,env(safe-area-inset-right));--sb:max(14px,env(safe-area-inset-bottom));--st:max(10px,env(safe-area-inset-top));--bs:1}
@@ -208,5 +208,5 @@ body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:no
 
 <script type="module">
 const q=new URLSearchParams(location.search);if(q.get('n'))document.body.classList.add('night');
-const {PickMap}=await import('./oyun1798090312/pickmap.js');new PickMap().show({title:'Where do you want to start?',ok:'Start here',at:[+q.get('o'),+q.get('a')],zoom:+q.get('z'),other:[10.593,46.6186],done(){}});
+const {PickMap}=await import('./oyun1798090403/pickmap.js');new PickMap().show({title:'Where do you want to start?',ok:'Start here',at:[+q.get('o'),+q.get('a')],zoom:+q.get('z'),other:[10.593,46.6186],done(){}});
 </script>
