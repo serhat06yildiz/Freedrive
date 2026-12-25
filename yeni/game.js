@@ -11,7 +11,7 @@ import { Car, CAR } from './physics.js';
 import { makeSky } from './world.js';
 import { envGround, shadowOnlyHooks, shadowTarget } from './look.js';
 import { makeTrafficCar, MODERN, streetPick } from './trafficcars.js';
-import { CARS, COLORS, LIVERIES, STAGES, tune, buildCar, loadCarModel, carModelReady, loadRoadModel, roadModelReady, setGloss, CUSTOM } from './cars.js';
+import { CARS, COLORS, LIVERIES, STAGES, tune, buildCar, loadCarModel, carModelReady, loadRoadModel, roadModelReady, setGloss, carWheel, CUSTOM } from './cars.js';
 import { parseModel, modSave, modDelete, modLoadAll } from './mods.js';
 import { Track, TRACK_W, WALL } from './track.js';
 import { Canyon } from './canyon.js';
@@ -29,6 +29,7 @@ import { quicken } from './quick.js';
 import { bake, rebake } from './bake.js';
 import { bakeFar, reshoot } from './flora.js';
 import { setRegion, GU } from './ground.js';
+import { SkyLight, sunHaze, RF, Dirt, WheelBlur, forgetWheels, Beam, fx, LADDER } from './real.js';
 import { wholeMap, STOPNAME } from './routemap.js';
 import { Birds } from './life.js';
 import { Snowfall, seaUniforms, backUniforms, setVillageGlow, rememberGlow } from './scenic.js';
@@ -56,13 +57,14 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low',
   powerPreference: 'high-performance' });
 renderer.debug.checkShaderErrors = false;   // asking for the compile log makes the page wait for every shader
 renderer.localClippingEnabled = true;   // the in-car view cuts the car's own cabin away
-renderer.toneMapping = THREE.AgXToneMapping;      // filmic roll-off without ACES's oversaturated, cartoonish highlights
-renderer.toneMappingExposure = 0.9;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;      // the curve of cinema film; EXPO and the grade below keep it from crushing shade and burning colours
+const EXPO = 0.78;
+renderer.toneMappingExposure = 0.9 * EXPO;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 bake(renderer, quality !== 'low'); bakeFar(renderer);
 // a phone may throw the graphics memory away while the game waits in the background: what was drawn into it is drawn again
 canvas.addEventListener('webglcontextrestored', () => { shadowTarget(sun); setTimeout(() => {
-  rebake(); reshoot(); for (const E of [envs, carEnvs]) for (const k in E) { oldEnv.push(E[k]); delete E[k]; }
+  rebake(); reshoot(); forgetWheels(); if (car) wheelBlur(); for (const E of [envs, carEnvs]) for (const k in E) { oldEnv.push(E[k]); delete E[k]; }
   setTod(todMode, true); still = true;
 }, 0); });
       // the close-up pictures of the ground
@@ -147,12 +149,12 @@ function applyMood(kc, kv, force) {
   mood.dir.set(...(canyon.route || atm.live ? REALSUN[todMode] : T.sunDir)).normalize().multiplyScalar(w).addScaledVector(moodDirC, kc).addScaledVector(moodDirV, kv).normalize();
   u.sun.value.copy(atm.live ? atm.sun : mood.dir);
   mix((M) => M.fog, 0, scene.fog.color); u.fogC.value.copy(scene.fog.color);      // seen from a height, the land ends in haze, not in bare ground
-  renderer.toneMappingExposure = num((M) => M.exp, 1);
+  renderer.toneMappingExposure = num((M) => M.exp, 1) * EXPO * (1 + 0.42 * atm.n + 0.24 * atm.d + 0.26 * atm.now.gloom); if (grade) grade.uniforms.con.value = 0.12 - 0.17 * atm.n;      // the film curve is hard on shade: at night it gets more light and less contrast
   mix((M) => M.hemi && M.hemi[0], 0, hemi.color); mix((M) => M.hemi && M.hemi[1], 0, hemi.groundColor); baseLight.hemi = num((M) => M.hemi && M.hemi[2], 1);
   ambient.color.set(T.amb[0]); ambient.intensity = T.amb[1];
   mix((M) => M.fill && M.fill[0], 0, baseLight.fillCol); baseLight.fill = num((M) => M.fill && M.fill[1], 0);
   mix((M) => M.sunCol, 0, sun.color); baseLight.sun = num((M) => M.sunI, 1);
-  if (grade) grade.uniforms.sat.value = num((M) => M.sat, 1);
+  if (grade) grade.uniforms.sat.value = num((M) => M.sat, 1) * (1 - 0.14 * atm.d);
   if (grade) grade.uniforms.vig.value = 0.32 - 0.14 * Math.min(1, kc + kv);
   if (bloom) { bloom.strength = num((M) => M.bloom, quality === 'high' ? 0.55 : 0.5); bloom.threshold = num((M) => M.glowAt, 1); }
   atm.tint(u, scene, baseLight, grade); if (canyon.route) u.cLow.value.copy(scene.fog.color);      // seen from a height, the land ends in haze, not in bare ground
@@ -163,10 +165,13 @@ function applyMood(kc, kv, force) {
     q.sun.value.copy(mood.dir); b.sun.value.copy(mood.dir); q.sunC.value.copy(sun.color); q.sunK.value = lerpN(1 - 0.1 * D, 0.12, N) * (1 - 0.9 * atm.now.gloom);
     q.skyT.value.copy(S.cTop ?? T.sky.cTop).multiplyScalar(1.15 + 0.45 * N); q.skyH.value.copy(S.cHz ?? T.sky.cHz).lerp(S.cHor ?? T.sky.cHor, D).multiplyScalar(1 - 0.2 * D).lerp(scene.fog.color, atm.now.gloom);
     q.haze.value.copy(scene.fog.color); b.haze.value.copy(scene.fog.color);
-    const l = (1 - 0.66 * D) * (1 - N) + 0.05 * N; q.deep.value.setRGB(0.004, 0.06, 0.15).multiplyScalar(l * 1.1); q.mid.value.setRGB(0.006, 0.17, 0.27).multiplyScalar(l * 1.15); q.shal.value.setRGB(0.1, 0.46, 0.46).multiplyScalar(l * 1.1); q.foamC.value.setRGB(0.95, 0.98, 1).multiplyScalar((1 - 0.38 * D) * (1 - N) + 0.12 * N);
+    const l = (1 - 0.66 * D) * (1 - N) + 0.05 * N; q.deep.value.setRGB(0.004, 0.06, 0.15).multiplyScalar(l * 1.1); q.mid.value.setRGB(0.006, 0.17, 0.27).multiplyScalar(l * 1.15); q.shal.value.setRGB(0.1, 0.46, 0.46).multiplyScalar(l * 1.1); q.foamC.value.setRGB(0.95, 0.98, 1).multiplyScalar((1 - 0.38 * D) * (1 - N) + 0.12 * N); if (atm.now.gloom > 0.01) for (const c of [q.deep.value, q.mid.value, q.shal.value]) { const l = c.r * 0.3 + c.g * 0.5 + c.b * 0.2; c.lerp(_cA.setRGB(l * 0.62, l * 0.78, l * 0.86), atm.now.gloom * 0.72); }      // no turquoise water under a grey sky
     b.sunC.value.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI); b.amb.value.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.25); b.lit.value = 1.6 * N + 0.8 * D * (1 - N);
   }
   setVillageGlow(kv * (B.glowW ?? 0));
+  if (atm.now.gloom > 0.01) for (const c of [hemi.color, hemi.groundColor]) { const l = c.r * 0.3 + c.g * 0.55 + c.b * 0.15; c.lerp(_cA.setRGB(l * 0.96, l, l * 1.06), atm.now.gloom * 0.62); }      // under a closed sky the light is grey
+  sunHaze(u.sun.value, u.cHor.value, u.cGlow.value, u.glow.value, scene.fog.color, (1 - atm.now.gloom) * (1 - 0.7 * atm.n));
+  baseLight.side = lerpN(0.16, 0.27, atm.d) * (1 - 0.6 * atm.n);
   applyFog(); farLight();
 }
 // the light of the hour, for what works out its own shading: the far mountains and the grass
@@ -209,6 +214,21 @@ function region() {
   const r = canyon.route; if (r) { r.clim(sim.x, sim.z); setRegion(r.med, r.wet, r.g1 * 0.5 + 0.5, r.g2 * 0.5 + 0.5); GU.uO.value.set(r.ox, r.oz); }
   else { const s = canyon.sAt(canyon.ni); setRegion(0.4, 0.35, 0.5 + 0.5 * Math.sin(s / 2300), 0.5 + 0.5 * Math.sin(s / 1700 + 2), 0); GU.uO.value.set(0, 0); }
 }
+// what stands beside the road just here (for the mirror image in the paint), whether the car has left the asphalt (for the dust)
+const side = { l: 3, r: 3, u: 0, off: false, c: new THREE.Color(), t: 1 };
+function roadside(dt) {
+  if ((side.t += dt) > 0.4) { side.t = 0;
+    if (loc === 'canyon') {
+      const s = canyon.sAt(canyon.ni), L = canyon.locate(sim.x, sim.z), y = canyon.lyK(canyon.ni), f = Math.sin(sim.psi), c = Math.cos(sim.psi), h = (q) => Math.max(-5, Math.min(26, groundH(sim.x + c * q, sim.z - f * q) - carY));
+      side.u = canyon.route ? canyon.route.urb(s) : canyon.zoneAt(s) === 'town' ? 0.7 : 0; side.off = canyon.off ? canyon.off.edge > 2.6 : L.d > y.eL + 0.5 || -L.d > y.eR + 0.5; side.gl = Math.max(0.5, h(15) + 2.2) * (1 - side.u) + 9 * side.u; side.gr = Math.max(0.5, h(-15) + 2.2) * (1 - side.u) + 9 * side.u;
+      GU.uEd.value = lerpN(y.eL + y.eR > 20 ? 0.6 : 1, 0.4, side.u);
+    } else { side.u = 0.6; side.off = false; side.gl = side.gr = 5; }
+  }
+  const k = Math.min(1, dt * 1.6), A = RF.rfA.value, u = side.u, a = GU.uSA.value; side.l += ((tunF > 0.5 ? 14 : side.gl) - side.l) * k; side.r += ((tunF > 0.5 ? 14 : side.gr) - side.r) * k;
+  A.set(Math.sin(sim.psi), Math.cos(sim.psi), (A.z + (sim.vx * Math.sin(sim.psi) + sim.vz * Math.cos(sim.psi)) * dt + 100) % 100, running || photo.on ? 0.9 : 0.55); RF.rfB.value.set(side.l, side.r, 0, 0);
+  const E = baseLight.sun * 0.3 * (1 - tunF), H = baseLight.hemi * 0.7 * (1 - 0.8 * tunF), C = (al, q) => al * (sun.color[q] * E + hemi.color[q] * H + sodium[q] * tunF * 0.8) / Math.PI; RF.rfC.value.setRGB(C(lerpN(0.12 + a.r * 0.3, 0.5, u), 'r'), C(lerpN(0.15 + a.g * 0.3, 0.46, u), 'g'), C(lerpN(0.06 + a.b * 0.3, 0.4, u), 'b'));
+  if (running) dirt.step(dt, sim.speed, side.off && sim.speed > 3, atm.wet, atm.now.rain);
+}
 function moodStep(dt) {
   if (loc !== 'canyon') { if (mood.c || mood.v) applyMood(0, 0); snowK = atm.now.snow; snowfall.update(dt, camera, snowK * 0.75, renderer.domElement.height); return; }
   const s = canyon.sAt(canyon.ni), g = scenicNear(s, 0); scenicW(s, 260, _mw);
@@ -224,9 +244,9 @@ function moodStep(dt) {
   birds.mesh.material.color.setHex(_mw[0] > 0.4 ? 0xe9edf0 : 0x1d1d22);
 }
 
-const hemi = new THREE.HemisphereLight(0x7a68b0, 0x2a1d1c, 0.75); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(0x7a68b0, 0x2a1d1c, 0.75), skyLight = new SkyLight(scene);      // hemi only holds the colours; the light itself comes from the probe (real.js)
 const ambient = new THREE.AmbientLight(0x3c2c3c, 0.3); scene.add(ambient);
-const fill = new THREE.DirectionalLight(0x9fb0ff, 0.55); scene.add(fill, fill.target);
+const fill = new THREE.DirectionalLight(0x9fb0ff, 0.55);
 const sun = new THREE.DirectionalLight(0xffa060, 2.0);
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { near: 1, far: 300 });
@@ -258,7 +278,7 @@ function setGrass() { extras.grass?.dispose(); extras.grass = null; if (canyon.r
 const rain = new Rain(scene, isTouch ? 1800 : 2600), lamps = new Lamps(scene, 420), gLight = { sun: new THREE.Color(), amb: new THREE.Color() };
 const birds = new Birds(scene), snowfall = new Snowfall(scene, 1000);
 const HAZE = new THREE.Color(0xa3bfd9);
-const baseLight = { hemi: hemi.intensity, sun: sun.intensity, fill: fill.intensity, fillCol: fill.color.clone() };
+const baseLight = { hemi: hemi.intensity, sun: sun.intensity, fill: fill.intensity, fillCol: fill.color.clone(), side: 0.2 };
 const sodium = new THREE.Color(1.0, 0.6, 0.3);
 let carEnvMats = [], tunF = 0;
 const smoke = new Smoke(scene, isTouch ? 1100 : 1800);
@@ -301,18 +321,18 @@ function setupComposer() {
   composer.addPass(bloom);
   // tone mapping, colour space and the final grade (vignette, gentle S-curve, fine grain against banding) in one pass
   const out = grade = new OutputPass();
-  Object.assign(out.uniforms, { t: { value: 0 }, vig: { value: 0.32 }, sat: { value: 1 }, drops: { value: 0 }, mblur: { value: 0 }, asp: { value: 1 }, look: { value: 0 }, tGlow: { value: null } });
+  Object.assign(out.uniforms, { t: { value: 0 }, vig: { value: 0.32 }, sat: { value: 1 }, drops: { value: 0 }, mblur: { value: 0 }, asp: { value: 1 }, look: { value: 0 }, con: { value: 0.12 }, tGlow: { value: null } });
   const src = out.material.fragmentShader, end = src.lastIndexOf('}');
   out.material.fragmentShader = src.slice(0, end).replace('gl_FragColor = texture2D( tDiffuse, vUv );', `vec2 uv = vUv;
         if (drops > .01) { vec2 g = uv * vec2(asp, 1.) * 11.; vec2 id = floor(g), f = fract(g) - .5; float n = gh0(id), life = fract(t * .02 + n * 7.); vec2 o = (vec2(gh0(id + 3.), gh0(id + 7.)) - .5) * .5; float r = (.1 + .17 * n) * step(n, drops * .75) * smoothstep(0., .08, life) * (1. - life); o.y -= life * life * .22; float m = r > .01 ? 1. - smoothstep(r * .5, r, length((f - o) * vec2(1., .85))) : 0.; uv -= (f - o) * m * .13 * smoothstep(.4, .5, uv.y); }
         gl_FragColor = texture2D( tDiffuse, uv );
         if (mblur > .002) { vec2 q = vUv - vec2(.5, .46); float k = smoothstep(.07, .32, dot(q, q)); if (k > .01) { vec2 s = q * mblur * k; vec3 a = gl_FragColor.rgb; for (int i = 1; i < 5; i++) a += texture2D(tDiffuse, uv - s * float(i)).rgb; gl_FragColor.rgb = a / 5.; } }
-        gl_FragColor.rgb += texture2D( tGlow, vUv ).rgb;`).replace('void main() {', `uniform float t, vig, sat, drops, mblur, asp, look; uniform sampler2D tGlow;
+        gl_FragColor.rgb += texture2D( tGlow, vUv ).rgb;`).replace('void main() {', `uniform float t, vig, sat, drops, mblur, asp, look, con; uniform sampler2D tGlow;
       float gh0(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
       float gh(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + t) * 43758.5453); }
       void main() {`) + `
         vec3 c = clamp(gl_FragColor.rgb, 0.0, 1.0);
-        c = mix(c, c*c*(3.0-2.0*c), 0.52);
+        c = mix(c, c*c*(3.0-2.0*c), con);
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = max(vec3(0.), mix(vec3(l), c, sat));                              // colour strength of the place
         c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.96), smoothstep(0.15, 0.75, l));   // cool shade, warm sun
@@ -324,13 +344,15 @@ function setupComposer() {
 }
 let grade;
 setupComposer();
+const DARK = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); DARK.needsUpdate = true;
+function setFx() { fx.apply(QUALS.indexOf(quality)); bloom.enabled = fx.glow; if (!fx.glow) grade.uniforms.tGlow.value = DARK; }      // with the glow off the picture must not keep the last one
 
 // resolution: the quality level sets the ceiling, resK is what the frame-rate governor allows of it at the moment
 let resK = 1;
 const pixelRatio = () => Math.max(0.6, Math.min(devicePixelRatio, { high: 2, medium: 1.5, low: 1 }[quality]) * resK);
 function applyQuality() {
   const hi = quality === 'high', lo = quality === 'low';
-  applyShadowFlags();
+  applyShadowFlags(); setFx();
   if (car) setGloss(car.paint, hi); for (const r of remotes.values()) setGloss(r.car.paint, hi);
   canyon.opt.shadows = !lo; canyon.opt.dens = hi ? 1 : lo ? 0.4 : 0.7;
   renderer.shadowMap.enabled = !lo; sun.castShadow = !lo;
@@ -517,10 +539,11 @@ async function setCar(i, ci = colorIdx, lv = livery) {
     renderGarage();
     if (req !== carReq) return;
   }
-  if (car) { scene.remove(car.root); disposeOwn(car.root); }
+  if (car) { scene.remove(car.root); car.blur?.dispose(); car.beam?.dispose(); car.mats?.plate?.map?.dispose(); disposeOwn(car.root); }
   try { car = buildCar(d, ci === null ? d.color : COLORS[ci], env, lv); }
   catch (e) { console.error(e); delete CUSTOM[d.id]; say('Your model did not fit this car, so the original is used'); car = buildCar(d, ci === null ? d.color : COLORS[ci], env, lv); }
   if (!car.custom || !car.custom.anims) mergeCar(car);
+  wheelBlur(); car.beam = new Beam(car, d); dirt.clean();
   setLights(lightsOn, true, false);
   todMaterials(car.root, true);
   scene.add(car.root);
@@ -533,6 +556,8 @@ async function setCar(i, ci = colorIdx, lv = livery) {
   applyShadowFlags(); setGloss(car.paint, quality === 'high'); car.flash.visible = quality !== 'low';
   still = true;
 }
+const dirt = new Dirt();
+function wheelBlur() { car.blur?.dispose(); if (car.blur) for (const q of car.blur.list) q.m.removeFromParent(); car.blur = new WheelBlur(renderer, car, CARS[carIdx], carWheel(CARS[carIdx].id), carEnvs[todMode] || env); }
 // headlights: L key / HUD button; a custom model's own animation (pop-up lamps...) follows them
 let lightsOn = store.get('sd-lights', true) !== false;
 function setLights(on, instant = false, keep = true) {
@@ -949,6 +974,7 @@ function visuals(dt, t) {
     if (w.front) w.pivot.rotation.y = sim.delta;
     w.spin.rotation.x = w.front ? sim.wheelRot : sim.rearRot;
   }
+  car.blur.step(dt, sim.wheelRot, sim.rearRot, running);
   const braking = inp.brake > 0 && !sim.reverse || inp.hand;
   car.tailMat.color.setRGB(1, 0.06, 0.04).multiplyScalar(braking ? 5 : 1.6);
   if (car.custom && car.custom.mixer) car.custom.mixer.update(dt);
@@ -1032,7 +1058,6 @@ function visuals(dt, t) {
   if (camera.near !== near) camera.near = near;
   camera.fov = photo.on ? photo.fov : foot ? (camera.aspect < 1 ? 72 : 58) : camMode === 3 && running ? cine.fov : fov; camera.updateProjectionMatrix();
   { const sd = mood.dir; if (car && car.spot) { car.spot.userData.k ??= car.spot.intensity; car.spot.intensity = car.spotOn ? car.spot.userData.k * (car.spotK || 1) * (0.12 + 0.88 * Math.min(1, atm.dark * 1.5)) : 0; } aimSun(sd, inCar ? sim.psi : camYaw); }
-  fill.position.copy(camera.position).add(tmpV.set(0, 6, 0)); fill.target.position.set(sim.x, 0.5, sim.z);
   sky.position.copy(camera.position);
   // tunnel: daylight drops away, sodium lamps strobe overhead, the engine gets boomy
   let ti = 0, along = 0;
@@ -1044,10 +1069,8 @@ function visuals(dt, t) {
   if (loc === 'canyon' && canyon.route) { along = canyon.sAt(canyon.ni); const q = canyon.route.inTunnel(along); if (q) tw = Math.min(1, Math.min(along - q[0], q[1] - along) / 25); }
   tunF += (tw - tunF) * Math.min(1, dt * 6);
   const strobe = 0.7 + 0.3 * Math.cos(along / 4 * Math.PI * 2);
-  hemi.intensity = baseLight.hemi * (1 - 0.78 * tunF);
+  skyLight.set(hemi, baseLight.hemi * (1 + 0.6 * atm.n), baseLight.fillCol, baseLight.fill, mood.dir, sun.color, baseLight.side * (1 - atm.now.gloom), tunF, sodium, strobe);
   sun.intensity = baseLight.sun * (1 - 0.94 * tunF);
-  fill.color.copy(baseLight.fillCol).lerp(sodium, tunF);
-  fill.intensity = baseLight.fill + tunF * 1.4 * strobe;
   for (const [m, k] of carEnvMats) m.envMapIntensity = k * (1 - 0.75 * tunF);
   if (audio) {
     const T = audio.ctx.currentTime, street = 1;
@@ -1056,7 +1079,7 @@ function visuals(dt, t) {
     audio.fb.gain.setTargetAtTime(0.3 + 0.25 * tunF, T, 0.1);
     audio.dly.delayTime.setTargetAtTime(0.034 - 0.012 * tunF, T, 0.1);
   }
-  if (grade) { const g = grade.uniforms; g.t.value = (t * 7.31) % 100; g.asp.value = camera.aspect; g.drops.value = inCar ? Math.min(1, atm.now.rain) : 0; g.mblur.value = running && !photo.on && blurOn && quality === 'high' && camMode !== 3 ? Math.max(0, Math.min(1, (sim.speed - 17) / 45)) * 0.034 : 0; g.look.value = photo.on ? photo.look : 0; }
+  if (grade) { const g = grade.uniforms; g.t.value = (t * 7.31) % 100; g.asp.value = camera.aspect; g.drops.value = inCar ? Math.min(1, atm.now.rain) : 0; g.mblur.value = running && !photo.on && blurOn && fx.smear && camMode !== 3 ? Math.max(0, Math.min(1, (sim.speed - 17) / 45)) * 0.034 : 0; g.look.value = photo.on ? photo.look : 0; }
   around(dt, inCar);
 }
 
@@ -1082,6 +1105,7 @@ function skyStep(dt) {
   if (sim.P) { if (sim.P.mu0 === undefined) sim.P.mu0 = sim.P.mu; sim.P.mu = sim.P.mu0 * (loc === 'canyon' || loc === 'track' ? atm.grip : 1); } canyon.slow = 1 - 0.12 * Math.min(1, atm.wet) - 0.35 * atm.white;
   const on = atm.dark > 0.42; if (car && on !== autoLamp) { if (autoLamp !== null || on) setLights(on, true, false); autoLamp = on; }
 }
+let t0b = 0;
 function around(dt, inCar) {
   rain.update(dt, camera, atm.now.rain, scene.fog.color, running ? sim.vx : 0, running ? sim.vz : 0);
   const dark = atm.dark, on = Math.max(0, Math.min(1, (dark - 0.3) / 0.35)), wet = atm.wet; lamps.begin(carY);
@@ -1096,6 +1120,7 @@ function around(dt, inCar) {
     if (x.life) x.life.update(canyon.sAt(canyon.ni), dt, { hour: atm.live ? atm.hour : { day: 13, dusk: 18.6, night: 1 }[atm.time] ?? 13, wind: WX.wxB.value.y, rain: atm.now.rain, dark, fog: atm.now.fog, cloud: atm.now.cloud }, scene.fog.color, lamps);
     if (x.grass) { gLight.sun.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI * 0.85 * (1 - 0.9 * tunF)); gLight.amb.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.1); x.grass.update(walk.on ? walk.x : sim.x, walk.on ? walk.z : sim.z, dt, x.grass.i0 === null ? 60 : 0.8, { wind: WX.wxB.value.y, snow: atm.white }, gLight); }
   }
+  roadside(dt); if (car?.beam) car.beam.step(t0b += dt, fx.beam && car.spotOn && !inCar ? on * Math.min(0.5, 0.035 + 0.42 * atm.now.fog + 0.13 * atm.now.rain + 0.1 * atm.now.snow) * (1 - 0.7 * tunF) * (flashT > 0 ? 1.7 : 1) : 0);
   lamps.end(500 + 500 * (1 - atm.now.fog));
   // spray behind the wheels on a wet road
   if (running && wet > 0.35 && sim.speed > 9 && car) { sprayT = Math.min(5, sprayT + dt * (quality === 'high' ? 100 : 55)); const r = () => Math.random() - 0.5, v = Math.min(1, (sim.speed - 9) / 26); while (sprayT > 1) { sprayT--; for (const s of [-1, 1]) { tmpV.set(s * car.track, 0.1, car.rearZ - 0.35).applyMatrix4(car.root.matrixWorld); smoke.emit(tmpV.x + r() * 0.35, carY + 0.1 + Math.random() * 0.15, tmpV.z + r() * 0.35, sim.vx * 0.72 + r() * 1.6, 0.5 + Math.random() * (0.6 + v), sim.vz * 0.72 + r() * 1.6, 0.5 + 0.35 * Math.random(), 2.2 + 1.8 * v, 0.55 + 0.45 * Math.random(), (0.03 + 0.05 * wet) * (0.4 + 0.6 * v), -1); } } }
@@ -1325,7 +1350,9 @@ function render() { rearView(); if (quality !== 'low') composer.render(); else r
 const gov = {
   t: 0, n: 0, fps: 60, good: 0, hold: 0, trial: null, stop: false,
   reset() { this.t = this.n = 0; this.good = 0; this.trial = null; this.hold = 2; },
-  restart() { this.stop = false; this.cap = 1; resK = 1; this.reset(); },
+  restart() { this.stop = false; this.cap = 1; resK = 1; this.shed(0); this.floor = 0; this.reset(); },
+  // the finer effects go one by one (LADDER in real.js says which first); they come back the same way
+  floor: 0, calm: 0, shed(n) { fx.step = Math.max(0, Math.min(LADDER.length, n)); setFx(); },
   cap: 1,
   tick(dt) {
     this.t += dt; this.n++;
@@ -1339,10 +1366,11 @@ const gov = {
       this.fails = 0;
     }
     if (f < 48) {
-      this.good = 0;
-      if (resK > 0.62) { const k0 = resK, c0 = this.cap; resK = Math.max(0.6, resK * (f < 32 ? 0.75 : 0.86)); this.cap = resK; resize(); this.hold = 1; this.trial = { was: f, back: () => { resK = k0; this.cap = c0; resize(); this.hold = 1; } }; }
+      this.good = 0; this.calm = 0; const x0 = fx.step; if (quality !== 'low' && x0 < LADDER.length && (f < 42 || resK < 0.9)) { this.shed(x0 + (f < 32 ? 2 : 1)); this.floor = x0; }
+      if (resK > 0.62) { const k0 = resK, c0 = this.cap; resK = Math.max(0.6, resK * (f < 32 ? 0.75 : 0.86)); this.cap = resK; resize(); this.hold = 1; this.trial = { was: f, back: () => { resK = k0; this.cap = c0; this.shed(x0); resize(); this.hold = 1; } }; }
       else this.lower(f);
     } else if (f > 56 && resK < 1) { if (++this.good > (resK < this.cap - 0.01 ? 3 : 14)) { this.good = 0; resK = Math.min(1, resK * 1.12); resize(); this.hold = 1; } }
+    else if (f > 56 && fx.step > 0 && ++this.calm > (fx.step > this.floor + 1 ? 6 : 40)) { this.calm = 0; this.shed(fx.step - 1); }      // the step that proved too much is only tried again after a minute
   },
   lower(f) {
     if (qPick !== 'auto' || quality === 'low' || f > 40) return;
@@ -1787,4 +1815,4 @@ modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
   renderGarage(); openPanel(false, 'drive');
   canyonTraffic();          // the traffic has its own small models; the other garage cars load when the garage is opened
 });
-window.__game = { meter, trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, warmCabin, get cockpit() { return cockpit; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get track() { return track; }, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };
+window.__game = { dirt, fx, meter, trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, warmCabin, get cockpit() { return cockpit; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get track() { return track; }, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };

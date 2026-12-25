@@ -7,7 +7,7 @@ import { detail } from './look.js';
 import { SOIL, GRASS, ROCK, ASPH } from './bake.js';
 
 // two soils and two kinds of rock that take turns; uK: how much of the rock's colour comes from the region; uO: where the world's zero point lies
-export const GU = { uSA: { value: new THREE.Color(0.5, 0.42, 0.3) }, uSB: { value: new THREE.Color(0.56, 0.49, 0.37) }, uRA: { value: new THREE.Color(0.6, 0.57, 0.5) }, uRB: { value: new THREE.Color(0.52, 0.47, 0.4) }, uK: { value: 0 }, uO: { value: new THREE.Vector2() }, uAs: { value: 1 } };
+export const GU = { uSA: { value: new THREE.Color(0.5, 0.42, 0.3) }, uSB: { value: new THREE.Color(0.56, 0.49, 0.37) }, uRA: { value: new THREE.Color(0.6, 0.57, 0.5) }, uRB: { value: new THREE.Color(0.52, 0.47, 0.4) }, uK: { value: 0 }, uO: { value: new THREE.Vector2() }, uEd: { value: 1 }, uAs: { value: 1 } };
 const lerp = (a, b, t) => a + (b - a) * t, C = (l) => new THREE.Color(l[0], l[1], l[2]);
 // soils and rocks of the three climates: Mediterranean, humid north, dry plateau
 const EARTH = { med: [[0.44, 0.25, 0.15], [0.55, 0.45, 0.32], [0.5, 0.35, 0.22], [0.58, 0.51, 0.4]], wet: [[0.3, 0.23, 0.16], [0.36, 0.29, 0.2], [0.4, 0.3, 0.2], [0.33, 0.28, 0.22]], dry: [[0.54, 0.45, 0.31], [0.6, 0.53, 0.42], [0.5, 0.34, 0.23], [0.46, 0.4, 0.3]] };
@@ -74,22 +74,34 @@ export function groundMaterial(opt = {}) {
 
 // Asphalt: the stones in it, worn bright where wheels run; every stretch laid in another year has its own grey; cracks and
 // patches are strewn along the road square by square, never the same twice.
-export function roadSurface(m, crackT) {
-  const prev = m.onBeforeCompile, key = m.customProgramCacheKey(), U = { asT: ASPH, crT: { value: crackT }, uO: GU.uO };
+export function roadSurface(m, crackT, width = 14) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey(), U = { asT: ASPH, crT: { value: crackT }, uO: GU.uO, uSA: GU.uSA, uSB: GU.uSB, uEd: GU.uEd };
   m.onBeforeCompile = (sh, r) => {
     prev.call(m, sh, r); Object.assign(sh.uniforms, U);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D asT, crT; uniform vec2 uO;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aE; varying vec2 vE;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vE = aE;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D asT, crT; uniform vec2 uO; uniform vec3 uSA, uSB; uniform float uEd; varying vec2 vE;')
       .replace('/*surface*/', `
-  vec2 rN = vec2(0.); float rG = 0.;
+  vec2 rN = vec2(0.); float rG = 0., rT = 0., rD = 0.;
   { float gd = distance(cameraPosition, vWPd), nr = smoothstep(70., 6., gd); vec2 P = vWPd.xz; float age = texture2D(nT, (P + uO) * .00042).a; age = smoothstep(.34, .66, age);
     diffuseColor.rgb *= mix(vec3(.7, .71, .74), vec3(1.42, 1.38, 1.3), age);
-    float cell = floor(vMapUv.y), f = fract(vMapUv.y), h = fract(sin(cell * 12.9898 + floor(uO.x * .001)) * 43758.5453), h2 = fract(h * 57.31), hv = fract(h * 91.7);
-    if (hv < .3 + .6 * age && gd < 260.) { vec4 cr = texture2D(crT, vec2(h2 < .5 ? vMapUv.x : 1. - vMapUv.x, (h > .5 ? f : 1. - f) * .25 + floor(h2 * 4.) * .25)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cr.rgb * 2., cr.a * smoothstep(260., 120., gd)); }
-    if (nr > .01) { vec4 a = texture2D(asT, P * .47); diffuseColor.rgb *= mix(1., .2 + 1.72 * a.b, nr); rN = (a.xy - .5) * nr; rG = (a.b - .42) * nr; } }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor - rG * .45, .1, 1.);')
+    float cell = floor(vMapUv.y), f = fract(vMapUv.y), h = fract(sin(cell * 12.9898 + floor(uO.x * .001)) * 43758.5453), h2 = fract(h * 57.31), hv = fract(h * 91.7), h3 = fract(h * 23.17);
+    if (hv < .3 + .6 * age && gd < 260.) { vec4 cr = texture2D(crT, vec2(h2 < .5 ? vMapUv.x : 1. - vMapUv.x, (h > .5 ? f : 1. - f) * .25 + floor(h2 * 4.) * .25)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * cr.rgb * 2., cr.a * smoothstep(260., 120., gd)); rT = cr.a * smoothstep(.12, .04, cr.r) * nr; }
+    if (wxQ.x * step(gd, 130.) > 0.) {      // near by only: tyre marks of others, and earth blown and washed in from the verge
+      float n = texture2D(nT, P * .021).a, n2 = texture2D(nT, P * .19).b, fa = smoothstep(130., 60., gd) * wxQ.x;
+      if (h3 > .74) { float md = vMapUv.x * ${width.toFixed(1)}, c = (h > .5 ? 1.75 : -1.75) + (h2 - .5) * .9 + (hv - .5) * 5. * (f - .5) * (f - .5), w = abs(abs(md - c) - .77); diffuseColor.rgb *= 1. - .42 * smoothstep(.13, .07, w) * smoothstep(.06 + .3 * h2, .3 + .3 * h2, f) * smoothstep(.96, .88, f) * (.5 + n2 * .8) * fa; }
+      float e = min(vE.x, vE.y); if (vE.x + vE.y > 1. && e < 1.7) { float w = uEd * (.1 + 1.5 * n * n * (.4 + age)); rD = smoothstep(w + .34, w - .3, e + (n2 - .5) * .34 + (texture2D(nT, P * .83).r - .5) * .16) * .62 * fa; vec3 so = mix(uSA, uSB, .5); so = mix(vec3(dot(so, vec3(.33))), so, .62) * (.42 + .3 * n2); diffuseColor.rgb = mix(diffuseColor.rgb, so, rD); } }
+    if (nr > .01) { vec4 a = texture2D(asT, P * .47); diffuseColor.rgb *= mix(1., .2 + 1.72 * a.b, nr * (1. - rD * .5)); rN = (a.xy - .5) * nr * (1. - rT * .8); rG = (a.b - .42) * nr; } }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor - rG * .45 - rT * .38 + rD * .1, .1, 1.);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal - mat3(viewMatrix) * vec3(rN.x, 0., rN.y) * .8);');
   };
   m.customProgramCacheKey = () => key + '|road'; return m;
+}
+// road paint: older stretches have lost some of theirs, in flakes; from far off only the average of it is seen
+export function wornPaint(m) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey(), U = { uO: GU.uO };
+  m.onBeforeCompile = (sh, r) => { prev.call(m, sh, r); Object.assign(sh.uniforms, U); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uO;').replace('/*surface*/', `
+  { vec2 P = vWPd.xz; float gd = distance(cameraPosition, vWPd), age = smoothstep(.34, .66, texture2D(nT, (P + uO) * .00042).a), k = .1 + .16 * age; if (gd < 90.) { float n = texture2D(nT, P * 1.9).a * .55 + texture2D(nT, P * .17).b * .45, q = .7 - .13 * age; k = mix(k, smoothstep(q, q + .09, n), smoothstep(90., 30., gd)); } diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.052, .052, .055) * (1. + age), k * .85); }`); };
+  m.customProgramCacheKey = () => key + '|worn'; return m;
 }
 
 const extend = (m, tag, frag) => { const prev = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (sh, r) => { prev.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('/*surface*/', frag); }; m.customProgramCacheKey = () => key + '|' + tag; return m; };

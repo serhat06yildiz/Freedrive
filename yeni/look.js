@@ -27,7 +27,9 @@ const NOISE = 'varying vec3 vWPd, vWNd;\n' + NOISEFN;
 // wxS, wxH: colour of the sky above and at the horizon, for what wet ground mirrors.
 export const WX = { wxA: { value: new THREE.Vector4(0, 0, 0, 0) }, wxB: { value: new THREE.Vector4(1e6, 0.5, 0, 0) }, wxS: { value: new THREE.Color() }, wxH: { value: new THREE.Color() },
   // one's own headlights: wxL = place, strength; wxD = direction
-  wxL: { value: new THREE.Vector4(0, 0, 0, 0) }, wxD: { value: new THREE.Vector3(0, 0, 1) } };
+  wxL: { value: new THREE.Vector4(0, 0, 0, 0) }, wxD: { value: new THREE.Vector3(0, 0, 1) },
+  // how much fine detail is drawn: the road, rooms behind windows, the roadside in the paint, the grain of the lacquer (real.js, fx)
+  wxQ: { value: new THREE.Vector4(1, 1, 1, 1) } };
 export function detail(m, opt = {}) {
   if (!m || m.userData.detail) return m;
   const o = { macro: 0.16, macroScale: 1 / 38, fine: 0.07, fineScale: 1 / 3.1, rough: 0.12, tint: [1, 1, 1], tintAmt: 0, wet: 0.45, snow: 1, sway: 0, ...opt };
@@ -56,7 +58,7 @@ export function detail(m, opt = {}) {
   #endif
     vWNd = mat3(modelMatrix) * wn; }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec4 dS, dT, wxA, wxB, wxL; uniform vec3 dK, wxS, wxH, wxD; uniform float dR;\n' + NOISE)
+      .replace('#include <common>', '#include <common>\nuniform vec4 dS, dT, wxA, wxB, wxL, wxQ; uniform vec3 dK, wxS, wxH, wxD; uniform float dR;\n' + NOISE)
       .replace('#include <map_fragment>', `#include <map_fragment>
   float nM = fbm2(vWPd.xz * dS.x); vec4 nF4 = texture2D(nT, (vWPd.xz * dS.y + vWPd.y * vec2(.21, .13)) * 0.03125);
   { float nF = nF4.r;
@@ -83,6 +85,23 @@ export function detail(m, opt = {}) {
   m.needsUpdate = true;
   return m;
 }
+
+// ---------------------------------------------------------------- haze and the light of the sky
+// The haze brightens towards the sun. Both numbers are plain arrays on purpose: three.js copies a Vector into every material,
+// but passes an array on as it is, so one change here reaches every material that has fog.
+export const FOGSUN = new Float32Array([0, 1, 0, 0]), FOGGLOW = new Float32Array(3);
+export const HAZEFN = `uniform vec4 fogSun; uniform vec3 fogGlow;
+vec3 hazeGlow(vec3 d){ float s = max(dot(d, fogSun.xyz), 0.); s *= s; s *= s; return fogGlow * s * (.35 + .65 * s * s); }
+`;
+export const HAZEU = { fogSun: { value: FOGSUN }, fogGlow: { value: FOGGLOW } };
+{ const C = THREE.ShaderChunk;
+  C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogW;\n#endif'; C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogW = mvPosition.xyz * mat3( viewMatrix );\n#endif';
+  C.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogW; uniform float fogNear, fogFar;\n' + HAZEFN + '#endif';
+  C.fog_fragment = '#ifdef USE_FOG\n float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );\n gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor + hazeGlow( normalize( vFogW ) ), fogFactor );\n#endif';
+  for (const L of [THREE.UniformsLib.fog, ...Object.values(THREE.ShaderLib).map((q) => q.uniforms).filter((u) => u.fogColor)]) Object.assign(L, { fogSun: { value: FOGSUN }, fogGlow: { value: FOGGLOW } });
+  // the light probe (real.js, SkyLight) only ever holds two bands
+  const A = 'vec3 shGetIrradianceAt( in vec3 normal, in vec3 shCoefficients[ 9 ] ) {', P = C.lights_pars_begin, a = P.indexOf(A), b = P.indexOf('}', a);
+  if (a >= 0) C.lights_pars_begin = P.slice(0, a) + A + ' return max( vec3( 0. ), shCoefficients[ 0 ] * 0.886227 + ( shCoefficients[ 1 ] * normal.y + shCoefficients[ 2 ] * normal.z + shCoefficients[ 3 ] * normal.x ) * 1.023328 ); ' + P.slice(b); }
 
 // ---------------------------------------------------------------- textures
 function cv(w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); return c; }

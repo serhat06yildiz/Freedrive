@@ -9,7 +9,7 @@ import { signsIn, buildPlaza, buildRest, warm as warmHighway } from './highway.j
 import { buildTown, warm as warmUrban } from './urban.js';
 import { detail, asphaltTex, crackTex, SHADOW_ONLY } from './look.js';
 import { Flora, floraMat, floraFar, ID } from './flora.js';
-import { groundMaterial, poured, roadSurface } from './ground.js';
+import { groundMaterial, poured, roadSurface, wornPaint } from './ground.js';
 import { facade } from './facade.js';
 import { Stub, STUB_LEN, Interchange, warm as warmJunction } from './junction.js';
 import { warm as warmScenic, SEA, scenicWork, buildScenic, Backdrop, Sea, grit, smooth } from './scenic.js';
@@ -451,10 +451,10 @@ export class Canyon {
       paintY: new THREE.MeshStandardMaterial({ color: 0xd0a035, roughness: 0.65, polygonOffset: true, polygonOffsetFactor: -2 }),
     };
     // world-space variation: no two stretches of road, rock or verge look the same
-    detail(this.mats.road, { wet: 1, snow: 0.62, macro: 0.1, macroScale: 1 / 55, fine: 0.05, fineScale: 1 / 2.2, rough: 0.12 }); roadSurface(this.mats.road, crackTex());
+    detail(this.mats.road, { wet: 1, snow: 0.62, macro: 0.1, macroScale: 1 / 55, fine: 0.05, fineScale: 1 / 2.2, rough: 0.12 }); roadSurface(this.mats.road, crackTex(), 2 * EDGE);
     detail(this.mats.veg, { macro: 0.14, macroScale: 1 / 20, fine: 0.06 }); grit(this.mats.veg, 6.5, 0.17, 0.95);
-    detail(this.mats.paintW, { wet: 0.7, snow: 0.4, macro: 0.08, fine: 0.16, fineScale: 1 / 0.35, rough: 0.1 });
-    detail(this.mats.paintY, { wet: 0.7, snow: 0.4, macro: 0.08, fine: 0.16, fineScale: 1 / 0.35, rough: 0.1 });
+    detail(this.mats.paintW, { wet: 0.7, snow: 0.4, macro: 0.08, fine: 0.16, fineScale: 1 / 0.35, rough: 0.1 }); wornPaint(this.mats.paintW);
+    detail(this.mats.paintY, { wet: 0.7, snow: 0.4, macro: 0.08, fine: 0.16, fineScale: 1 / 0.35, rough: 0.1 }); wornPaint(this.mats.paintY);
     detail(this.mats.concrete, { macro: 0.14, fine: 0.06 }); poured(this.mats.concrete);
     // one empty mesh per material so the time-of-day pass sees every material before any chunk uses it
     this.matHolder = new THREE.Group();
@@ -584,7 +584,7 @@ export class Canyon {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex(idx); g.computeVertexNormals();
+    g.setIndex(idx); g.computeVertexNormals(); this._seamless(g, k0, cols);
     // snow settles on whatever faces up
     const N = g.attributes.normal.array, C = g.attributes.color.array;
     for (let r = 0; r < rows; r++) {
@@ -641,17 +641,30 @@ export class Canyon {
     }
     yield 'plants'; return list;
   }
+  // Two pieces of road meet in the same row of points, but each works out its normals from its own triangles only, so the light
+  // would step along the joint. In the first and the last row the normal comes from what both pieces know: the line across, which
+  // they share, and the direction of the road there.
+  _seamless(g, k0, cols) {
+    const P = g.attributes.position.array, N = g.attributes.normal.array, rows = P.length / 3 / cols;
+    for (const r of [0, rows - 1]) {
+      const k = k0 + r, a = Math.max(0, Math.min(this.px.length - 1, k) - 1), b = Math.min(this.px.length - 1, k + 1); if (b <= a || this.seam(k) || this.seam(k - 1)) continue; const ax = this.px[b] - this.px[a], ay = this.y[b] - this.y[a], az = this.pz[b] - this.pz[a];
+      for (let c = 0; c < cols; c++) {
+        const v = (r * cols + c) * 3, p = (r * cols + Math.max(0, c - 1)) * 3, q = (r * cols + Math.min(cols - 1, c + 1)) * 3, cx = P[q] - P[p], cy = P[q + 1] - P[p + 1], cz = P[q + 2] - P[p + 2];
+        let nx = ay * cz - az * cy, ny = az * cx - ax * cz, nz = ax * cy - ay * cx; const l = Math.hypot(nx, ny, nz); if (l < 1e-6) continue; const f = (nx * N[v] + ny * N[v + 1] + nz * N[v + 2] < 0 ? -1 : 1) / l; N[v] = nx * f; N[v + 1] = ny * f; N[v + 2] = nz * f;
+      }
+    }
+  }
   _road(k0) {
-    const rows = CH + 1, pos = [], uv = [], idx = [];
+    const rows = CH + 1, pos = [], uv = [], idx = [], aE = [];
     for (let r = 0; r < rows; r++) {
       const k = Math.min(this.px.length - 1, k0 + r), th = this.th[k], nx = Math.cos(th), nz = -Math.sin(th), s = this.sAt(k);
-      const L = this.lyK(k);
+      const L = this.lyK(k); const lot = L.lot > 0.05 ? 4 : 0; aE.push(0, L.eL + L.eR + lot, L.eL + L.eR, lot);      // metres to the left and to the right edge
       for (const d of [L.eL, -L.eR]) { pos.push(this.px[k] + nx * d, this.y[k] + 0.03, this.pz[k] + nz * d); uv.push(-d / (2 * EDGE), s / 24); }
     }
     for (let r = 0; r < rows - 1; r++) { if (this.seam(k0 + r)) continue; const a = r * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx); g.computeVertexNormals();
+    g.setAttribute('aE', new THREE.Float32BufferAttribute(aE, 2)); g.setIndex(idx); g.computeVertexNormals(); this._seamless(g, k0, 2);
     return g;
   }
   // ------------------------------------------------------------ roadside: barriers, lamps, buildings, bridge and viaduct
@@ -716,6 +729,11 @@ export class Canyon {
       if (st >= 0 && (!ok || r === CH)) { const e = ok ? r : r - 1; if (e > st) out.push([st, e]); st = -1; }
     }
     return out;
+  }
+  // the light of a lamp on the road, w metres across: it lies in the slope of the road, or half of it would sink into the asphalt
+  pool(s, d, w) {
+    const c = this.at(s, d), a = this.yAt(s - w / 2), b = this.yAt(s + w / 2), g = new THREE.PlaneGeometry(w, w, 1, 2); g.rotateX(-Math.PI / 2); g.rotateY(c[3]); const P = g.attributes.position, f = Math.sin(c[3]), h = Math.cos(c[3]);
+    for (let i = 0; i < P.count; i++) { const l = P.getX(i) * f + P.getZ(i) * h; P.setY(i, (l < 0 ? (c[1] - a) : (b - c[1])) * l / (w / 2) + 0.12); } g.translate(c[0], c[1], c[2]); return g;
   }
   _beam(list, a, b, w, h) {   // box from point a to point b
     const d = new THREE.Vector3().subVectors(b, a), L = d.length();
@@ -825,7 +843,7 @@ export class Canyon {
       this._beam(L.lampPole, base, top, 0.18, 0.18); this._beam(L.lampPole, top, arm, 0.12, 0.12);
       const hd = new THREE.BoxGeometry(0.32, 0.14, 0.7); hd.rotateY(tmp[3]); hd.translate(arm.x, arm.y - 0.1, arm.z); this._put(L.lampHead, hd);
       this.at(sv, side * (rr - 3.2), tmp2);
-      const pool = new THREE.PlaneGeometry(13, 13); pool.rotateX(-Math.PI / 2); pool.translate(tmp2[0], tmp2[1] + 0.06, tmp2[2]); this._put(L.pool, pool, true);
+      this._put(L.pool, this.pool(sv, side * (rr - 3.2), 13), true);
     }
     this._marks(k0, L);
     return L;

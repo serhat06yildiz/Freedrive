@@ -1,7 +1,7 @@
 // The scenic two-lane stretches: a coast road between a mountain and the sea, and a village of honey-coloured stone
 // cottages, some of them under snow. canyon.js decides where they are and shapes the ground; this file dresses them.
 import * as THREE from 'three';
-import { SHADOW_ONLY, NT, NOISEFN } from './look.js';
+import { SHADOW_ONLY, NT, NOISEFN, HAZEFN, HAZEU } from './look.js';
 import { ID, settle, sprout } from './flora.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detail } from './look.js';
@@ -189,11 +189,11 @@ function seaMat() {
       t: { value: 0 }, sun: { value: new THREE.Vector3(-0.5, 0.7, -0.4).normalize() }, sunC: { value: new THREE.Color(1, 0.95, 0.85) }, sunK: { value: 1 },
       deep: { value: new THREE.Color(0.01, 0.09, 0.17) }, mid: { value: new THREE.Color(0.015, 0.2, 0.28) }, shal: { value: new THREE.Color(0.12, 0.5, 0.48) },
       skyT: { value: new THREE.Color(0.12, 0.3, 0.62) }, skyH: { value: new THREE.Color(0.6, 0.75, 0.88) }, haze: { value: new THREE.Color(0.6, 0.72, 0.84) },
-      foamC: { value: new THREE.Color(0.95, 0.98, 1) }, hN: { value: 300 }, hF: { value: 5200 }, hMax: { value: 0.9 }, nT: NT, wT: { value: wavePic() },
+      foamC: { value: new THREE.Color(0.95, 0.98, 1) }, hN: { value: 300 }, hF: { value: 5200 }, hMax: { value: 0.9 }, nT: NT, wT: { value: wavePic() }, ...HAZEU,
     },
     vertexShader: `attribute float aD; varying float vD; varying vec3 vW; void main(){ vD = aD; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `varying float vD; varying vec3 vW; uniform float t, sunK, hN, hF, hMax; uniform vec3 sun, sunC, deep, mid, shal, skyT, skyH, haze, foamC; uniform sampler2D wT;
-      ${NOISEFN}
+      ${NOISEFN}${HAZEFN}
       void main(){
         vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
         vec2 p = mod(vW.xz, 4096.);
@@ -219,7 +219,7 @@ function seaMat() {
         float cap = smoothstep(.62, .82, b.z * .7 + s.z * .5) * gust * .75 * step(6., d) * (1. - smoothstep(120., 900., dist));
         float foam = clamp(line * 1.1 + br, 0., 1.) * smoothstep(.28, .62, lace + line * .35) + cap * smoothstep(.45, .8, lace);
         c = mix(c, foamC * (.62 + .38 * sunK), clamp(foam, 0., 1.) * .9);
-        c = mix(c, haze, hMax * smoothstep(hN, hF, dist));
+        c = mix(c, haze + hazeGlow(-V), hMax * smoothstep(hN, hF, dist));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -249,10 +249,10 @@ function backMat() {
   if (bdM) return bdM;
   bdM = new THREE.ShaderMaterial({
     fog: false, transparent: true,
-    uniforms: { sun: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: new THREE.Color(1, 1, 1) }, amb: { value: new THREE.Color(0.4, 0.5, 0.6) }, haze: { value: new THREE.Color(0.6, 0.7, 0.8) }, k: { value: 0 }, hN: { value: 250 }, hF: { value: 2600 }, hMax: { value: 0.62 }, lit: { value: 0 }, nT: NT },
+    uniforms: { sun: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: new THREE.Color(1, 1, 1) }, amb: { value: new THREE.Color(0.4, 0.5, 0.6) }, haze: { value: new THREE.Color(0.6, 0.7, 0.8) }, k: { value: 0 }, hN: { value: 250 }, hF: { value: 2600 }, hMax: { value: 0.62 }, lit: { value: 0 }, nT: NT, ...HAZEU },
     vertexShader: `attribute vec4 aT; varying vec4 vT; varying vec3 vN, vW; void main(){ vT = aT; vN = normal; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`,
     fragmentShader: `varying vec4 vT; varying vec3 vN, vW; uniform vec3 sun, sunC, amb, haze; uniform float k, hN, hF, hMax, lit;
-      ${NOISEFN.replace('float vN(', 'float n2(')}
+      ${NOISEFN.replace('float vN(', 'float n2(')}${HAZEFN}
       float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       void main(){
         vec3 N = normalize(vN); vec2 p = mod(vW.xz, 4096.);
@@ -265,7 +265,7 @@ function backMat() {
         c *= amb * (.65 + .35 * N.y) + sunC * dl;
         c += vT.w * vec3(1., .75, .4) * lit * step(.45, h2(floor(p * .3)));
         float d = distance(cameraPosition, vW);
-        c = mix(c, haze, hMax * smoothstep(hN, hF, d));
+        c = mix(c, haze + hazeGlow((vW - cameraPosition) / d), hMax * smoothstep(hN, hF, d));
         gl_FragColor = vec4(c, k);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -234,7 +234,7 @@ function* kerbs(cy, rt, k0, add) {
       for (const [k, w] of [[k0 + r, e], [k0 + r + 1, f]]) { const th = cy.th[k], nx = Math.cos(th) * sg, nz = -Math.sin(th) * sg; for (const [d, h] of P) { B.p.push(cy.px[k] + nx * (w + d), cy.y[k] + h, cy.pz[k] + nz * (w + d)); B.u.push((w + d) / 5, cy.sAt(k) / 5); } }
       if (sg > 0) B.i.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); else B.i.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); n += 4;
     }
-    if (Math.floor(s / 32) !== Math.floor((s + DS) / 32) && (Math.floor(s / 32) % 2 ? 1 : -1) === sg) { cy._box(L.post, s, sg * (e + 0.55), 0.14, 7.4, 0.14, -0.2); cy._box(L.post, s, sg * (e - 0.35), 1.9, 0.1, 0.1, 7.1); cy._box(L.head, s, sg * (e - 1.3), 0.7, 0.12, 0.3, 7.0); const c = cy.at(s, sg * (e - 1.6)), g = new THREE.PlaneGeometry(12, 12); g.rotateX(-Math.PI / 2); g.translate(c[0], c[1] + 0.07, c[2]); L.pool.push(g); }
+    if (Math.floor(s / 32) !== Math.floor((s + DS) / 32) && (Math.floor(s / 32) % 2 ? 1 : -1) === sg) { cy._box(L.post, s, sg * (e + 0.55), 0.14, 7.4, 0.14, -0.2); cy._box(L.post, s, sg * (e - 0.35), 1.9, 0.1, 0.1, 7.1); cy._box(L.head, s, sg * (e - 1.3), 0.7, 0.12, 0.3, 7.0); L.pool.push(cy.pool(s, sg * (e - 1.6), 12)); }
     if (r % 12 === 11) yield 'kerb';
   }
   if (n) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(B.u, 2)); g.setIndex(B.i); g.computeVertexNormals(); add(g, urbanMats(cy).pave, false, 2); }

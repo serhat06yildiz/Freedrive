@@ -3,6 +3,7 @@ import { loadModel } from './glb.js';
 import { fitCustom } from './mods.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHADOW_ONLY } from './look.js';
+import { RF, RF_PARS, RF_GLSL, DIRT } from './real.js';
 // player-supplied models (mods.js), keyed by car id: { scene, flip, gameWheels, scale, lift, name }
 export const CUSTOM = {};
 
@@ -213,9 +214,14 @@ function withAO(m) {
   m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', AO_GLSL).replace('#include <opaque_fragment>', CLIP_GLSL); };
   m.customProgramCacheKey = () => 'carao'; return m;
 }
+// parts outside, near the road: the same with dust on them
+function dusty(m, k, D) {
+  const prev = m.onBeforeCompile; m.onBeforeCompile = (sh) => { prev(sh); Object.assign(sh.uniforms, D, { uDk: { value: k } }); sh.fragmentShader = 'uniform vec4 uDirt; uniform float uDk;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  float dm = uDirt.w * uDk; diffuseColor.rgb = mix(diffuseColor.rgb, uDirt.rgb * .5 * vColor.r, dm);').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, .9, dm);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= 1. - dm;'); };
+  m.customProgramCacheKey = () => 'cardust'; return m;
+}
 // paint: liveries are drawn in the car's own space, so they follow any body shape
 const PAINT_GLSL = `
-  vec3 pp = vOP; vec3 nn = normalize(vON);
+  vec3 pp = vOP; float dm = 0.; vec3 nn = normalize(vON);
   float side = smoothstep(0.5, 0.75, abs(nn.x));
   float top = smoothstep(0.3, 0.6, nn.y);
   float u = clamp((pp.z - uLen.x) / (uLen.y - uLen.x), 0.0, 1.0);
@@ -238,8 +244,20 @@ const PAINT_GLSL = `
   luv /= vec2(${(LW * LMM).toFixed(4)}, ${(LH * LMM).toFixed(4)});
   float gap = texture2D(uLines, luv).r * step(0.15, nn.y + 0.75);
   diffuseColor.rgb = col * (1.0 - 0.9 * clamp(gap * 1.25, 0.0, 1.0));
+  if (uDirt.w > .01) {      // dust: thickest low down, behind the wheels and on the tail, a thin veil on what faces up
+    float d1 = texture2D(nT, luv * vec2(.9, 1.3)).a, d2 = texture2D(nT, luv * vec2(7., 5.) + .3).b, low = smoothstep(1.05, .16, pp.y + (d1 - .5) * .5), wh = exp(-pow((pp.z - uWh.x + .62) * 2.1, 2.)) + exp(-pow((pp.z - uWh.y + .62) * 2.1, 2.));
+    dm = clamp(low * (.62 + .5 * wh * side) + (1. - smoothstep(.02, .3, u)) * (1. - top) * .5 + top * .3 * d1, 0., 1.) * smoothstep(0., 1., uDirt.w * 1.25) * (.5 + .9 * d2); dm = min(dm, .9); diffuseColor.rgb = mix(diffuseColor.rgb, uDirt.rgb * .62, dm); }
 `;
-function paintMaterial(def, color, livery, env, lines) {
+// lacquer is never quite flat: a fine ripple as on orange peel, and scratches from washing that dull it in patches
+const COAT_GLSL = `#include <clearcoat_normal_fragment_maps>
+  #ifdef USE_CLEARCOAT
+  { float cf = wxQ.w * smoothstep(11., 4., length(vViewPosition)); if (cf > .01) { vec2 cq = vOP.xy * vec2(1., .8) + vOP.z * vec2(.7, 1.); vec2 op = texture2D(nT, cq * 3.1).rg - .5; clearcoatNormal = normalize(clearcoatNormal + (viewMatrix * vec4(op.x, op.y * .6, op.x - op.y, 0.)).xyz * .013 * cf); } }
+  #endif`;
+const LACQUER_GLSL = `#include <lights_physical_fragment>
+  #ifdef USE_CLEARCOAT
+  { float sw = wxQ.w * smoothstep(.42, .72, texture2D(nT, vOP.zy * vec2(.31, .43) + vOP.x * .23).a); material.clearcoatF0 = vec3(.058); material.clearcoat *= 1. - dm * .92; material.clearcoatRoughness = min(1., material.clearcoatRoughness + sw * .07 + dm * .5); }
+  #endif`;
+function paintMaterial(def, color, livery, env, lines, D) {
   const m = new THREE.MeshPhysicalMaterial({ color, clearcoat: 1, clearcoatRoughness: 0.05, envMap: env, envMapIntensity: 1.0, vertexColors: true });
   // solid colours: a matt pigment under clear lacquer; metallic ones: flakes that catch the light at an angle
   const mt = color === def.color ? def.metal || 0 : 0.2; m.metalness = mt; m.roughness = 0.62 - 0.35 * mt; m.specularIntensity = 0.25 + 0.75 * mt;
@@ -248,13 +266,14 @@ function paintMaterial(def, color, livery, env, lines) {
   const liv = Math.max(0, LIVERIES.findIndex((l) => l[0] === livery));
   // second tone for two-tone: accent if it contrasts, otherwise charcoal
   const accent = liv === 3 ? new THREE.Color(0x1b1d21) : new THREE.Color(def.accent);
-  const U = { uAcc: { value: accent }, uLiv: { value: liv }, uBelt: { value: belt }, uLen: { value: new THREE.Vector2(zR, zF) }, uLines: { value: lineTexture(def.id, lines || {}) } };
+  const U = { uAcc: { value: accent }, uLiv: { value: liv }, uBelt: { value: belt }, uLen: { value: new THREE.Vector2(zR, zF) }, uLines: { value: lineTexture(def.id, lines || {}) }, uWh: { value: new THREE.Vector2(def.wheels.f, def.wheels.r) }, ...D, ...RF };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'varying vec3 vOP; varying vec3 vON;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOP = OBJ_POS; vON = normal;'.replace('OBJ_POS', '(uPosM * vec4(position, 1.0)).xyz')).replace('#include <common>', '#include <common>\nuniform mat4 uPosM;');
     sh.uniforms.uPosM = m.userData.posM;
-    sh.fragmentShader = 'uniform vec3 uAcc; uniform int uLiv; uniform float uBelt; uniform vec2 uLen; uniform sampler2D uLines;\nvarying vec3 vOP; varying vec3 vON;\n' +
-      sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + PAINT_GLSL).replace('#include <aomap_fragment>', AO_GLSL).replace('#include <opaque_fragment>', CLIP_GLSL);
+    sh.fragmentShader = 'uniform vec3 uAcc; uniform int uLiv; uniform float uBelt; uniform vec2 uLen, uWh; uniform vec4 uDirt; uniform sampler2D uLines;\nvarying vec3 vOP; varying vec3 vON;\n' + RF_PARS +
+      sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + PAINT_GLSL).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, .92, dm);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= 1. - dm;')
+        .replace('#include <clearcoat_normal_fragment_maps>', COAT_GLSL).replace('#include <lights_physical_fragment>', LACQUER_GLSL).replace('#include <lights_fragment_maps>', RF_GLSL).replace('#include <aomap_fragment>', AO_GLSL).replace('#include <opaque_fragment>', CLIP_GLSL);
   };
   m.userData.posM = { value: new THREE.Matrix4() };       // quantized models carry their scale in the node: back to metres
   m.customProgramCacheKey = () => 'carpaint';
@@ -267,6 +286,8 @@ export function setGloss(paint, full) {
   const u = paint.userData; u.rough ??= paint.roughness; u.spec ??= paint.specularIntensity;
   paint.clearcoat = full ? 1 : 0; paint.roughness = full ? u.rough : 0.16 + 0.1 * paint.metalness; paint.specularIntensity = full ? u.spec : 1;
 }
+// the wheel as it was modelled, for the picture of it spinning (real.js)
+export const carWheel = (id) => { const m = MODELS[id] || ROAD[id]; return m && m.scene ? m.scene.getObjectByName('wheel') : null; };
 // roadOnly: just the lighter model (other players' cars)
 export function buildCar(def, color, env, livery = 'plain', roadOnly = false) {
   const road = ROAD[def.id] && ROAD[def.id].scene, fine = MODELS[def.id] && MODELS[def.id].scene, model = roadOnly ? road || fine : fine || road;
@@ -275,33 +296,34 @@ export function buildCar(def, color, env, livery = 'plain', roadOnly = false) {
   let body = new THREE.Group(); root.add(body);
   const Wd = def.wheels;
   const st = def.body.stations, zF = st[st.length - 1][0];
-  const paint = paintMaterial(def, color, livery, env, model.userData.lines);
+  const D = roadOnly ? { uDirt: { value: new THREE.Vector4() } } : DIRT;      // other players' cars are always clean
+  const paint = paintMaterial(def, color, livery, env, model.userData.lines, D);
   const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.95, 0.85).multiplyScalar(4) });
   const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.06, 0.04).multiplyScalar(1.6) });
   const plateMap = plateTex(def.plate); plateMap.flipY = false;
   const S = (o) => new THREE.MeshStandardMaterial({ envMap: env, ...o });
-  const A = (o) => withAO(S(o)), PH = (o) => { const m = new THREE.MeshPhysicalMaterial({ envMap: env, ...o }); m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', CLIP_GLSL); }; m.customProgramCacheKey = () => 'carclip'; return m; };
+  const A = (o) => withAO(S(o)), PH = (o) => { const m = new THREE.MeshPhysicalMaterial({ envMap: env, ...o }); m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, RF); sh.fragmentShader = RF_PARS + sh.fragmentShader.replace('#include <lights_fragment_maps>', RF_GLSL).replace('#include <opaque_fragment>', CLIP_GLSL); }; m.customProgramCacheKey = () => 'carclip'; return m; };
   const M = {
     paint, head: headMat, tail: tailMat,
     glass: PH({ color: 0x07090b, metalness: 0, roughness: 0.02, transparent: true, opacity: 0.62, envMapIntensity: 1.25, depthWrite: false }),
     lens: PH({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.12, envMapIntensity: 1.3, depthWrite: false }),
     tailglass: PH({ color: 0x8a0a0c, roughness: 0.05, transparent: true, opacity: 0.6, envMapIntensity: 1.1, emissive: 0x2a0202, depthWrite: false }),
-    trim: A({ color: 0x101113, roughness: 0.52, metalness: 0.1, envMapIntensity: 0.7 }),
+    trim: dusty(A({ color: 0x101113, roughness: 0.52, metalness: 0.1, envMapIntensity: 0.7 }), .5, D),
     gloss: A({ color: 0x08090a, roughness: 0.12, metalness: 0.1 }),
     interior: A({ color: 0x1d1e22, roughness: 0.85, envMapIntensity: 0.35 }),
     seat: A({ color: 0x26272d, roughness: 0.92, envMapIntensity: 0.3 }),
     chrome: A({ color: 0xe4e6ea, metalness: 1, roughness: 0.09 }),
     mirror: S({ color: 0xaebbc6, metalness: 1, roughness: 0.02 }),
-    rubber: A({ color: 0x141416, roughness: 0.86, envMapIntensity: 0.4 }),
-    rim: A({ color: Wd.rimColor, metalness: 0.9, roughness: 0.27 }),
-    disc: A({ color: 0x8a8c90, metalness: 0.95, roughness: 0.36 }),
-    caliper: A({ color: new THREE.Color(def.caliper ?? def.accent), roughness: 0.38, metalness: 0.1 }),
+    rubber: dusty(A({ color: 0x141416, roughness: 0.86, envMapIntensity: 0.4 }), .62, D),
+    rim: dusty(A({ color: Wd.rimColor, metalness: 0.9, roughness: 0.27 }), .5, D),
+    disc: dusty(A({ color: 0x8a8c90, metalness: 0.95, roughness: 0.36 }), .25, D),
+    caliper: dusty(A({ color: new THREE.Color(def.caliper ?? def.accent), roughness: 0.38, metalness: 0.1 }), .45, D),
     cav: A({ color: 0x08080a, roughness: 0.95, envMapIntensity: 0.15 }),
     cavl: A({ color: def.lampDark ? 0x24262a : 0xa9adb3, metalness: 0.85, roughness: 0.3 }),
     amber: PH({ color: 0xd8690a, roughness: 0.12, emissive: 0x5a2400 }),
     drl: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.15, 1.2, 1.3) }),
     plate: S({ map: plateMap, roughness: 0.5, envMapIntensity: 0.2 }),
-    under: A({ color: 0x08080a, roughness: 0.95, envMapIntensity: 0.15 }),
+    under: dusty(A({ color: 0x08080a, roughness: 0.95, envMapIntensity: 0.15 }), .6, D),
     accent: A({ color: new THREE.Color(def.accent), roughness: 0.35 }),
   };
   // on the road the parts of a wheel share two materials instead of six: fewer draw calls, no visible difference

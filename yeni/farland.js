@@ -3,19 +3,20 @@
 import * as THREE from 'three';
 import { SEA } from './scenic.js';
 import { floraMat } from './flora.js';
+import { HAZEFN, HAZEU } from './look.js';
 const NA = 288, NR = 34, R0 = 620, R1 = 66000;
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }, vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
-export const farU = { sun: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: new THREE.Color(1, 1, 1) }, amb: { value: new THREE.Color(0.4, 0.45, 0.5) }, haze: { value: new THREE.Color(0.7, 0.75, 0.8) }, hz: { value: new THREE.Vector4(900, 0.45, 19000, 1) }, snow: { value: 0 } };
+export const farU = { sun: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: new THREE.Color(1, 1, 1) }, amb: { value: new THREE.Color(0.4, 0.45, 0.5) }, haze: { value: new THREE.Color(0.7, 0.75, 0.8) }, hz: { value: new THREE.Vector4(900, 0.45, 19000, 1) }, snow: { value: 0 }, ...HAZEU };
 export class FarLand {
   constructor(scene, rt, mid, far) {
     this.rt = rt; this.mid = mid; this.far = far; this.scene = scene; this.rad = Float32Array.from({ length: NR }, (_, i) => R0 * (R1 / R0) ** (i / (NR - 1)));
     const idx = []; for (let r = NR - 2; r >= 0; r--) for (let a = 0; a < NA; a++) { const b = (a + 1) % NA, p = r * NA + a, q = r * NA + b, s = p + NA, t = q + NA; idx.push(s, p, t, t, p, q); } const I = new THREE.BufferAttribute(new Uint16Array(idx), 1);
     this.mat = new THREE.ShaderMaterial({ uniforms: farU, vertexColors: true, fog: false, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide,
-      vertexShader: `varying vec3 vN, vC; varying float vD, vH; void main(){ vN = normal; vC = color; vec4 w = modelMatrix * vec4(position, 1.); vD = distance(w.xyz, cameraPosition); vH = w.y; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = gl_Position.w * .999996; }`,
-      fragmentShader: `uniform vec3 sun, sunC, amb, haze; uniform vec4 hz; uniform float snow; varying vec3 vN, vC; varying float vD, vH;
+      vertexShader: `varying vec3 vN, vC, vV; varying float vD, vH; void main(){ vN = normal; vC = color; vec4 w = modelMatrix * vec4(position, 1.); vV = w.xyz - cameraPosition; vD = length(vV); vH = w.y; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = gl_Position.w * .999996; }`,
+      fragmentShader: `uniform vec3 sun, sunC, amb, haze; uniform vec4 hz; uniform float snow; varying vec3 vN, vC, vV; varying float vD, vH;\n${HAZEFN}
         void main(){ vec3 n = normalize(vN); vec3 c = mix(vC, vec3(.8,.85,.92), snow * smoothstep(.5,.85,n.y)); float d = max(dot(n, sun), 0.); c *= amb * (.6 + .4 * n.y) + sunC * d;
-        float t = max(0., vD - hz.x), h = 1. - (1. - hz.y) * exp(-t / hz.z * (1.15 - .25 * smoothstep(300., 2200., vH))); vec3 hc = haze * mix(vec3(1.), vec3(.7,.9,1.2), smoothstep(500., 9000., vD) * .9 * hz.w);
+        float t = max(0., vD - hz.x), h = 1. - (1. - hz.y) * exp(-t / hz.z * (1.15 - .25 * smoothstep(300., 2200., vH))); vec3 hc = haze * mix(vec3(1.), vec3(.7,.9,1.2), smoothstep(500., 9000., vD) * .9 * hz.w) + hazeGlow(normalize(vV));
         gl_FragColor = vec4(mix(c, hc, clamp(h, 0., 1.)), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }` });
     this.sets = [0, 1].map(() => { const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(NA * NR * 3), 3)); g.setIndex(I); const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; m.visible = false; m.renderOrder = -20; m.userData.noTod = true; scene.add(m); return m; });
     this.cur = 0; this.H = new Float32Array(NA * NR); this.job = -1; this.at = null; this.warm = 0;

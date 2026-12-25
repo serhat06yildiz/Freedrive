@@ -38,6 +38,19 @@ function picture() {
   const A = g.getImageData(0, 0, W, H).data, B = m.getImageData(0, 0, W, H).data, D = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) { let i = y * W * 4, o = (H - 1 - y) * W * 4; for (let x = 0; x < W; x++, i += 4, o += 4) { D[o] = A[i]; D[o + 1] = A[i + 1]; D[o + 2] = A[i + 2]; D[o + 3] = B[i]; } }
   const t = new THREE.DataTexture(D, W, H, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t;
 }
+// A room that is not there. The line of sight enters at f on the pane and is followed to the first of back wall, side walls,
+// floor and ceiling; a piece of furniture and a picture stand in for the rest. Twenty lines of arithmetic, no geometry.
+const ROOM = `
+vec3 room(vec2 f, vec3 r, vec4 h, float lit){
+  vec3 p = vec3(f, 0.), i = 1. / (sign(r) * max(abs(r), vec3(1e-4))), tt = (step(vec3(0.), r) - p) * i; float t = min(min(tt.x, tt.y), tt.z); vec3 q = p + r * t;
+  vec3 wall = h.x < .3 ? vec3(.62, .56, .46) : h.x < .55 ? vec3(.66, .66, .63) : h.x < .8 ? vec3(.5, .55, .52) : vec3(.6, .46, .38), c;
+  if (t == tt.y) c = r.y > 0. ? vec3(.74) : mix(vec3(.3, .2, .12), vec3(.36, .33, .3), step(.6, h.y)) * (.85 + .3 * step(.5, fract(q.x * 6.)));
+  else { c = wall; if (t == tt.z) { vec2 b = abs(q.xy - vec2(.3 + .4 * h.z, .58)); c = mix(c, vec3(h.w, .45, 1. - h.w) * .55, step(b.x, .13) * step(b.y, .1)); c = mix(c, vec3(.2, .13, .08), step(abs(q.x - .5 - .34 * sign(h.w - .5)), .11) * step(q.y, .7)); } c *= .72 + .28 * smoothstep(0., .5, q.y); }
+  float z = .42 + .3 * h.w, tz = z * i.z; vec2 m = f + r.xy * tz;      // a sofa or a table in the middle of the room, seen from outside as a dark shape
+  if (tz < t && m.y < .2 + .12 * h.y && abs(m.x - .3 - .4 * h.x) < .24 && m.y > 0.) { c = mix(vec3(.2, .22, .26), vec3(.42, .24, .18), h.z) * (.6 + m.y); q = vec3(m, z); }
+  float day = exp(-q.z * 1.7), d = distance(q, vec3(.5, .93, .5)); return c * mix(day, .3 + .5 / (1. + 5. * d * d), lit * .55);
+}
+`;
 let M = null;
 export function facade() {
   if (M) return M; const one = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); one.needsUpdate = true;
@@ -45,20 +58,26 @@ export function facade() {
   const prev = M.onBeforeCompile, key = M.customProgramCacheKey(), U = { fT: { value: picture() } };
   M.onBeforeCompile = (sh, r) => {
     prev.call(M, sh, r); Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying highp vec2 vFu;').replace('#include <uv_vertex>', '#include <uv_vertex>\n vFu = uv;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying highp vec2 vFu; uniform sampler2D fT;').replace('/*surface*/', `
-  float fMask = 0., fLit = 0., fH = 0.;
-  { vec2 gx = dFdx(vFu), gy = dFdy(vFu); float kd = floor((vFu.x + .02) / 256.);
-    if (kd > .5) { float sd = floor((vFu.y + .02) / 64.); vec2 t = vec2(vFu.x - kd * 256., vFu.y - sd * 64.), id = floor(t + 1e-4), f = clamp(t - id, .004, .996); vec2 q = vec2(1. / 16., 1. / 8.);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying highp vec4 vFu; varying highp vec3 vFw;').replace('#include <uv_vertex>', '#include <uv_vertex>\n { float kd = floor((uv.x + .02) / 256.), sd = floor((uv.y + .02) / 64.); vFu = vec4(uv.x - kd * 256., uv.y - sd * 64., kd, sd); }').replace('#include <fog_vertex>', '#include <fog_vertex>\n vFw = vWPd - cameraPosition;');      // small numbers only: large ones are too coarse to take differences of
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying highp vec4 vFu; varying highp vec3 vFw; uniform sampler2D fT;' + ROOM).replace('/*surface*/', `
+  float fMask = 0., fLit = 0., fH = 0., fRk = 0.; vec3 fRoom = vec3(0.);
+  { vec2 gx = dFdx(vFu.xy), gy = dFdy(vFu.xy); vec3 wx = dFdx(vFw), wy = dFdy(vFw); float kd = floor(vFu.z + .5);
+    if (kd > .5) { float sd = floor(vFu.w + .5); vec2 t = vFu.xy, id = floor(t + 1e-4), f = clamp(t - id, .004, .996); vec2 q = vec2(1. / 16., 1. / 8.);
       float hc = fract(sin(id.x * 12.9898 + sd * 7.131) * 43758.5453), h = fract(sin(dot(id, vec2(39.346, 11.135)) + sd * 3.17) * 24634.6345); fH = fract(h * 91.7);
       vec2 o = vec2(mod(kd - 1., 4.) * 4. + mod(floor(hc * 2.) * 2. + mod(id.x, 2.), 4.), floor((kd - 1.) / 4.) * 4. + floor(h * 3.999));
-      vec4 a = textureGrad(fT, (o + f) * q, gx * q, gy * q); diffuseColor.rgb *= mix(a.rgb, a.rgb / max(vColor.rgb, vec3(.35)), a.a * .8); fMask = a.a; fLit = step(.56, fract(h * 37.3)); }
-    float st = texture2D(nT, vec2((vWPd.x + vWPd.z) * .055, vWPd.y * .006 + .3)).a; diffuseColor.rgb *= 1. - .3 * smoothstep(.5, .8, st) * (1. - fMask) * (1. - wUp0); }`)
+      vec4 a = textureGrad(fT, (o + f) * q, gx * q, gy * q); fMask = a.a; fLit = step(.56, fract(h * 37.3));
+      vec3 e = vFw; float gd = length(e); fRk = wxQ.y * smoothstep(75., 48., gd) * smoothstep(.62, .95, a.a);
+      if (fRk > .01) {      // behind the pane: how the line of sight runs through a room as wide as the bay and 4.6 m deep
+        vec3 n = normalize(vWNd); e /= gd; if (dot(e, n) > 0.) n = -n; vec3 T = vec3(n.z, 0., -n.x); vec2 px = vec2(dot(wx, T), dot(wy, T)), py = vec2(wx.y, wy.y);
+        vec3 r = vec3(dot(e, T) * dot(vec2(gx.x, gy.x), px) / max(dot(px, px), 1e-9), e.y * dot(vec2(gx.y, gy.y), py) / max(dot(py, py), 1e-9), -dot(e, n) / 4.6);
+        fRoom = room(f, r, vec4(h, fH, fract(h * 61.3), fract(fH * 17.9)), fLit); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.), fRk); }
+      diffuseColor.rgb *= mix(a.rgb, a.rgb / max(vColor.rgb, vec3(.35)), a.a * .8); diffuseColor.rgb *= 1. - .3 * exp(-t.y * 3.2) * (1. - fMask); }
+    float st = texture2D(nT, vec2((vWPd.x + vWPd.z) * .055, vWPd.y * .006 + .3)).a, gr = texture2D(nT, vec2((vWPd.x - vWPd.z) * .31, vWPd.y * .19)).b; diffuseColor.rgb *= 1. - (.3 * smoothstep(.5, .8, st) + .22 * smoothstep(.5, .85, gr * .6 + nM * .5)) * (1. - fMask) * (1. - wUp0); }`)
       .replace('float nM = fbm2(vWPd.xz * dS.x);', 'float nM = fbm2(vWPd.xz * dS.x + vWPd.y * .013), wUp0 = abs(normalize(vWNd + vec3(0., 1e-4, 0.)).y);')
       .replace('#include <emissivemap_fragment>', `
-  totalEmissiveRadiance *= fMask * fLit * mix(vec3(1., .62, .3), fH < .8 ? vec3(1., .8, .55) : vec3(.7, .85, 1.), step(.45, fH)) * (.32 + .6 * fract(fH * 7.7));
+  totalEmissiveRadiance *= fMask * fLit * mix(vec3(1., .62, .3), fH < .8 ? vec3(1., .8, .55) : vec3(.7, .85, 1.), step(.45, fH)) * (.32 + .6 * fract(fH * 7.7)) * mix(vec3(1.), fRoom * 2.1, fRk);
   if (fMask > .02) { vec3 e = normalize(vWPd - cameraPosition), n = normalize(vWNd); if (dot(e, n) > 0.) n = -n; n.xz += (vec2(fH, fract(fH * 13.7)) - .5) * .05; vec3 r = reflect(e, n); float fr = .10 + .8 * pow(1. - max(0., -dot(e, n)), 3.);
-    totalEmissiveRadiance += mix(mix(wxH * .28, wxH, smoothstep(-.12, .03, r.y)), wxS * 1.15, smoothstep(.05, .5, r.y)) * fr * fMask; }`);
+    totalEmissiveRadiance += (mix(mix(wxH * .28, wxH, smoothstep(-.12, .03, r.y)), wxS * 1.15, smoothstep(.05, .5, r.y)) * fr + fRoom * (wxS * .12 + dot(wxH, vec3(.09)) + dot(wxS, vec3(.05))) * fRk) * fMask; }`);
   };
   M.customProgramCacheKey = () => key + '|fac'; return M;
 }
