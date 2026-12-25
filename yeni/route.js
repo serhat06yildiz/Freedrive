@@ -15,6 +15,7 @@ import { Flora, choose, ID } from './flora.js';
 import { medianGaps, layLines, judge, layHeights, sideCells, rise } from './sideroads.js';
 import { peelWide } from './peel.js';
 import { City } from './city.js';
+import { untangle, terraces, between, under as holdUp, walled, folded } from './hairpin.js';
 
 export const STEP = 25600;        // the world is re-centred in steps of this size: a whole number of ground squares and plant cells
 const LS = 20, DS = 2, NS = 8;            // metres between road samples; between the nodes the ground looks at
@@ -49,7 +50,7 @@ export class Route {
   constructor({ from, to, shape, land, map, stops = null, seed = 1 }) {
     this.from = from; this.to = to; this.seed = seed; this.land = land; this.map = map; this.ox = this.oz = 0;
     const c = shape.coords, mid = c[Math.floor(c.length / 2)]; this.pl = plane(mid[0], mid[1]);
-    this.city = map?.city ? new City(this, map.city) : null; this._line(c); this._lanes(shape); this._ends(); this._kinds(shape); this.others = layLines(this, [...(map?.side || []), ...(map?.city?.lines || [])]); this.ways = Array.from({ length: Math.floor(this.len / 20) + 2 }, (_, i) => this._way(Math.min(this.len, i * 20))); this._lg = null; this.gaps = medianGaps(this, map?.city?.lines || []); this._heights(); this._features(); this._stops(stops); layHeights(this); this._index();
+    this.city = map?.city ? new City(this, map.city) : null; this._line(c); this._lanes(shape); this._ends(); this._kinds(shape); this.others = layLines(this, [...(map?.side || []), ...(map?.city?.lines || [])]); this.ways = Array.from({ length: Math.floor(this.len / 20) + 2 }, (_, i) => this._way(Math.min(this.len, i * 20))); this._lg = null; this.gaps = medianGaps(this, map?.city?.lines || []); this._heights(); this._features(); this._stops(stops); layHeights(this); this._index(); terraces(this);
     if (this.city) { this.city.finish(); this.city.raw.lines = this.city.raw.names = this.city.raw.buildings = null; }
     this.title = from.name + ' to ' + to.name;
   }
@@ -67,8 +68,8 @@ export class Route {
 
   // ---------------------------------------------------------------- the line: map points -> a road one can steer along
   _line(coords) {
-    const U = resample(coords.map((c) => { const p = this.pl.to(c); return [-p[0], p[1]]; }), 4), gx = gauss(U.map((p) => p[0]), 3), gz = gauss(U.map((p) => p[1]), 3), P = resample(track(resample(U.map((_, i) => [gx[i], gz[i]]), 2), TURN), DS);
-    this._set(P);
+    const U = resample(coords.map((c) => { const p = this.pl.to(c); return [-p[0], p[1]]; }), 4), gx = gauss(U.map((p) => p[0]), 3), gz = gauss(U.map((p) => p[1]), 3), G = resample(U.map((_, i) => [gx[i], gz[i]]), 2), u = untangle(resample(track(G, TURN), DS), G);
+    this.folds = u.K.map(([a, b]) => [a * DS, b * DS]); this._set(u.K.length ? resample(u.P, DS) : u.P);
   }
   // where it ends among streets, one drives on into them: the road stops at a whole hundred metres and the town's own street takes over
   _ends() {
@@ -139,7 +140,8 @@ export class Route {
       const get = (A, s) => { const f = Math.min(N - 1.001, Math.max(0, s / LS)), i = Math.floor(f); return lerp(A[i], A[i + 1], f - i); }, Q = [], at = [0]; for (let i = 0; i < this.n; i++) { const d = get(off, i * DS), t = this.th[i]; Q.push([this.x[i] + Math.cos(t) * d, this.z[i] - Math.sin(t) * d]); if (i) at.push(at[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1])); }
       this._set(resample(Q, DS)); const m = Math.floor(this.len / LS) + 2; let k = 0; const old = Array.from({ length: m }, (_, i) => { const s = Math.min(at[at.length - 1], i * LS); while (k < at.length - 2 && at[k + 1] < s) k++; return (k + (s - at[k]) / Math.max(1e-6, at[k + 1] - at[k])) * DS; }), re = (A) => Float64Array.from(old, (s) => get(A, s)); lan = re(lan); div = re(div); mot = re(mot); uni = re(uni); opp = re(opp); this.upA = re(this.upA); this.noT = re(this.noT); this.noB = re(this.noB);
     }
-    this.oppA = opp; this.lan = lan; this.divd = div; this.motw = mot; this.uniw = uni; this.wide = Float64Array.from(lan, (v) => Math.min(1, Math.max(0, v - 1)));
+    this.oppA = opp; this.lan = lan; this.divd = div; this.motw = mot; this.uniw = uni; for (const [a, b] of this.folds) for (let i = Math.max(0, Math.floor(a / LS) - 2); i <= Math.min(N - 1, b / LS + 2); i++) { lan[i] = 1; div[i] = mot[i] = 0; }      // nobody builds a wide road in hairpins
+    this.wide = Float64Array.from(lan, (v) => Math.min(1, Math.max(0, v - 1)));
   }
   // Where the road turns off a bigger one onto a ramp, or comes off a ramp onto one, while that road itself goes on: the pieces between, [{ i0, i1 (grid), s0, s1, ramp,
   // a, b: the seams at its two ends }]. A seam: { out: onto the ramp, side: where the big road lies, seen from the ramp (+1 left), o: how far over the ramp starts, n: lanes, kind, mot }
@@ -350,7 +352,7 @@ export class Route {
   _index() {      // road nodes by 48 m cell, so that any point finds the road next to it at once
     const N = this.openB ? Math.floor(this.len / NS) + 1 : Math.ceil((this.len + 400) / NS); this.hit = { a: 1e9, s: 0, hole: false, sea: 0 }; this.cells = new Map(); this.node = []; this.cells2 = sideCells(this); this._own = null;
     for (let i = this.openA ? 0 : -Math.ceil(400 / NS); i < N; i++) {
-      const s = i * NS, p = this.pos(s), t = this.heading(s), v = this.village(s), q = { s, x: p[0], z: p[1], sn: Math.sin(t), cs: Math.cos(t), y: this.elev(s), wl: this.half(s, 1), wr: this.half(s, -1), flat: 24 * v, br: !!this.onBridge(s) };
+      const s = i * NS, p = this.pos(s), t = this.heading(s), v = this.village(s), q = { s, x: p[0], z: p[1], sn: Math.sin(t), cs: Math.cos(t), y: this.elev(s), wl: this.half(s, 1), wr: this.half(s, -1), flat: 24 * v, br: !!this.onBridge(s), fold: folded(this, s, 30) };
       const put = (x, z) => { const k = Math.floor(x / 48) * 100003 + Math.floor(z / 48), c = this.cells.get(k); if (!c) this.cells.set(k, [q]); else if (c[c.length - 1] !== q) c.push(q); };
       this.node.push(q); put(p[0], p[1]); if (q.wr > 20) for (const d of [-30, -58]) put(p[0] + q.cs * d, p[1] - q.sn * d);      // a rest area reaches far to the right: found from there too
     }
@@ -359,9 +361,9 @@ export class Route {
   ownAt2(x, z) { const cx = Math.floor(x / 48), cz = Math.floor(z / 48); let b = 1e18, o = null; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of this.cells.get((cx + i) * 100003 + cz + j) || []) { const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < b) { b = d; o = q; } } return o && { s: o.s + (x - o.x) * o.sn + (z - o.z) * o.cs, lat: (x - o.x) * o.cs - (z - o.z) * o.sn }; }
   // distance to the nearest road (this.hit.a) and that spot's s
   road(x, z, list = null) {
-    const cx = Math.floor(x / 48), cz = Math.floor(z / 48); let b = 1e9, bs = 0; if (list) list.length = 0;
+    const cx = Math.floor(x / 48), cz = Math.floor(z / 48), hair = this.folds.length > 0; let b = 1e9, bs = 0; if (list) list.length = 0;      // hair: outside a hairpin the strips across the road fan out, and no place may fall between them
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = this.cells.get((cx + i) * 100003 + cz + j); if (!c) continue;
-      for (const q of c) { const dx = x - q.x, dz = z - q.z, al = dx * q.sn + dz * q.cs; if (al < -NS * 0.51 || al > NS * 0.51) { if (Math.abs(al) > NS * 1.6) continue; } const a = Math.hypot(dx - q.sn * Math.max(-NS / 2, Math.min(NS / 2, al)), dz - q.cs * Math.max(-NS / 2, Math.min(NS / 2, al)));
+      for (const q of c) { const dx = x - q.x, dz = z - q.z; let al = dx * q.sn + dz * q.cs; if (al < -NS * 0.51 || al > NS * 0.51) { if (Math.abs(al) > NS * 1.6) { if (!hair || Math.abs(al) > 0.7 * Math.abs(dx * q.cs - dz * q.sn)) continue; } if (hair) al = al > 0 ? NS / 2 : -NS / 2; } const a = Math.hypot(dx - q.sn * Math.max(-NS / 2, Math.min(NS / 2, al)), dz - q.cs * Math.max(-NS / 2, Math.min(NS / 2, al)));
         const left = dx * q.cs - dz * q.sn > 0, w = left ? q.wl : q.wr; if (list && a < w + 56) list.push([a, q, al, w]); if (a < b) { b = a; bs = q.s + Math.max(-NS / 2, Math.min(NS / 2, al)); this.hit.w = w; } } }
     // the other roads around it: only what grows and the fineness of the ground ask for them here
     if (this.cells2.size) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of this.cells2.get((cx + i) * 100003 + cz + j) || []) {
@@ -385,7 +387,8 @@ export class Route {
     if (L.length) {
       // the road may pass several times (hairpins): the nearest spot of every pass shapes the ground
       L.sort((p, q) => p[0] - q[0]); const seen = this._sn ??= []; seen.length = 0;
-      for (const e of L) if (!seen.some((o) => o[1].id === e[1].id && Math.abs(o[1].s - e[1].s) < 90)) seen.push(e);
+      for (const e of L) if (!seen.some((o) => o[1].id === e[1].id && Math.abs(o[1].s - e[1].s) < (e[1].fold ? 38 : 90))) seen.push(e);
+      const fold = this.terr && seen.some((e) => e[1].fold); if (seen.length > 1 && !(town > 0.3)) h = between(this, seen, x, z, h, res);
       // first what is banked up, then what is cut away: where one passes under the other, the lower road stays open
       for (const cut of [false, true]) for (const [a, q, al, w] of seen) {
         if (q.id !== undefined) {      // one of the other roads
@@ -401,14 +404,15 @@ export class Route {
         }
         const t = Math.max(0, a - W), far = Math.max(0, t - 34) ** 2 * 0.6, under = y - 0.42 - Math.max(0, res - 4) * 0.09;
         if (q.br) { if (cut) h = Math.min(h, y - 2.2 + t * 1.5 + far); continue; }
-        if (!cut) { h = Math.max(h, (t > 0 ? y - 0.6 : under) - t * 0.78 - far); continue; }
+        if (!cut) { const o = fold && t > 0 ? walled(this, s, (x - q.x) * q.cs - (z - q.z) * q.sn > 0 ? 1 : -1) : null; h = Math.max(h, (t > 0 ? y - 0.6 : under) - t * 0.78 - far - (o ? o.f * Math.max(0, y - o.y) : 0)); continue; }
         if (q.flat > 1 && a < W + 3 && a > w - 3.6) h = lerp(h, y - 0.12, 1 - ss(W - 9, W + 3, a));       // village ground is level with the street
         const c = Math.max(0, a - W - 0.9 - res * 0.3);                            // the foot of a cut stands clear of the asphalt
         h = Math.min(h, (c > 0 ? y - 0.3 : under) + c * 1.5 + far);
-        if (a < w + 0.4 && dep < 0.4) h = under;      // right beneath the asphalt, whatever a neighbour dug or heaped
+        if (a < w + (fold ? 0.52 : 0.4) && dep < 0.4) h = fold ? holdUp(this, s, (x - q.x) * q.cs - (z - q.z) * q.sn, w, under, res) : under;      // right beneath the asphalt, whatever a neighbour dug or heaped
         if (a < w + Math.max(4, res) && this.inTunnel(s, Math.max(9, res * 1.6))) this.hit.hole = true;      // nothing hangs in the mouth of a tunnel
       }
     }
+    if (L.length && this.terr && this._sn[0]?.[1].fold) for (const [a, q, al, w] of this._sn) if (q.id === undefined && !q.br && a < w + 1.4 + res * 0.3 && !this.inTunnel(q.s + al)) h = Math.min(h, this.elev(Math.max(0, Math.min(this.len, q.s + al))) - (a < w + 0.4 ? 0.42 : 0.3));      // the lower leg stays open
     if (this._soft) h = Math.min(lerp(h, this._soft[0], this._soft[2]), this._soft[1]); if (this._dug < 1e8) h = Math.min(h, this._dug);
     return h;
   }

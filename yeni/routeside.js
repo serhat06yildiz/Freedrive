@@ -13,6 +13,7 @@ import { overs, hang } from './ads.js';
 import { powerLine, radarIn } from './scenery.js';
 import { buildView, viewSigns, viewWarm } from './views.js';
 import { detail } from './look.js';
+import { walls, walled, footed, stoneMat } from './hairpin.js';
 import { poured } from './ground.js';
 import { Kit, bandTex, canopy, extras, looks, shop, totemTex } from './station.js';
 import { MPH, shown } from './limits.js';
@@ -32,12 +33,12 @@ function chevMat() {
   if (chev) return chev; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#c8161d'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#f6f6f2'; g.beginPath(); g.moveTo(28, 14); g.lineTo(62, 14); g.lineTo(102, 64); g.lineTo(62, 114); g.lineTo(28, 114); g.lineTo(68, 64); g.fill();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; chev = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.6, side: THREE.DoubleSide }); return chev;
 }
-export function routeWarm(cy) { chevMat(); amber ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.9, 0.75) }); amber.userData.fx = true; liner ??= poured(detail(new THREE.MeshLambertMaterial({ color: 0xa5a29b, side: THREE.DoubleSide, emissive: 0xffc48a, emissiveIntensity: 0.15 }), { macro: 0.16, macroScale: 1 / 9, fine: 0.06, snow: 0, wet: 0.1 })); return [chev, amber, liner, ...viewWarm(cy)]; }
+export function routeWarm(cy) { chevMat(); amber ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.9, 0.75) }); amber.userData.fx = true; liner ??= poured(detail(new THREE.MeshLambertMaterial({ color: 0xa5a29b, side: THREE.DoubleSide, emissive: 0xffc48a, emissiveIntensity: 0.15 }), { macro: 0.16, macroScale: 1 / 9, fine: 0.06, snow: 0, wet: 0.1 })); return [chev, amber, liner, stoneMat(), ...viewWarm(cy)]; }
 
 // where a guard rail is needed at a sample: the ground beside the road drops away, or there is water below
 function railAt(cy, rt, s, sg) {
   const M = (rt._rail ??= new Map()), i = Math.round(s / 6), key = i * 2 + (sg > 0 ? 1 : 0); let v = M.get(key); if (v !== undefined) return v;
-  const q = i * 6; if (rt.village(q) > 0.05 || rt.depth(q) > 0.2 || rt.inTunnel(q, 4) || rt.onBridge(q) || openAt(rt, q) || rt.soft(q) || streetOpen(rt, q, sg) || besideAt(rt, q, sg) || rise(rt, q) > 0.15) v = false;
+  const q = i * 6; if (rt.village(q) > 0.05 || rt.depth(q) > 0.2 || rt.inTunnel(q, 4) || rt.onBridge(q) || openAt(rt, q) || rt.soft(q) || streetOpen(rt, q, sg) || besideAt(rt, q, sg) || rise(rt, q) > 0.15 || walled(rt, q, sg) || footed(rt, q, sg) !== undefined) v = false;
   else { const p = cy.at(q, 0), y = p[1], w = rt.half(q, sg), a = cy.at(q, sg * (w + 4.5)), ya = rt.ground(a[0], a[2]); v = ya < y + 0.9; }
   M.set(key, v); return v;
 }
@@ -53,15 +54,15 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
     for (const sg of [1, -1]) { last = false; for (let r = 0; r <= CH; r++) {
       const k = k0 + r, s = cy.sAt(k); if (rt.onBridge(s) || rt.inTunnel(s, -2) || rt.soft(s) || rt.depth(s) > 0.25 || besideAt(rt, s, sg) || rise(rt, s) > 0.15) { last = false; continue; }
       const L = cy.lyK(k), v = L.stone, e = sg < 0 && (L.lot > 0.05 || L.vr > 0.05) ? L.rR - 0.25 : sg > 0 && L.vl > 0.05 ? L.rL - 0.25 : L.eL, th = cy.th[k], nx = Math.cos(th), nz = -Math.sin(th);
-      let m = 1; if (rt.others.length && v < 0.01) for (const o of [0.7, 1.6, 2.6, 3.6, 4.6]) if (covered(rt, cy.px[k] + nx * (e + o) * sg, cy.pz[k] + nz * (e + o) * sg, cy.y[k], -1, true, 3.4)) { m = Math.max(0.05, (o - 1) / 4.2); break; }      // no further than the edge of a road beside it
-      for (const [d, h, c] of [[e - 0.05, 0.02, 0.8], [e + 0.6 * m + 3.2 * v, 0.0 - 0.06 * (1 - v), 1], [e + 1.7 * m + 4 * v, -0.2 + 0.1 * v, 1], [e + 4.2 * m + 4 * v, -1.5, 0.8]]) { pos.push(cy.px[k] + nx * d * sg, cy.y[k] + h, cy.pz[k] + nz * d * sg); col.push(0.42 * c, 0.385 * c, 0.32 * c); uv.push(d / 5, s / 5); }
+      const ft = footed(rt, s, sg); let m = walled(rt, s, sg) ? 0.2 : ft !== undefined ? Math.max(0.2, Math.min(1, (ft + 0.6) / 4.2)) : 1; if (rt.others.length && v < 0.01 && m === 1) for (const o of [0.7, 1.6, 2.6, 3.6, 4.6]) if (covered(rt, cy.px[k] + nx * (e + o) * sg, cy.pz[k] + nz * (e + o) * sg, cy.y[k], -1, true, 3.4)) { m = Math.max(0.05, (o - 1) / 4.2); break; }      // no further than the edge of a road beside it
+      for (const [d, h, c] of m === 0.2 && walled(rt, s, sg) ? [[e - 0.05, 0.02, 0.8], [e + 0.35, -0.02, 1], [e + 0.75, -0.02, 1], [e + 1.05, -0.05, 0.9]] : [[e - 0.05, 0.02, 0.8], [e + 0.6 * m + 3.2 * v, 0.0 - 0.06 * (1 - v), 1], [e + 1.7 * m + 4 * v, -0.2 + 0.1 * v, 1], [e + 4.2 * m + 4 * v, -1.5, 0.8]]) { pos.push(cy.px[k] + nx * d * sg, cy.y[k] + h, cy.pz[k] + nz * d * sg); col.push(0.42 * c, 0.385 * c, 0.32 * c); uv.push(d / 5, s / 5); }
       if (last && !cy.seam(k - 1)) for (let i = 0; i < N - 1; i++) { const a = (n - 1) * N + i, b = a + N; if (sg > 0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b); }
       last = true; n++;
     } }
     if (idx.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); add(g, M.gravel, false, 2); }
   }
   yield 'shoulder';
-  if (rt.city) yield* kerbs(cy, rt, k0, add); if (rt.upS) yield* retain(cy, rt, k0, add);
+  if (rt.city) yield* kerbs(cy, rt, k0, add); if (rt.upS) yield* retain(cy, rt, k0, add); if (rt.terr) yield* walls(cy, rt, k0, CH, add);
   const L = { steel: [], post: [], refl: [], concrete: [], white: [], yellow: [] }, wbeam = [[0.48, 0], [0.62, 0.06], [0.76, 0]];
   for (const sg of [1, -1]) {
     for (const [r0, r1] of runs((s) => railed(cy, rt, s, sg))) {
@@ -69,7 +70,7 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
       for (let r = r0; r <= r1; r += 2) { const s = cy.sAt(k0 + r), d = sg * (cy.railK(k0 + r, sg) + 0.12); cy._box(L.post, s, d, 0.12, 1.0, 0.12, -0.2); if (r % 12 === 0) cy._box(L.refl, s, d, 0.1, 0.12, 0.06, 0.62); }
     }
     // elsewhere: reflector posts
-    for (let r = 0; r < CH; r += 25) { const s = cy.sAt(k0 + r); if (railed(cy, rt, s, sg) || rt.depth(s) > 0.1 || rt.inTunnel(s, 3) || rt.onBridge(s) || rt.village(s) > 0.02 || rt.soft(s) || streetOpen(rt, s, sg) || besideAt(rt, s, sg)) continue; const d = sg * (cy.railK(k0 + r, sg) - 0.1); cy._box(L.post, s, d, 0.1, 1.2, 0.1, -0.2); cy._box(L.refl, s, d, 0.12, 0.13, 0.08, 0.78); }
+    for (let r = 0; r < CH; r += 25) { const s = cy.sAt(k0 + r); if (railed(cy, rt, s, sg) || walled(rt, s, sg) || rt.depth(s) > 0.1 || rt.inTunnel(s, 3) || rt.onBridge(s) || rt.village(s) > 0.02 || rt.soft(s) || streetOpen(rt, s, sg) || besideAt(rt, s, sg)) continue; const d = sg * (cy.railK(k0 + r, sg) - 0.1); cy._box(L.post, s, d, 0.1, 1.2, 0.1, -0.2); cy._box(L.refl, s, d, 0.12, 0.13, 0.08, 0.78); }
     if (rt.seams?.length) for (let r = 0; r < CH; r += 3) { const s = cy.sAt(k0 + r); if (besideAt(rt, s, sg) !== 1) continue; const d = sg * (cy.railK(k0 + r, sg) - 0.2); cy._box(L.refl, s, d, 0.09, 0.8, 0.09, 0); cy._box(L.white, s, d, 0.1, 0.14, 0.1, 0.5); }      // that road is only to look at: a row of marker posts
     yield 'rail';
   }

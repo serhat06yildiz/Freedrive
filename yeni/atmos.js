@@ -111,7 +111,8 @@ export class Lamps {
     if (pool && D < 260) this._put(x + f[0] * len * 0.5, y + sl * len * 0.5 + 0.05, z + f[1] * len * 0.5, 1, 7, 20, f[0], f[1], 0.2 * on, 0.18 * on, 0.13 * on, slA);
   }
   // light of a lamp hy above a wet road, drawn out from under it towards the eye
-  _mirror(x, y, z, hy, cam, y0, w, c, k, f, sl) { const dx = cam.x - x, dz = cam.z - z, D = Math.hypot(dx, dz) || 1, at = D * hy / (hy + Math.max(0.6, cam.y - y0)); this._put(x, y + 0.05, z, 2, w, Math.min(46, at / 0.34), dx / D, dz / D, c[0] * k, c[1] * k, c[2] * k, D < 12 ? sl * (f[0] * dx + f[1] * dz) / D : Math.max(-0.13, Math.min(0.13, (this.gy - y) / D))); }
+  _mirror(x, y, z, hy, cam, y0, w, c, k, f, sl) { const dx = cam.x - x, dz = cam.z - z, D = Math.hypot(dx, dz) || 1, at = D * hy / (hy + Math.max(0.6, cam.y - y0)); if (D > 12) k *= 1 - ss(0.14, 0.2, Math.abs(this.gy - y) / D); if (k < 0.002) return;      // a car on the leg of a hairpin above or below shares no wet road with the eye
+    this._put(x, y + 0.05, z, 2, w, Math.min(46, at / 0.34), dx / D, dz / D, c[0] * k, c[1] * k, c[2] * k, D < 12 ? sl * (f[0] * dx + f[1] * dz) / D : Math.max(-0.13, Math.min(0.13, (this.gy - y) / D))); }
   glow(x, y, z, r, g, b, s) { this._put(x, y, z, 0, s, s, 0, 0, r, g, b, 0); }
   end(fog) { this.g.instanceCount = this.i; this.mesh.visible = this.i > 0; this.mesh.material.uniforms.fog.value = fog; for (const k of ['iA', 'iB', 'iC']) { const a = this.g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, this.i * 4); a.needsUpdate = true; } }
 }
