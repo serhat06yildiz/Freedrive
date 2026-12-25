@@ -660,7 +660,7 @@ function village(cy, grp, k0, s0, s1, seg, G) {
       const by = new Frame(cy, B, e.s, e.sg * (rr + e.set + 11), e.sg); if (hsh(e.q + 13) < (st === 3 ? 0 : 0.4)) soon(() => gtree(by, (hsh(e.q) - 0.5) * 6, 0.1, 0, 6 + hsh(e.q + 14) * 3, e.q + 3, snow));
     } else if (e.t === 'back') {
       const d = e.sg * (rr + e.lat), F = new Frame(cy, B, e.s, d, e.sg, (hsh(e.q + 6) - 0.5) * (st === 3 ? 0.16 : 0.9), gy(e.s, d) - 0.15 + (e.rank ? e.rank * 2.1 - 0.6 : 0)); build(F, e.w, e.q, { plain: true, rank: e.rank }); if (hsh(e.q + 15) < (st === 3 ? 0 : 0.6)) soon(() => gtree(F, -e.w / 2 - 2.5, 0, 1, 6 + hsh(e.q) * 3, e.q, snow));
-    } else if (e.t === 'church' && st) {
+    } else if (e.t === 'church' && st && !seg.abroad) {
       const d = e.sg * (rr + 19); TOWN.mosque(new Frame(cy, B, e.s, d, e.sg, 0, gy(e.s, d) - 0.2), st, e.q, snow);
     } else if (e.t === 'church') {
       const d = e.sg * (rr + 25), y = gy(e.s, d) - 0.2, F = new Frame(cy, B, e.s, d, e.sg, 0, y), col = [0.96, 0.93, 0.88];

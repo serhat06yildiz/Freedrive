@@ -7,7 +7,9 @@ import * as THREE from 'three';
 import { TX, TY } from './route-data.js';
 import { covered } from './sideroads.js';
 import { mats as urbanMats, SHOPS } from './urban.js';
-import { boxOf, read, parts, dress, told, nameBoard, mats as houseMats } from './houses.js';
+import { boxOf, read, parts, dress, church, ship, told, nameBoard, mats as houseMats } from './houses.js';
+import { STYLE } from './styles.js';
+import { poly } from './roofs.js';
 import { claim, landmark, landMats } from './landmarks.js';
 import { Crossings } from './crossings.js';
 import { scenicMats } from './scenic.js';
@@ -21,15 +23,15 @@ export const WALK = 1.9;           // width of a pavement
 export class City {
   // positions in here are fixed ones: world x + rt.ox, world z + rt.oz (see Route.shift)
   constructor(rt, raw) {
-    this.rt = rt; this.raw = raw; this.ground = raw.ground || new Map(); this.cov = new Map(); this.kn = new Map(); this.W = new Map(); this.cnt = new Map(); this.B = []; this.grid = new Map();
+    this.rt = rt; this.raw = raw; this.ground = raw.ground || new Map(); this.cov = new Map(); this.kn = new Map(); this.W = new Map(); this.yards = new Map(); this.cnt = new Map(); this.B = []; this.grid = new Map();
     const abs = (l) => { const p = rt.toWorld(l); return [p[0] + rt.ox, p[1] + rt.oz]; };
     for (const b of raw.buildings) { const q = this._add(b.ring.map(abs), b.h, b.y0); if (!q) continue; q.g = b.g || 0; q.ml = !!b.ml; if (b.cls) q.cls = b.cls; if (b.name) q.nm = b.name; }
     // what stands on the map as a sign belongs to the building under it: of several the weightier one, and a supermarket or a shop makes no building of a big one, but many shops do
-    const RANK = { market: 1, cami: 2, okul: 3, avm: 4, hastane: 5 }; for (const p of raw.pois) {
-      const [x, z] = abs(p.at), wide = p.kind === 'avm' || p.kind === 'hastane'; let best = null, bd = 1e9; for (const b of this.around(x, z, wide ? 3 : 1)) { const d = this._dist(b, x, z); if (d > (wide ? 45 : 26) || b.area < (p.kind === 'cami' ? 60 : 200)) continue; const c = wide ? Math.max(0, d) - Math.sqrt(b.area) * 0.6 : d; if (c < bd) { bd = c; best = b; } } if (!best) continue;
+    const RANK = { market: 1, cami: 2, kilise: 2, ibadet: 2, okul: 3, avm: 4, hastane: 5 }; for (const p of raw.pois) {
+      const [x, z] = abs(p.at), wide = p.kind === 'avm' || p.kind === 'hastane'; let best = null, bd = 1e9; for (const b of this.around(x, z, wide ? 3 : 1)) { const d = this._dist(b, x, z); if (d > (wide ? 45 : 26) || b.area < (p.kind === 'cami' || p.kind === 'kilise' || p.kind === 'ibadet' ? 60 : 200)) continue; const c = wide ? Math.max(0, d) - Math.sqrt(b.area) * 0.6 : d; if (c < bd) { bd = c; best = b; } } if (!best) continue;
       if (p.kind === 'dukkan' || p.kind === 'market') best.shops = (best.shops || 0) + 1; if (p.kind === 'dukkan' || (p.kind === 'market' && best.area > 2600) || (RANK[best.kind] || 0) >= RANK[p.kind]) continue; best.kind = p.kind; best.name = (p.name || '').trim().slice(0, 40); }
     for (const b of this.B) if (!b.kind && b.shops > 5 && b.area > 4000) b.kind = 'avm';
-    for (const b of this.B) if (!b.kind && b.cls) { if (b.cls === 'mosque') b.kind = 'cami'; else if (b.cls === 'hospital' && b.area > 400) b.kind = 'hastane'; else if ((b.cls === 'school' || b.cls === 'university') && b.nm && b.area > 200) b.kind = 'okul'; if (b.kind) b.name = (b.nm || '').slice(0, 40); }
+    for (const b of this.B) if (!b.kind && b.cls) { if (b.cls === 'mosque') b.kind = 'cami'; else if (/^(church|chapel|cathedral|monastery)$/.test(b.cls)) b.kind = 'kilise'; else if (b.cls === 'hospital' && b.area > 400) b.kind = 'hastane'; else if ((b.cls === 'school' || b.cls === 'university') && b.nm && b.area > 200) b.kind = 'okul'; if (b.kind) b.name = (b.nm || '').slice(0, 40); }
     claim(this, (raw.sights || []).map((q) => { const [x, z] = abs(q.at); return { ...q, x, z }; }), (raw.walls || []).map((w) => ({ h: w.h, line: w.line.map(abs) })));
     this.signals = new Crossings(this, (raw.lights || []).map((q) => [...abs(q.at), q.dir]), (raw.cross || []).map((q) => [...abs(q.at), q.sig]));
     raw.names = raw.names.map((n) => ({ name: n.name, line: n.line.map(abs) })); this.biz = (raw.biz || []).map((z) => { const [x, y] = abs(z.at); return { c: z.c, name: z.name, rank: z.rank, x, z: y }; });
@@ -129,7 +131,7 @@ export class City {
     for (const p of rt.places) if (p.kind === 'city' || p.kind === 'town') { const w = p.w ??= rt.toWorld(p.at); c = Math.max(c, 1 - ss(900, p.kind === 'city' ? 6000 : 1500, Math.hypot(w[0] + rt.ox - b.cx, w[1] + rt.oz - b.cz))); }
     const T = b.tw, same = T ? T.fl : 0; let seen = null; if (this.sure && !same && !told(b.h) && !b.made && b.area > 60) { if (T) { if (T.sn === undefined) { const st = Math.max(1, Math.floor(T.B.length / 9)), V = T.B.filter((_, i) => i % st === 0).map((q) => this._seen(q)).filter(Boolean).sort((x, y) => x[0] - y[0]); T.sn = V[V.length >> 1] || null; } seen = T.sn; } else seen = this._seen(b); }
     if (T && T.g === undefined) { const V = T.B.map((q) => q.g).filter((v) => v > 0).sort((x, y) => x - y); T.g = V.length > 1 ? V[V.length >> 1] : 0; }      // the blocks of an estate are guessed one by one but are all the same
-    const q = { same, guess: (T && T.g) || b.g || 0, seen: seen ? seen[0] * this.ratio : 0, off: seen ? seen[1] * this.ratio : 99, sure: this.sure, cover: Math.min(0.8, a / 62500), n, rural: n < 9 && !told(b.h) && this.w(b.cx - rt.ox, b.cz - rt.oz) < 0.3, inn: b.biz?.some((z) => z.c === 'otel'), known, centre: c, works: this.land(b.cx, b.cz, 2), public: this.land(b.cx, b.cz, 1) };
+    const q = { same, guess: (T && T.g) || b.g || 0, seen: seen ? seen[0] * this.ratio : 0, off: seen ? seen[1] * this.ratio : 99, sure: this.sure, cover: Math.min(0.8, a / 62500), n, top: { alp: 4, tas: 6, ort: 6, kuz: 4, isk: 5, ame: 4 }[rt.styleAt(b.cx - rt.ox, b.cz - rt.oz).style] || 0, rural: n < 9 && !told(b.h) && this.w(b.cx - rt.ox, b.cz - rt.oz) < 0.3, inn: b.biz?.some((z) => z.c === 'otel'), known, centre: c, works: this.land(b.cx, b.cz, 2), public: this.land(b.cx, b.cz, 1) };
     if (q.guess > 0 && this.raw.up) { read(b, { ...q, guess: 0 }); q.other = b.fl; }      // what the older way says, to be weighed with the newer
     read(b, q); b.parts = parts(b); return b;
   }
@@ -170,7 +172,7 @@ export class City {
   _trade() {
     const seen = new Map(); this.named = 0; this.stalls = 0; for (const z of this.biz.sort((a, b) => a.rank - b.rank)) {
       const L = seen.get(z.name); if (L?.some((q) => Math.hypot(q.x - z.x, q.z - z.z) < 45)) continue; if (L) L.push(z); else seen.set(z.name, [z]);
-      let b = null, bd = 20; for (const q of this.around(z.x, z.z, 1)) { if (q.solid || q.kind === 'cami' || q.kind === 'okul' || q.kind === 'hastane' || q.kind === 'saat' || q.kind === 'muze' || q.kind === 'gar' || q.area < 24 || Math.hypot(q.cx - z.x, q.cz - z.z) > q.r + bd) continue; const d = this._dist(q, z.x, z.z); if (d < bd) { bd = d; b = q; } }
+      let b = null, bd = 20; for (const q of this.around(z.x, z.z, 1)) { if (q.solid || q.kind === 'cami' || q.kind === 'kilise' || q.kind === 'ibadet' || q.kind === 'okul' || q.kind === 'hastane' || q.kind === 'saat' || q.kind === 'muze' || q.kind === 'gar' || q.area < 24 || Math.hypot(q.cx - z.x, q.cz - z.z) > q.r + bd) continue; const d = this._dist(q, z.x, z.z); if (d < bd) { bd = d; b = q; } }
       if (!b && roadside(z.c)) b = this._stall(z); if (!b) continue; if (b.kind === 'avm' && b.name && z.name.includes(b.name)) continue; (b.biz ||= []).push(z); this.named++;
     } this.biz = null;
   }
@@ -235,27 +237,25 @@ export class City {
     { const B = buf('white'), V = (p) => { B.p.push(...p); B.u.push(0, 0); B.c.push(1, 1, 1); }; this.signals.paint(ax * 100003 + az, (a, b, c2, d) => { const up = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]) > 0; for (const p of up ? [a, b, c2, d] : [a, d, c2, b]) V(p); B.i.push(B.n, B.n + 1, B.n + 2, B.n, B.n + 2, B.n + 3); B.n += 4; }); }
     // ---- gardens behind the pavements
     const rail = (k, r, i, d0, d1, h0, h1, c, sg0 = 0) => { const B = buf(k), a = Math.min(d0, d1), b = Math.max(d0, d1); for (const [u, v, hu, hv, s] of [[a, a, h0, h1, 0.8], [a, b, h1, h1, 1], [b, b, h1, h0, 0.86]]) { for (const f of [i, i + 1]) for (const [d, h] of [[u, hu], [v, hv]]) { const p = P(r, f, d, h > 0.8 && k === 'leaf' ? h + 0.16 * hash((r.x[f] + rt.ox) * 0.9 + sg0) : h); B.p.push(p[0], p[1], p[2]); B.u.push(f * ST / 2.2, (h + Math.abs(d)) / 1.1); B.c.push(c[0] * s, c[1] * s, c[2] * s); } B.i.push(B.n, B.n + 1, B.n + 2, B.n + 1, B.n + 3, B.n + 2); B.n += 4; } };
-    for (const [r, i] of c.S) for (const sg of [1, -1]) { const f = this.fence(r, i, sg); if (!f || (r.ra && Math.max(r.ra[i], r.ra[i + 1]) > 0.15)) continue; const d = r.hw + WALK + 0.35, g = 0.85 + 0.3 * hash(i * 3.1 + r.id), stone = [0.66, 0.62, 0.55], leaf = [0.3 * g, 0.37 * g, 0.2 * g]; if (f === 1) rail('leaf', r, i, sg * d, sg * (d + 0.75), -0.3, 0.85, leaf); else { rail('plain', r, i, sg * d, sg * (d + 0.24), -0.5, f === 2 ? 0.95 : 0.55, stone); if (f === 3) rail('leaf', r, i, sg * (d + 0.26), sg * (d + 0.85), -0.3, 1.15, leaf); } if (++done % 24 === 0) yield; }
+    for (const [r, i] of c.S) for (const sg of [1, -1]) { const f = this.fence(r, i, sg); if (!f || (r.ra && Math.max(r.ra[i], r.ra[i + 1]) > 0.15)) continue; const d = r.hw + WALK + 0.35, g = 0.85 + 0.3 * hash(i * 3.1 + r.id), stone = [0.66, 0.62, 0.55], leaf = [0.3 * g, 0.37 * g, 0.2 * g]; if (f === 1) rail('leaf', r, i, sg * d, sg * (d + 0.75), -0.3, 0.85, leaf); else { rail('plain', r, i, sg * d, sg * (d + 0.24), -0.5, f === 2 ? 0.95 : 0.55, stone); if (f === 3) rail('leaf', r, i, sg * (d + 0.26), sg * (d + 0.85), -0.3, 1.15, leaf); else { const iron = hash(r.id * 1.7) < 0.7 ? [0.1, 0.11, 0.12] : [0.5, 0.52, 0.5]; for (const h of [1.12, 1.5]) rail('rayli', r, i, sg * (d + 0.1), sg * (d + 0.14), h, h + 0.045, iron); const c1 = Math.cos(r.th[i]), s1 = Math.sin(r.th[i]); for (let k = 0; k < 18; k++) { const w = k % 6 ? 0.012 : 0.03, a = P(r, i + (k + 0.5) / 18, sg * (d + 0.12), 0), y0 = a[1] + 0.9, y1 = a[1] + (k % 6 ? 1.5 : 1.6), V = [[a[0] - s1 * w, y0, a[2] - c1 * w], [a[0] + s1 * w, y0, a[2] + c1 * w], [a[0] + s1 * w, y1, a[2] + c1 * w], [a[0] - s1 * w, y1, a[2] - c1 * w]]; for (const q of [1, -1]) poly(buf, 'rayli', V, iron, [c1 * q, 0, -s1 * q]); } } } if (++done % 24 === 0) yield; }
     // ---- buildings
-    const MT0 = {}, sheet = new Sheet(cy.opt.shadows ? 72 : 52), HM = houseMats(cy), region = rt.clim((ax + 0.5) * 200 - rt.ox, (az + 0.5) * 200 - rt.oz).med > 0.5 ? 'ak' : rt.wet > 0.5 ? 'ka' : 'ic';
+    const MT0 = {}, sheet = new Sheet(cy.opt.shadows ? 72 : 52), HM = houseMats(cy), STY = rt.styleAt((ax + 0.5) * 200 - rt.ox, (az + 0.5) * 200 - rt.oz), region = STY.style, gr = (x, z) => rt.ground(x, z, 4), plot = { way: (x, z) => this._way(x + rt.ox, z + rt.oz), taken: (x, z, r) => this.blocked(x + rt.ox, z + rt.oz, r) }; L.cars ??= [];
     for (const b of c.B) {
       this.kind(b); const here = (V) => V.map((p) => [p[0] - rt.ox, p[1] - rt.oz]), level = (Q) => { let lo = 1e9, hi = -1e9; for (const p of Q) { const y = rt.ground(p[0], p[1], 6); lo = Math.min(lo, y); hi = Math.max(hi, y); } return [lerp(lo, hi, 0.7) + 0.1, lo]; };
       if (b.solid || b.kind === 'saat' || b.kind === 'muze' || b.kind === 'gar') { landmark(this, b, cy, buf, MT0); if (++done % 4 === 0) yield; continue; }
+      if (b.kind === 'ibadet') b.kind = STY.home ? 'cami' : STYLE[region] ? 'kilise' : ''; if (b.kind === 'kilise') { const Q = here(b.P), [y0, lo] = level(Q); church(buf, b, Q, y0, lo, region, gr); if (++done % 6 === 0) yield; continue; }
       if (b.kind === 'cami') { const Q = here(b.P), [y0, lo] = level(Q); this._mosque(b, Q, y0, lo - 1.2, buf); if (++done % 6 === 0) yield; continue; }
-      const front = this._front(b), o = { front, shops: !!(front && front.big && b.area > 90), nb: vn(b.cx / 170, b.cz / 170), region, SIGNS: SHOPS.length, dist: this._dist(b, b.cx, b.cz), board: null, ads: sheet, biz: null, tenants: null };
+      const front = this._front(b), o = { front, shops: !!(front && front.big && b.area > 90), nb: vn(b.cx / 170, b.cz / 170), region, SIGNS: SHOPS.length, dist: this._dist(b, b.cx, b.cz), board: null, ads: sheet, biz: null, tenants: null, gr, place: plot, L };
       if (b.biz && this.w(b.cx - rt.ox, b.cz - rt.oz) < 0.45) this._pole(b, sheet, buf);
       if (b.biz) { if (b.type === 'avm') o.tenants = b.biz.slice().sort((p, q) => p.rank - q.rank).slice(0, 36); else o.biz = (b.slots ??= place(b, (X, Z) => this._way(X, Z), (X, Z) => this.blocked(X, Z, 0.2))).map((z) => ({ ...z, x: z.x - rt.ox, z: z.z - rt.oz })); }
       if (b.name && (b.kind === 'avm' || b.kind === 'okul' || b.kind === 'hastane')) { const n = Math.floor(b.seed * 5), k = 'ad:' + b.name + n; if (MT0[k] || (MT0[k] = nameBoard(b.name, n))) o.board = k; }
       if (b.parts) b.parts.forEach((q, i) => { const Q = here(q.P), [y0, lo] = level(Q); dress(buf, { ...b, P: q.P, fl: q.fl, H: q.H, part: i, last: i === b.parts.length - 1, area: b.area / b.parts.length }, Q, y0, lo, { ...o, dist: -3 }); }); else { const Q = here(b.P), [y0, lo] = level(Q); dress(buf, b, Q, y0, lo, o); }
-      if (++done % 3 === 0) yield;
+      if (++done % 2 === 0) yield;
     }
     if (K.has('ad')) { const B = K.get('ad'), c = yield* sheet.draw(); for (let i = 0; i < B.u.length; i += 2) { B.u[i] /= c.width; B.u[i + 1] = 1 - B.u[i + 1] / c.height; } MT0.ad = sheetMat(U.sign, c); yield; }
     // ---- to the graphics chip
-    const MT = { road: [M.road, { order: 2 }], pave: [U.pave, { order: 2, near: 420 }], dirt: [M.gravel, { order: 2, near: 420 }], white: [M.paintW, { order: 3, near: 160 }], concrete: [M.concrete, { shadow: true }], post: [M.post, { near: 260 }], lampHead: [M.lampHead, { near: 420 }], pool: [M.pool, { near: 300 }], bina: [HM.F, { shadow: true }], tas: [landMats(cy).tas, { shadow: true }], saatyuz: [landMats(cy).saatyuz, { near: 800 }], pan: [HM.pan, { shadow: true }], rib: [HM.rib, { shadow: true }], leaf: [HM.leaf, { near: 260 }], shop: [U.shop, { near: 420 }], sign: [U.sign, { near: 260 }], tile: [T.tile, {}] }, out = [];
-    // walls and fronts of every kind go into one mesh (facade.js reads the kind from the texture coordinates)
-    { const F = { p: [], u: [], c: [], i: [], n: 0 }; for (const k of ['plain', 'fac0', 'fac1', 'fac2', 'fac3', 'fac4', 'fac5', 'fac6', 'fac7']) { const b = K.get(k); if (!b) continue; const o = k === 'plain' ? 0 : (+k[3] + 1) * 256; for (const v of b.p) F.p.push(v); for (const v of b.c) F.c.push(v); for (let i = 0; i < b.u.length; i += 2) if (o) F.u.push(b.u[i] + o, b.u[i + 1]); else F.u.push(0, 0); for (const v of b.i) F.i.push(v + F.n); F.n += b.n; K.delete(k); } if (F.i.length) K.set('bina', F); yield; }
-    for (const [k, b] of K) { if (!b.i.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(k === 'dirt' ? b.c.map((v, i) => v * [1.05, 0.96, 0.8][i % 3]) : b.c, 3)); g.setIndex(b.i); g.computeVertexNormals(); g.computeBoundingSphere(); out.push([g, ...(MT[k] || [MT0[k], { near: k === 'ad' ? 300 : 420 }])]); yield; }
-    return out;
+    const MT = { road: [M.road, { order: 2 }], pave: [U.pave, { order: 2, near: 420 }], dirt: [M.gravel, { order: 2, near: 420 }], white: [M.paintW, { order: 3, near: 160 }], concrete: [M.concrete, { shadow: true }], post: [M.post, { near: 260 }], lampHead: [M.lampHead, { near: 420 }], pool: [M.pool, { near: 300 }], tas: [landMats(cy).tas, { shadow: true }], saatyuz: [landMats(cy).saatyuz, { near: 800 }], pan: [HM.pan, { shadow: true }], rib: [HM.rib, { shadow: true }], leaf: [HM.leaf, { near: 260 }], shop: [U.shop, { near: 420 }], sign: [U.sign, { near: 260 }], tile: [T.tile, {}] };
+    return yield* ship(cy, K, MT, MT0);
   }
   // the street a building faces: its direction from the building, and whether it is one with shops
   _front(b) { if (b.fr !== undefined) return b.fr; const rt = this.rt, x = b.cx - rt.ox, z = b.cz - rt.oz, C = rt.cells2; const reach = b.r > 30 ? 45 + b.r : 45, m = Math.ceil(reach / 48); let d = reach * reach, o = null; for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (const q of C.get((Math.floor(x / 48) + i) * 100003 + Math.floor(z / 48) + j) || []) { const e = (q.x - x) ** 2 + (q.z - z) ** 2; if (e < d) { d = e; o = q; } } // the road one travels on counts as well; a mall keeps its door to the side street
@@ -294,6 +294,7 @@ export class StreetCars {
       L.sort((a, b) => a[0] - b[0]); const want = new Map(L.slice(0, this.np).map((e) => [e[1], e])), free = []; for (const c of this.P) if (want.has(c.slot)) want.delete(c.slot); else free.push(c); for (const [id, [d, , q, sg]] of want) { const c = free.pop(); if (!c || !c.o) continue; const r = q.r, off = sg * (r.hw - 0.95), x = q.x + q.cs * off, z = q.z - q.sn * off; if (covered(rt, x, z, q.y, r.id) || (d < 40 && this.began)) { free.push(c); continue; } c.slot = id; this._put(c, x, q.y, z, Math.atan2(q.sn, q.cs) + (sg > 0 && !r.one ? Math.PI : 0), q.sl * (sg > 0 && !r.one ? -1 : 1)); } for (const c of free) if (c.o && !want.has(c.slot) && Math.hypot(c.x - me.x, c.z - me.z) > 110) { c.o.root.visible = false; c.slot = ''; c.x = 1e9; for (const q of c.col) q.x = 1e9; } if (this.P.every((c) => c.o)) this.began = true;
     }
     for (const c of this.M) if (c.o) this._drive(c, dt, me);
+    { const X = me.x + rt.ox, Z = me.z + rt.oz; for (const [i, j] of [[-15, -15], [15, -15], [-15, 15], [15, 15]].map(([a, b]) => [Math.floor((X + a) / 200), Math.floor((Z + b) / 200)]).filter(([a, b], k, A) => A.findIndex((q) => q[0] === a && q[1] === b) === k)) for (const q of city.yards.get(i * 100003 + j) || []) if (Math.abs(q[0] - X) < 15 && Math.abs(q[1] - Z) < 15 && Math.abs(q[2] - me.y) < 3) obs.push({ x: q[0] - rt.ox, z: q[1] - rt.oz, r: 1.05, off: 0, name: 'Car' }); }
     for (const c of [...this.P, ...this.M]) if (c.o && c.x < 1e8 && Math.abs(c.x - me.x) < 25 && Math.abs(c.z - me.z) < 25 && Math.abs(c.y - me.y) < 3) for (const q of c.col) obs.push(q);
   }
   _main(c, dt, me) {

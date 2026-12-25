@@ -6,8 +6,9 @@ import * as THREE from 'three';
 import { detail } from './look.js';
 import { SOIL, GRASS, ROCK, ASPH } from './bake.js';
 
+// uSt: grass holds on steeper slopes in the wet mountains of the north;
 // two soils and two kinds of rock that take turns; uK: how much of the rock's colour comes from the region; uO: where the world's zero point lies
-export const GU = { uSA: { value: new THREE.Color(0.5, 0.42, 0.3) }, uSB: { value: new THREE.Color(0.56, 0.49, 0.37) }, uRA: { value: new THREE.Color(0.6, 0.57, 0.5) }, uRB: { value: new THREE.Color(0.52, 0.47, 0.4) }, uK: { value: 0 }, uO: { value: new THREE.Vector2() }, uEd: { value: 1 }, uAs: { value: 1 } };
+export const GU = { uSA: { value: new THREE.Color(0.5, 0.42, 0.3) }, uSB: { value: new THREE.Color(0.56, 0.49, 0.37) }, uRA: { value: new THREE.Color(0.6, 0.57, 0.5) }, uRB: { value: new THREE.Color(0.52, 0.47, 0.4) }, uK: { value: 0 }, uO: { value: new THREE.Vector2() }, uEd: { value: 1 }, uAs: { value: 1 }, uSt: { value: 0 } };
 const lerp = (a, b, t) => a + (b - a) * t, C = (l) => new THREE.Color(l[0], l[1], l[2]);
 // soils and rocks of the three climates: Mediterranean, humid north, dry plateau
 const EARTH = { med: [[0.44, 0.25, 0.15], [0.55, 0.45, 0.32], [0.5, 0.35, 0.22], [0.58, 0.51, 0.4]], wet: [[0.3, 0.23, 0.16], [0.36, 0.29, 0.2], [0.4, 0.3, 0.2], [0.33, 0.28, 0.22]], dry: [[0.54, 0.45, 0.31], [0.6, 0.53, 0.42], [0.5, 0.34, 0.23], [0.46, 0.4, 0.3]] };
@@ -27,7 +28,7 @@ const GLSL = `
     #else
       cov = smoothstep(-.02, .05, vc.g - vc.r);
     #endif
-    vec3 sc = mix(uSA, uSB, smoothstep(.36, .64, wide.b + (nM - .5) * .35)); vec3 g; float up = normalize(vNw).y, st = smoothstep(.90, .74, up + (nF4.g - .5) * .1);
+    vec3 sc = mix(uSA, uSB, smoothstep(.36, .64, wide.b + (nM - .5) * .35)); vec3 g; float up = normalize(vNw).y, st = smoothstep(.90 - uSt, .74 - uSt, up + (nF4.g - .5) * .1);
     sc = mix(vc, sc, min(.85, cov * .9 + uK * .35));
     if (st < .99) {
       vec4 s2 = texture2D(soT, P.yx * .0561 + .31); float l = 1. + (s2.b - .5) * .9 * mid; vec2 n = vec2(0.);
@@ -65,7 +66,7 @@ export function groundMaterial(opt = {}) {
   m.onBeforeCompile = (sh, r) => {
     prev.call(m, sh, r); Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vNw = normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vNw; uniform sampler2D soT, grT, roT; uniform vec3 uSA, uSB, uRA, uRB; uniform float uK; uniform vec2 uO;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vNw; uniform sampler2D soT, grT, roT; uniform vec3 uSA, uSB, uRA, uRB; uniform float uK, uSt; uniform vec2 uO;')
       .replace('/*surface*/', GLSL).replace('#include <color_fragment>', '')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal - mat3(viewMatrix) * gN);');
   };

@@ -211,7 +211,7 @@ const _mw = [0, 0, 0];
 let snowK = 0, regT = 9;
 // the colours of earth and rock belong to the country one drives through
 function region() {
-  const r = canyon.route; if (r) { r.clim(sim.x, sim.z); setRegion(r.med, r.wet, r.g1 * 0.5 + 0.5, r.g2 * 0.5 + 0.5); GU.uO.value.set(r.ox, r.oz); }
+  const r = canyon.route; if (r) { r.clim(sim.x, sim.z); setRegion(r.med, r.wet, r.g1 * 0.5 + 0.5, r.g2 * 0.5 + 0.5); GU.uSt.value = 0.1 * r.wet * r.away; GU.uO.value.set(r.ox, r.oz); }
   else { const s = canyon.sAt(canyon.ni); setRegion(0.4, 0.35, 0.5 + 0.5 * Math.sin(s / 2300), 0.5 + 0.5 * Math.sin(s / 1700 + 2), 0); GU.uO.value.set(0, 0); }
 }
 // what stands beside the road just here (for the mirror image in the paint), whether the car has left the asphalt (for the dust)
