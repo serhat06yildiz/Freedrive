@@ -1,15 +1,15 @@
 // Free roam: what the map tiles do not know, square by square: buildings only satellites have seen and how high they are, how many lanes a road has and how
-// fast one may go there (openmap.js). Fetched in the background (openwork.js) while the square is still far off. A square waits a while for
+// fast one may go there, where there are traffic lights and zebras (openmap.js). Fetched in the background (openwork.js) while the square is still far off. A square waits a while for
 // it, but not for ever: then it is made without, as good as the tiles allow.
 import { TX, TY, unX, unY } from './geo.js';
 import * as own from './openmap.js';
 
-const DO = { b: own.square, h: own.rise, l: own.lanes }, MAX = { b: 3, h: 2, l: 1 };
+const DO = { b: own.square, h: own.rise, l: own.lanes, d: own.points }, MAX = { b: 3, h: 2, l: 1, d: 2 };
 const inside = (P, x, z) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) k = !k; return k; };
 const known = (h) => h && Math.abs(h - 5) > 0.01, storeys = (n) => Math.ceil(n * 3.66 - 1e-6);      // (as in openmap.js)
 
 export class Open {
-  constructor(rt) { this.rt = rt; this.Q = []; this.n = { b: 0, h: 0, l: 0 }; this.lost = { b: 0, h: 0, l: 0 }; this.off = { b: 0, h: 0, l: 0 }; this.L = new Map(); this.id = 1; this.W = new Map(); this.w = null; this.boot = 0; this._helper(); }
+  constructor(rt) { this.rt = rt; this.Q = []; this.n = { b: 0, h: 0, l: 0, d: 0 }; this.lost = { ...this.n }; this.off = { ...this.n }; this.L = new Map(); this.D = new Map(); this.id = 1; this.W = new Map(); this.w = null; this.boot = 0; this._helper(); }
   _helper() {
     try { let url; try { url = import.meta.resolve('./openwork.js'); } catch { url = new URL('./openwork.js', import.meta.url).href; } const w = new Worker(url, { type: 'module' }); w.onmessage = ({ data: d }) => { if (!d.id) { this.w = w; this.boot = 0; this._go(); return; } const p = this.W.get(d.id); if (!p) return; this.W.delete(d.id); if (d.err) p[1](new Error(d.err)); else p[0](d.v); }; w.onerror = () => { this.w = null; this.boot = 0; w.terminate(); setTimeout(() => this._go()); for (const p of this.W.values()) p[1](new Error('helper')); this.W.clear(); }; this.boss = w; this.boot = performance.now() + 4000; setTimeout(() => { this.boot = 0; this._go(); }, 4000); } catch { this.w = null; }
   }
@@ -20,7 +20,7 @@ export class Open {
   }
   _go() {
     if (this.boot && performance.now() < this.boot) return;
-    for (const what of ['l', 'b', 'h']) while (this.n[what] < MAX[what]) {
+    for (const what of ['l', 'd', 'b', 'h']) while (this.n[what] < MAX[what]) {
       let k = -1; this.Q.forEach((q, i) => { if (q.what === what && (k < 0 || q.near() < this.Q[k].near())) k = i; }); if (k < 0) break; const [q] = this.Q.splice(k, 1); this.n[what]++;
       const run = this.w ? new Promise((a, b) => { const id = this.id++; this.W.set(id, [a, b]); this.w.postMessage({ id, what, x: q.x, y: q.y }); }) : DO[what](q.x, q.y);
       run.then((v) => { this.lost[what] = 0; q.ok(v); }, (e) => { if (this.lost[what] < 1) console.warn('open data', what, e.message); if (++this.lost[what] > 2) { this.off[what] = performance.now() + 60000; this.lost[what] = 0; for (const o of this.Q.filter((o) => o.what === what)) o.ok(null); this.Q = this.Q.filter((o) => o.what !== what); } q.ok(null); }).finally(() => { this.n[what]--; this._go(); });
@@ -34,11 +34,20 @@ export class Open {
     return o.v || (o.busy && performance.now() - o.t < wait ? null : []);
   }
 
+  // ---------------------------------------------------------------- traffic lights and zebras, by tiles of zoom 13
+  // those in the square T: { L: [[x, z, which way], ...], C: [[x, z, has lights], ...] } in fixed positions; null while they are awaited
+  _tile(T) {
+    const k = (T.i >> 1) + '/' + (T.j >> 1); let o = this.D.get(k); if (!o || (o.v === null && !o.busy && performance.now() > o.again)) { o = { v: null, busy: true, again: 0 }; this.D.set(k, o); const me = o; this.ask('d', T.i >> 1, T.j >> 1, () => T.e ?? 1e9).then((v) => { me.v = v; me.busy = false; me.again = performance.now() + 60000; }); if (this.D.size > 24) this.D.delete(this.D.keys().next().value); } return o;
+  }
+  points(T) {
+    const o = this._tile(T); if (!o.v) return o.busy ? null : { L: [], C: [] }; const pl = this.rt.pl, q = T.q, fix = (A) => { const o = []; for (const [lo, la, d] of A) { const w = pl.to([lo, la]), X = -w[0], Z = w[1]; if (X >= q[0] && X < q[1] && Z >= q[2] && Z < q[3]) o.push([X, Z, d]); } return o; }; return { L: fix(o.v.light), C: fix(o.v.cross) };
+  }
+
   // ---------------------------------------------------------------- buildings
   // are they there, or is there no point in waiting any longer?
   ready(T, wait) {
     let o = T.open; if (!o) { o = T.open = { b: undefined, h: undefined, t: performance.now() }; const near = () => T.e ?? 1e9; this.ask('b', T.i, T.j, near).then((v) => { o.b = v; }); this.ask('h', T.i, T.j, near).then((v) => { o.h = v; }); }
-    return (o.b !== undefined && o.h !== undefined) || performance.now() - o.t > wait;
+    return (o.b !== undefined && o.h !== undefined && !this._tile(T).busy) || performance.now() - o.t > wait;
   }
   // puts into O.buildings ({ h, y0, P }) those the map has not, and to all of them what is known besides: cls, nm, g (metres as a satellite guesses), ml
   *mix(T) {

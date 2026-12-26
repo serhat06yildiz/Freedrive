@@ -175,7 +175,7 @@ export class Roam {
   *_make(T) {
     const near = [], pad = 420, x0 = T.q[0] - this.ox - pad, x1 = T.q[1] - this.ox + pad, z0 = T.q[2] - this.oz - pad, z1 = T.q[3] - this.oz + pad;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) { const N = this.T.get((T.i + a) + '/' + (T.j + b)); for (const r of N.R) if (r.bb[1] > x0 && r.bb[0] < x1 && r.bb[3] > z0 && r.bb[2] < z1) near.push([r, N.s === 4]); }
-    yield 'near'; yield* level(this, T.R, near); yield 'level'; for (const r of T.R) r.id = this.rid++; yield* this.more.mix(T); yield* this.city.add(T, near);
+    yield 'near'; yield* level(this, T.R, near); yield 'level'; for (const r of T.R) r.id = this.rid++; yield* this.more.mix(T); this.city.signals.note(T, this.more.points(T)); yield* this.city.add(T, near);
   }
   // Is what lies under a square piece of ground there? 2: with its roads and houses, 1: only its height, 0: not even that. cx, cz: its middle, a world point
   ready(cx, cz, size, pad = 120) {
@@ -196,7 +196,7 @@ export class Roam {
       if (Math.hypot(X - this.wideAt[0], Z1 - this.wideAt[1]) > 5000) this._wide(X, Z1); if (this.landAt && Math.hypot(X - this.landAt[0], Z1 - this.landAt[1]) > 3000) this._country(); if (this._sty?.size > 6000) this._sty.clear();
       for (const H of [this.land, this.map]) if (H.T.size > 26) { const [lon, lat] = this.pl.from([-X, Z1]), u = TX(lon, 12), w = TY(lat, 12); for (const k of H.T.keys()) { const [i, j] = k.split('/'); if (Math.abs(+i + 0.5 - u) > 2.6 || Math.abs(+j + 0.5 - w) > 2.6) H.T.delete(k); } }
     }
-    this._ask(4); this._work(this.hold ? 14 : ms);
+    this._ask(4); this._work(this.hold ? 14 : ms); this.city.signals.settle();
   }
   shift(dx, dz) {
     this.ox += dx; this.oz += dz; for (const T of this.T.values()) for (const r of T.R) { for (let i = 0; i < r.x.length; i++) { r.x[i] -= dx; r.z[i] -= dz; } r.bb[0] -= dx; r.bb[1] -= dx; r.bb[2] -= dz; r.bb[3] -= dz; }

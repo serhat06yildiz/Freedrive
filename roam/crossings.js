@@ -24,19 +24,21 @@ export class Crossings {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of rt.cells2.get((i0 + i) * 100003 + j0 + j) || []) { const r = q.r; if (!r || r === self || !r.city || r.cls === 'service' || r.ramp || Math.abs(q.y - y) > 3) continue; if (Math.abs(q.sn * Math.cos(th) - q.cs * Math.sin(th)) < 0.42) continue; const dx = x - q.x, dz = z - q.z; if (Math.abs(dx * q.sn + dz * q.cs) < ST * 0.7 && Math.abs(dx * q.cs - dz * q.sn) < r.hw + 1.6) return true; } return false;
   }
   _at(r, f) { const i = Math.min(r.x.length - 2, Math.max(0, Math.floor(f))), t = f - i; return [r.x[i] + (r.x[i + 1] - r.x[i]) * t, r.z[i] + (r.z[i + 1] - r.z[i]) * t, r.y[i] + (r.y[i + 1] - r.y[i]) * t, r.th[i] + wrap(r.th[i + 1] - r.th[i]) * t]; }
-  lay() {
-    const city = this.city, rt = city.rt, N = []; for (const [X, Z, dir] of this.L) { const o = this._road(X, Z, 7); if (o) N.push({ X, Z, o, dir, g: -1 }); }
+  lay() { this._lay(this.L, this.C); this.own.sort((a, b) => a.s - b.s); }
+  // mine: which junctions and crossings to take, by where they are (free roam: those of one square)
+  _lay(L, C, mine = () => true) {
+    const rt = this.city.rt, N = [], h0 = this.heads.length; for (const [X, Z, dir] of L) { const o = this._road(X, Z, 7); if (o) N.push({ X, Z, o, dir, g: -1 }); }
     // lights of one junction stand within some forty metres of each other
     const G = []; for (const n of N) { if (n.g >= 0) continue; const g = { L: [n] }; n.g = G.length; for (let i = 0; i < g.L.length; i++) for (const m of N) if (m.g < 0 && Math.hypot(m.X - g.L[i].X, m.Z - g.L[i].Z) < 36 && Math.hypot(m.X - n.X, m.Z - n.Z) < 75) { m.g = n.g; g.L.push(m); } G.push(g); }
-    for (const g of G) this._junction(g);
-    this.own.sort((a, b) => a.s - b.s); for (const h of this.heads) if (h.r) this.by.get(h.r)?.push(h) ?? this.by.set(h.r, [h]);
+    for (const g of G) if (mine(g.L.reduce((s, n) => s + n.X, 0) / g.L.length, g.L.reduce((s, n) => s + n.Z, 0) / g.L.length)) this._junction(g);
+    const H = this.heads.slice(h0), M = []; for (const h of H) if (h.r) this.by.get(h.r)?.push(h) ?? this.by.set(h.r, [h]);
     // zebras: once on every road; a crossing is moved off the middle of a junction by what is painted, not here
-    const seen = [], Z = []; for (const [X, Y] of this.C) { const o = this._road(X, Y, 6); if (!o) continue; if (o.s !== undefined ? rt.onBridge(o.s) || rt.inTunnel(o.s, 4) || rt.lay(rt.motw, o.s) > 0.3 : o.r.br[Math.floor(o.f)] || o.r.hw < 2.4) continue; const p = o.r ? this._at(o.r, o.f) : rt.pos(o.s), x = p[0] + rt.ox, z = p[1] + rt.oz; if (seen.some((q) => q[2] === (o.r || 0) && Math.hypot(q[0] - x, q[1] - z) < 6)) continue; seen.push([x, z, o.r || 0]); this._mark(x, z, { zebra: o }); Z.push(o); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.near.add((Math.floor(x / 200) + i) * 100003 + Math.floor(z / 200) + j); } this.zebras = seen.length;
+    const seen = [], Z = []; for (const [X, Y] of C) { const o = this._road(X, Y, 6); if (!o) continue; if (o.s !== undefined ? rt.onBridge(o.s) || rt.inTunnel(o.s, 4) || rt.lay(rt.motw, o.s) > 0.3 : o.r.br[Math.floor(o.f)] || o.r.hw < 2.4) continue; const p = o.r ? this._at(o.r, o.f) : rt.pos(o.s), x = p[0] + rt.ox, z = p[1] + rt.oz; if (seen.some((q) => q[2] === (o.r || 0) && Math.hypot(q[0] - x, q[1] - z) < 6)) continue; seen.push([x, z, o.r || 0]); M.push(this._mark(x, z, { zebra: o })); Z.push(o); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.near.add((Math.floor(x / 200) + i) * 100003 + Math.floor(z / 200) + j); } this.zebras = seen.length;
     // the line, and the light, before the zebra, not behind it
-    for (const h of this.heads) { let d = 0; for (const o of Z) { if (o.r ? o.r !== h.r : h.s === undefined) continue; const e = o.r ? (h.f - o.f) * h.dir * ST : (h.s - o.s) * h.dir; if (e > -3 && e < 17) d = Math.max(d, e + 3.2); } if (d > 0) { if (h.r) { const f = h.f - h.dir * d / ST; if (f > 0.4 && f < h.r.x.length - 1.4) { h.f = f; const p = this._at(h.r, f); h.X = p[0] + rt.ox; h.Z = p[1] + rt.oz; h.y = p[2]; h.psi = p[3] + (h.dir < 0 ? Math.PI : 0); } } else { h.s -= h.dir * d; const p = rt.pos(h.s); h.X = p[0] + rt.ox; h.Z = p[1] + rt.oz; h.y = rt.elev(h.s); h.psi = rt.heading(h.s) + (h.dir < 0 ? Math.PI : 0); } } this._mark(h.X, h.Z, { stop: h }); }
-    this.own.sort((a, b) => a.s - b.s);
+    for (const h of H) { let d = 0; for (const o of Z) { if (o.r ? o.r !== h.r : h.s === undefined) continue; const e = o.r ? (h.f - o.f) * h.dir * ST : (h.s - o.s) * h.dir; if (e > -3 && e < 17) d = Math.max(d, e + 3.2); } if (d > 0) { if (h.r) { const f = h.f - h.dir * d / ST; if (f > 0.4 && f < h.r.x.length - 1.4) { h.f = f; const p = this._at(h.r, f); h.X = p[0] + rt.ox; h.Z = p[1] + rt.oz; h.y = p[2]; h.psi = p[3] + (h.dir < 0 ? Math.PI : 0); } } else { h.s -= h.dir * d; const p = rt.pos(h.s); h.X = p[0] + rt.ox; h.Z = p[1] + rt.oz; h.y = rt.elev(h.s); h.psi = rt.heading(h.s) + (h.dir < 0 ? Math.PI : 0); } } M.push(this._mark(h.X, h.Z, { stop: h })); }
+    return { H, M };
   }
-  _mark(X, Z, m) { const k = Math.floor(X / 200) * 100003 + Math.floor(Z / 200); this.marks.get(k)?.push(m) ?? this.marks.set(k, [m]); }
+  _mark(X, Z, m) { const k = Math.floor(X / 200) * 100003 + Math.floor(Z / 200); m.X = X; m.Z = Z; this.marks.get(k)?.push(m) ?? this.marks.set(k, [m]); return m; }
   // whether the map has crossings hereabouts: then none are made up
   mapped(X, Z) { return this.near.has(Math.floor(X / 200) * 100003 + Math.floor(Z / 200)); }
   _junction(g) {
@@ -61,11 +63,12 @@ export class Crossings {
   stopStreet(r, f, dir, v) { const L = this.by.get(r); if (!L) return null; let o = null; for (const h of L) { if (h.dir !== dir) continue; const d = (h.f - f) * dir * ST; if (d < 0.3 || d > 45 || (o !== null && d > o)) continue; const q = this.state(h); if (q === RED || q === READY || (q === AMBER && d > v * v / 6.4 + 1)) o = d; } return o; }
 
   // ---- paint, for one 200 m square of the town: quad(four points) lays white on the road
-  paint(k, quad) {
-    const rt = this.city.rt; for (const m of this.marks.get(k) || []) {
+  paint(k, quad) { for (const m of this.marks.get(k) || []) this._draw(m, quad); }
+  _draw(m, quad) {
+    const rt = this.city.rt; {
       const o = m.stop || m.zebra, P = o.r ? (f, d) => { const p = this._at(o.r, Math.max(0, Math.min(o.r.x.length - 1.01, f))); return [p[0] + Math.cos(p[3]) * d, p[2] + 0.04, p[1] - Math.sin(p[3]) * d]; } : (s, d) => { const p = rt.side(s, d); return [p[0], rt.elev(s) + 0.035, p[1]]; }, u = o.r ? 1 / ST : 1, c = o.r ? o.f : o.s, free = (d, e = 0) => { const p = P(c + e * u, d); return !covered(rt, p[0], p[2], p[1], o.r ? o.r.id : -7, !o.r); };
       let hi, lo, med = 0; if (o.r) { hi = o.r.hw - 0.25; lo = -hi; } else { hi = rt.half(o.s, 1) - 0.4; lo = -rt.half(o.s, -1) + 0.4; med = 1.5 * rt.lay(rt.divd, o.s); }
-      if (m.stop) { const h = m.stop; let a = lo, b = hi; if (!(o.r && o.r.one) && !(!o.r && rt.uni(o.s))) { if (h.dir > 0) b = -Math.max(0.12, med); else a = Math.max(0.12, med); } if (b - a > 1.4) quad(P(c - 0.2 * u, a), P(c + 0.25 * u, a), P(c + 0.25 * u, b), P(c - 0.2 * u, b)); continue; }
+      if (m.stop) { const h = m.stop; let a = lo, b = hi; if (!(o.r && o.r.one) && !(!o.r && rt.uni(o.s))) { const mid = o.r?.nb ? (o.r.nb[0] - o.r.nb[1]) * o.r.lw / 2 : 0; if (h.dir > 0) b = mid - Math.max(0.12, med); else a = mid + Math.max(0.12, med); } if (b - a > 1.4) quad(P(c - 0.2 * u, a), P(c + 0.25 * u, a), P(c + 0.25 * u, b), P(c - 0.2 * u, b)); return; }
       for (let d = lo + 0.3; d < hi - 0.4; d += 1) { if (med > 0.4 && Math.abs(d + 0.25) < med + 0.3) continue; if (free(d + 0.25)) quad(P(c - 1.5 * u, d), P(c + 1.5 * u, d), P(c + 1.5 * u, d + 0.5), P(c - 1.5 * u, d + 0.5)); }
     }
   }

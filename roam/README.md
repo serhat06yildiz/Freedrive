@@ -8,12 +8,14 @@ Oyuncu yalnız başlangıç seçer. Rota yoktur; dünya, arabanın çevresinde h
 | Dosya | İş |
 |---|---|
 | `roam.js` | `Roam`: rota nesnesinin (`Route`) yerine geçer. Hangi karelerin gerektiğini seçer (araba + gidiş yönü), indirir, küçük dilimlerle kurar, siler. Yükseklik ve örtü karoları da burada |
-| `roads.js` | Bir karenin yolları: `layRoads` çizgileri 8 m aralıklı noktalara çevirir (yalnız kendi karesine bağlı), `level` yükseklikleri hesaplar. Yerleşmiş komşu karenin yolları sabit kalır, bu yüzden sınırda basamak olmaz |
+| `roads.js` | Bir karenin yolları: `layRoads` çizgileri 8 m aralıklı noktalara çevirir (yalnız kendi karesine bağlı), `level` yükseklikleri hesaplar (aşağıda). Yerleşmiş komşu karenin yolları sabit kalır, bu yüzden sınırda basamak olmaz |
 | `roamcity.js` | `City`'nin kare kare büyüyüp küçülen hali: binalar, sokak bağlantıları, sokak araçları için veriler |
-| `roamopen.js` | Karo dışındaki açık veri, kare kare: haritaya çizilmemiş binalar ve yükseklikler (Overture, GlobalBuildingAtlas; `openmap.js`), ana yolların şerit sayısı ve hız sınırı (Overpass, z12 karosu başına bir soru). Kare bunları sınırlı süre bekler, gelmezse onlarsız kurulur; servis üç kez yanıt vermezse bir dakika sorulmaz |
+| `roamopen.js` | Karo dışındaki açık veri, kare kare: haritaya çizilmemiş binalar ve yükseklikler (Overture, GlobalBuildingAtlas; `openmap.js`), ana yolların şerit sayısı ve hız sınırı (Overpass, z12 karosu başına bir soru), ışıklar ve yaya geçitleri (Overture, z13 karosu). Kare bunları sınırlı süre bekler, gelmezse onlarsız kurulur; servis üç kez yanıt vermezse bir dakika sorulmaz |
 | `openwork.js` | Aynı verinin arka planda (worker) indirilip açılması, oyun takılmasın diye. `geo.js` ortak hesapları tutar |
 | `guide.js` | Yön tabelalarının aklı: ana yolların nereye gittiği. Yol ağını haritanın üç ölçeğinden kurar (z12: ayrımın çevresi, z9: 60 km'ye kadar, z7: uzak şehirler), her yerleşim için en kısa yolu geriye doğru hesaplar ve her ayrımda hangi kolun nereye gittiğini seçer. Çizimden haberi yoktur |
 | `guidesigns.js` | Tabelaların yeri (yol kenarında ayaklı, şehirde ve geniş yolda konsol direkli) ve resmi. Yalnız yakındakiler çizilir |
+| `roamsignals.js` | Trafik ışıkları, dur çizgileri ve yaya geçitleri, kare kare (`crossings.js` üzerine kurulu). Bir kavşak, çevresindeki yollar yerine oturunca kurulur |
+| `roamtraffic.js` | Trafik (`Flow`): bütün sokaklarda akan araçlar. `canyon.traffic` listesinin yerine geçer |
 | `roamtrip.js` | Menüdeki başlangıç seçimi ve kaldığın yerden devam (`fd-roam`) |
 
 `yeni/` dosyalarında değişen yerler `roam` sözcüğüyle bulunur: `canyon.js` (duvarlar, başlangıç, trafik), `route.js` (tünel üstü zemin, eksik veriyle kurulan zeminin yenilenmesi), `city.js` (tünel çizimi), `game.js`, `index.html`. `mvt.js` içinde `walkTile` karoyu parça parça okur.
@@ -32,9 +34,19 @@ Settings > Show frame rate açıkken sol üstte yüklü kare sayısı ve inen ve
 - Genişlik `roads.js` içindeki `widen` ile belli olur: haritada sayılmışsa o, değilse iki gidiş yönünün arasına sığan kadar. `nl` tek yönlü yolun, `nb` çift yönlü yolun şerit sayısıdır.
 - Yola değen bina silinmez, gerektiği kadar kırpılır (`_apart`). Otoparka ya da kapıya giden servis yolları binaya dokunmaz: Arcadium bu yüzden kayboluyordu.
 
+## Yükseklikler ve köprüler
+- `level` bir karenin ve komşularının bütün yollarını birlikte çözer. Her yol yaylı bir çıta gibidir: araziye yakın durmak ister, bükülmeyi sevmez, önemli yol daha serttir (`MASS`, `SPAN`). Birleşen yollar aynı yüksekliktedir, köprü ile altındaki yol arasında `CLEAR` metre kalır.
+- Yer gerekince önce üstteki yol dolguyla yükselir, alttaki ana yol neredeyse yerinde kalır. Yan yollar ve yoncanın kolları bağlı oldukları yolla birlikte kalkar. Eskiden ana yol, dibinde birleşen kola bağlandığı için kalkamıyor, alttaki yol 7 m kazılıyordu (Ümitköy köprüsü).
+- `settle` denklemi doğrudan çözer (seyrek çözüm), birkaç adımda; yalnız bazen çeken yaylar (köprü altı boşluğu, en büyük eğim) için yinelenir.
+
+## Trafik
+- Yoğunluk, yolun sınıfına göre km ve şerit başına araçtır (`DENS`). Ayarlardaki Traffic kaydırıcısı bunu 0 ile 3 katı arasında çarpar (`TRAF`, `fd-traffic`), öteki modlarda araç sayısını da değiştirir.
+- Araç sayısı grafik ayarına göre sınırlıdır; sınır dolunca seyrekleşmez, doldurulan alan küçülür (en az 200 m).
+- Yakındaki araçlar tam model, uzaktakiler tek çizimde basit modeldir.
+- Sürücüler şeridini, sınırı ve mesafesini korur, kırmızıda durur, birleşirken ve dönerken yol verir, yavaş olanı sollar, yolda duran oyuncunun ya da park etmiş aracın çevresinden dolanır. Arkasından yaklaşınca sol şeritteki sağa çekilir.
+
 ## Henüz yok
 - Navigasyon düğmesi (2. aşama)
-- Şehir dışında trafik, otopilot, gişe, benzinlik, hız kamerası, ışıklar; çok şeritli yolların rota modundaki kalitesi (3. aşama)
-- Trafik ışıkları ve yaya geçitleri (`openmap.js`, details)
+- Otopilot, gişe, benzinlik, hız kamerası; çok şeritli yolların rota modundaki kalitesi (3. aşama)
 
 Yayına göndermeden önce: `cd roam && node ../src/stamp.mjs`

@@ -9,7 +9,10 @@ import { HW } from './sideroads.js';
 export const ST = 8;
 const CLEAR = 6.6;                             // metres from one road's surface to the one above it
 const ROUND = { motorway: 3, trunk: 3, primary: 3, secondary: 3, tertiary: 2 };                     // how far corners are softened, in points
-const PULL = { motorway: 0.004, trunk: 0.005, primary: 0.008, secondary: 0.011, tertiary: 0.016, minor: 0.04, service: 0.07 };      // how closely a road follows the land
+// how stiff a road is next to the others (what is important stays near the land, what crosses it goes over it), over how many points of 8 m it evens the land
+// out, and how steep it may be made
+const MASS = { motorway: 10, trunk: 8, primary: 5, secondary: 3.5, tertiary: 2.5, minor: 1, service: 0.4 };
+const SPAN = { motorway: 18, trunk: 16, primary: 14, secondary: 12, tertiary: 10, minor: 7, service: 5.5 };
 const CLIMB = { motorway: 0.05, trunk: 0.055, primary: 0.065 };
 const RANK = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, minor: 1, service: 0 };
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -103,16 +106,47 @@ function ask(rt, r) {
   r.base = Float64Array.from(soften(g, 6), (v) => v + SEA);
 }
 
+// The heights y at which all those springs are at rest: solved outright (no creeping towards it), a few times, since some springs only pull at times.
+// Points are taken out one after the other, always the one with the fewest neighbours, so that hardly anything has to be kept of each
+function* settle(N, ES, EI, EC, EK, ET, EU, what, y) {
+  const M = EK.length, adj = new Array(N), mark = new Int32Array(N).fill(-1), at = new Int32Array(N).fill(-1); let tag = 0;
+  for (let e = 0; e < M; e++) { if (e % 6000 === 5999) yield 'order'; for (let i = ES[e]; i < ES[e + 1]; i++) { const L = adj[EI[i]] ??= []; for (let j = ES[e]; j < ES[e + 1]; j++) if (j !== i) L.push(EI[j]); } } yield 'order';
+  const deg = new Int32Array(N), pile = []; let n = 0, work = 0; for (let q = 0; q < N; q++) { if (q % 5000 === 4999) yield 'order'; const L = adj[q]; if (!L) continue; n++; tag++; mark[q] = tag; let c = 0; for (const v of L) if (mark[v] !== tag) { mark[v] = tag; L[c++] = v; } L.length = c; deg[q] = c; (pile[c] ??= []).push(q); } yield 'order';
+  const seq = new Int32Array(n), so = new Int32Array(n + 1), uo = new Int32Array(n + 1), SI = []; let lo = 0;
+  for (let k = 0; k < n;) {
+    while (!pile[lo]?.length) lo++; const p = pile[lo].pop(); if (at[p] >= 0 || deg[p] !== lo) continue; const L = adj[p], d = L.length; at[p] = k; seq[k] = p; for (const v of L) SI.push(v); so[k + 1] = SI.length; uo[k + 1] = uo[k] + d * d; k++;
+    for (const u of L) { const Q = adj[u]; tag++; mark[u] = tag; let c = 0; for (const v of Q) if (v !== p) { mark[v] = tag; Q[c++] = v; } Q.length = c; for (const v of L) if (mark[v] !== tag) Q.push(v); if (Q.length !== deg[u]) { deg[u] = Q.length; (pile[Q.length] ??= []).push(u); if (Q.length < lo) lo = Q.length; } } adj[p] = null; if ((work += 12 + d * d * 2) > 40000) { work = 0; yield 'order'; }
+  }
+  const first = new Int32Array(n).fill(-1), more = new Int32Array(M), kid = new Int32Array(n).fill(-1), sib = new Int32Array(n).fill(-1);
+  yield 'order'; for (let e = 0; e < M; e++) { let k = n; for (let i = ES[e]; i < ES[e + 1]; i++) k = Math.min(k, at[EI[i]]); more[e] = first[k]; first[k] = e; }
+  for (let k = n - 1; k >= 0; k--) { let m = n; for (let i = so[k]; i < so[k + 1]; i++) m = Math.min(m, at[SI[i]]); if (m < n) { sib[k] = kid[m]; kid[m] = k; } }
+  const si = Int32Array.from(SI), U = new Float64Array(uo[n]), l = new Float64Array(si.length), D = new Float64Array(n), g = new Float64Array(N), on = new Float64Array(M), pos = new Int32Array(N), ev = new Float64Array(M), ed = new Float64Array(M);  let F = new Float64Array(400);
+  for (let it = 0; it < 16; it++) {
+    g.fill(0); let turned = 0; for (let e = 0; e < M; e++) { let v = -ET[e]; for (let i = ES[e]; i < ES[e + 1]; i++) v += EC[i] * y[EI[i]]; const w = what[e]; let s = 1; if (w === 1) s = v < 0 ? 1 : 0; else if (w === 2) { const u = v + EU[e]; s = v > 0 ? 1 : u < 0 ? -1 : 0; if (s < 0) v = u; } if (on[e] !== s) turned++; on[e] = s; if (s) for (let i = ES[e]; i < ES[e + 1]; i++) g[EI[i]] -= EK[e] * EC[i] * v; }
+    if (it && turned === 0) break; yield 'pull';
+    for (let k = 0; k < n; k++) {
+      const p = seq[k], a = so[k], d = so[k + 1] - a, w = d + 1; if (F.length < w * w) F = new Float64Array(w * w * 2); F.fill(0, 0, w * w); pos[p] = 0; for (let i = 0; i < d; i++) pos[si[a + i]] = i + 1;
+      for (let e = first[k]; e >= 0; e = more[e]) if (on[e]) for (let i = ES[e]; i < ES[e + 1]; i++) { const c = EK[e] * EC[i], r = pos[EI[i]] * w; for (let j = ES[e]; j < ES[e + 1]; j++) F[r + pos[EI[j]]] += c * EC[j]; }
+      for (let c = kid[k]; c >= 0; c = sib[c]) { const b = so[c], m = so[c + 1] - b, o = uo[c]; for (let i = 0; i < m; i++) { const r = pos[si[b + i]] * w; for (let j = 0; j < m; j++) F[r + pos[si[b + j]]] += U[o + i * m + j]; } }
+      const f = F[0], o = uo[k]; D[k] = f; for (let i = 0; i < d; i++) { const q = l[a + i] = F[(i + 1) * w] / f; for (let j = 0; j < d; j++) U[o + i * d + j] = F[(i + 1) * w + j + 1] - q * F[j + 1]; } if ((work += 25 + 3 * d * d) > 90000) { work = 0; yield 'solve'; }
+    }
+    for (let k = 0; k < n; k++) { const v = g[seq[k]]; for (let i = so[k]; i < so[k + 1]; i++) g[si[i]] -= l[i] * v; } for (let k = n - 1; k >= 0; k--) { let v = g[seq[k]] / D[k]; for (let i = so[k]; i < so[k + 1]; i++) v -= l[i] * g[si[i]]; g[seq[k]] = v; }
+    yield 'solve';      // (as far that way as it goes down)
+    let t = 1; if (it) { for (let e = 0; e < M; e++) { let v = -ET[e], u = 0; for (let i = ES[e]; i < ES[e + 1]; i++) { v += EC[i] * y[EI[i]]; u += EC[i] * g[EI[i]]; } ev[e] = v; ed[e] = u; } const rise = (t) => { let s = 0; for (let e = 0; e < M; e++) { let v = ev[e] + t * ed[e]; const w = what[e]; if (w === 1) { if (v >= 0) continue; } else if (w === 2 && v <= 0) { v += EU[e]; if (v >= 0) continue; } s += EK[e] * v * ed[e]; } return s; }; let a = 0, b = 1; if (rise(1) > 0) { for (let q = 0; q < 9; q++) { t = (a + b) / 2; if (rise(t) > 0) b = t; else a = t; } t = (a + b) / 2; } }
+    for (let k = 0; k < n; k++) y[seq[k]] += t * g[seq[k]]; yield 'solve';
+  }
+}
+
 // own: the roads of the square that is being made; around: [road, is it there already] of the squares next to it, as far as they are near
 export function* level(rt, own, around) {
   const A = [], G = new Map(); let work = 0;
   for (const [r, there] of [...own.map((r) => [r, false]), ...around]) {
-    if (!r.base) ask(rt, r); const n = r.x.length, a = { r, n, there, k: A.length, y: there ? r.y : r.base.slice(), pin: new Float64Array(n).fill(NaN), low: null, high: null, pull: PULL[r.cls] ?? 0.03, up: (r.ramp ? 0.065 : CLIMB[r.cls] ?? 0.08) * ST, tie: [], rank: (RANK[r.cls] ?? 0) - (r.ramp ? 0.5 : 0) }; A.push(a);
-    for (let i = 0; i < n; i++) put(G, cellOf(r.x[i], r.z[i], 12), [a, i]); if (++work % 40 === 0) yield 'ask';
+    if (!r.base) ask(rt, r); const n = r.x.length, a = { r, n, there, k: A.length, o: 0, up: (r.ramp ? 0.065 : CLIMB[r.cls] ?? 0.08) * ST, tie: [], rank: r.ramp ? 1.5 + (RANK[r.cls] ?? 0) * 0.05 : RANK[r.cls] ?? 0 }; A.push(a);
+    for (let i = 0; i < n; i++) put(G, cellOf(r.x[i], r.z[i], 12), [a, i]); if (++work % 25 === 0) yield 'ask';
   }
   const near = function* (x, z) { const i0 = Math.floor(x / 12), j0 = Math.floor(z / 12); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of G.get((i0 + i) * 100003 + j0 + j) || []) yield q; };
   // where a road ends on another one it takes that one's height there; where ends meet, they agree on one
-  const knots = [], knotAt = new Map(), seen = new Set(), at = (a, f) => { const i = Math.min(a.n - 2, Math.max(0, Math.floor(f))), t = f - i; return a.y[i] + (a.y[i + 1] - a.y[i]) * t; };
+  const knots = [], knotAt = new Map(), seen = new Set();
   for (const a of A) {
     if (++work % 60 === 0) yield 'ends';
     for (const e of [0, a.n - 1]) {
@@ -128,50 +162,64 @@ export function* level(rt, own, around) {
   }
   // where a road lies on the asphalt of a greater one of the same level (a slip road, a crossing, the mouth of a street) it is as high as that one
   for (const a of A) { if (a.there) continue; const R = a.r; for (let i = 0; i < a.n; i++) {
-    if (++work % 700 === 0) yield 'lie'; if (R.tn[i]) continue; let bb = null, bf = 0, br = a.rank, e = i === 0 || i === a.n - 1; const x = R.x[i], z = R.z[i];
+    if (++work % 400 === 0) yield 'lie'; if (R.tn[i]) continue; let bb = null, bf = 0, br = a.rank, e = i === 0 || i === a.n - 1; const x = R.x[i], z = R.z[i];
     for (const [b, j] of near(x, z)) { if (b === a || j >= b.n - 1 || b.rank < br || (b.rank === br && (bb || !(b.there || b.k < a.k))) || b.r.l[j] !== R.l[i] || b.r.tn[j]) continue; const Q = b.r, ux = Q.x[j + 1] - Q.x[j], uz = Q.z[j + 1] - Q.z[j], t = ((x - Q.x[j]) * ux + (z - Q.z[j]) * uz) / (ux * ux + uz * uz || 1); if (t < 0 || t > 1 || Math.hypot(Q.x[j] + ux * t - x, Q.z[j] + uz * t - z) > Q.hw - 0.4) continue; bb = b; bf = j + t; br = b.rank; }
     if (!bb) continue; const E = e && knotAt.get(a.k * 4096 + i); if (E) { if (!E.some((q) => q[0] === bb) && (!E.on || E.on[0].rank < bb.rank)) E.on = [bb, bf]; } else if (!e || !a.tie.some((q) => q[0] === i)) a.tie.push([i, bb, bf]);
   } }
   // roads that cross: on the level, or one above the other if the map says so (dig: the upper one is an ordinary street, so the lower one lies in a cutting)
+  // (they meet right there: then they do not pass over one another. If one only lies on the edge of the other there, it does, and is not as high as that)
+  const joined = (a, i, b, j) => { for (const [p, u, q, v] of [[a, i, b, j], [b, j, a, i]]) { for (const [e, c, f, m] of p.tie) if (m && c === q && Math.abs(e - u) < 5 && Math.abs(f - v) < 5) return true; for (const e of [0, p.n - 1]) if (Math.abs(e - u) < 5 && knotAt.get(p.k * 4096 + e)?.some(([c, w]) => c === q && Math.abs(w - v) < 5)) return true; } for (const [p, u, q, v] of [[a, i, b, j], [b, j, a, i]]) if (p.tie.some((t) => t[1] === q)) p.tie = p.tie.filter(([e, c, f]) => !(c === q && Math.abs(e - u) < 5 && Math.abs(f - v) < 5)); return false; };
   const over = []; for (const a of A) for (let i = 0; i < a.n - 1; i++) {
-    if (++work % 900 === 0) yield 'cross'; const R = a.r, x0 = R.x[i], z0 = R.z[i], rx = R.x[i + 1] - x0, rz = R.z[i + 1] - z0;
+    if (++work % 500 === 0) yield 'cross'; const R = a.r, x0 = R.x[i], z0 = R.z[i], rx = R.x[i + 1] - x0, rz = R.z[i + 1] - z0;
     for (const [b, j] of near(x0 + rx / 2, z0 + rz / 2)) {
       if (b.k <= a.k || j >= b.n - 1 || (a.there && b.there)) continue; const Q = b.r, qx = Q.x[j + 1] - Q.x[j], qz = Q.z[j + 1] - Q.z[j], D = rx * qz - rz * qx; if (Math.abs(D) < 1e-6) continue;
       const t = ((Q.x[j] - x0) * qz - (Q.z[j] - z0) * qx) / D, u = ((Q.x[j] - x0) * rz - (Q.z[j] - z0) * rx) / D; if (t < 0 || t >= 1 || u < 0 || u >= 1) continue;
       const lv = (r, k) => (Math.abs(r.l[k]) > Math.abs(r.l[k + 1]) ? r.l[k] : r.l[k + 1]), la = lv(R, i), lb = lv(Q, j), sin = Math.abs(D) / (Math.hypot(rx, rz) * Math.hypot(qx, qz) || 1);
-      if (la !== lb) { const o = la > lb ? { a, i: i + t, b, j: j + u, sin } : { a: b, i: j + u, b: a, j: i + t, sin }; o.top = CLEAR * Math.max(1, Math.max(la, lb)) + 2; o.dig = Math.max(la, lb) <= 0; over.push(o); continue; }
+      if (la !== lb && !joined(a, i, b, j)) { const o = la > lb ? { a, i: i + t, b, j: j + u, sin } : { a: b, i: j + u, b: a, j: i + t, sin }; o.dig = Math.max(la, lb) <= 0; over.push(o); continue; }
       if (R.tn[i] || Q.tn[j]) continue;
       const lead = a.there || (!b.there && a.rank >= b.rank), [L, lf, M, mf] = lead ? [a, i + t, b, j] : [b, j + u, a, i]; if (M.there) continue;
       for (const e of [mf, mf + 1]) { const E = knotAt.get(M.k * 4096 + e); if (E) { if (!E.on || E.on[0].rank < L.rank) E.on = [L, lf]; } else if (!(e === 0 || e === M.n - 1) || !M.tie.some((q) => q[0] === e)) M.tie.push([e, L, lf]); }      // (an end that has been seen to above stays as it is; one that meets others there takes them along)
     }
   }
   for (const a of A) if (a.tie.length > 1) a.tie.sort((p, q) => (p[3] || 0) - (q[3] || 0) || p[1].rank - q[1].rank);      // of several the most important one has the last word
-  // for each road the smoothest line between what holds it: solved at once, not step by step, so that a long bridge is as sure as a short one
-  const cc = new Float64Array(4096), dd = new Float64Array(4096), solve = (a) => {
-    const { n, y, pin } = a, { base, f, tn } = a.r; for (let i = 0; i < n; i++) { let A1 = i ? -1 : 0, C1 = i < n - 1 ? -1 : 0, k = f[i] & 1 || tn[i] ? 2e-5 : a.pull, B = -A1 - C1 + k, D = k * base[i]; if (pin[i] === pin[i]) { A1 = C1 = 0; B = 1; D = pin[i]; } const m = B - A1 * (i ? cc[i - 1] : 0); cc[i] = C1 / m; dd[i] = (D - A1 * (i ? dd[i - 1] : 0)) / m; }
-    y[n - 1] = dd[n - 1]; for (let i = n - 2; i >= 0; i--) y[i] = dd[i] - cc[i] * y[i + 1]; if (a.low) for (let i = 0; i < n; i++) if (y[i] < a.low[i] && pin[i] !== pin[i]) y[i] = a.low[i]; if (a.high) for (let i = 0; i < n; i++) if (y[i] > a.high[i] && pin[i] !== pin[i]) y[i] = a.high[i];
-  };
-  for (const a of A) if (a.r.bore && !a.there) for (const [i, j, p, q] of a.r.bore) { a.mouth = {}; if (i === 0) a.mouth[0] = a.pin[0] = p; if (j === a.n - 1) a.mouth[a.n - 1] = a.pin[a.n - 1] = q; }      // a tunnel that goes on into the next square
-  for (let it = 0; it < 12; it++) {
-    for (const E of knots) {
-      const h = E.find(([a]) => a.there); let v; const m = E.find(([a, i]) => a.mouth && a.mouth[i] != null); if (h) v = h[0].y[h[1]]; else if (m) v = m[0].mouth[m[1]]; else if (E.on) v = at(...E.on); else { let s = 0, w = 0; for (const [a, i] of E) { const j = i ? i - 1 : 1, k = Math.max(a.pull, 1e-3); s += a.y[j] + k * a.r.base[i]; w += 1 + k; } v = s / w; } if (!h && !m) for (const [a, i] of E) { if (a.high) v = Math.min(v, a.high[i]); if (a.low) v = Math.max(v, a.low[i]); }
-      for (const [a, i] of E) if (!a.there) a.pin[i] = v;
-    }
-    for (const a of A) { if (a.there) continue; for (const [i, b, f] of a.tie) a.pin[i] = at(b, f); solve(a); if (++work % 120 === 0) yield 'solve'; }
-    // What passes over another road is lifted clear of it and comes down again no steeper than people drive. Where a junction close by leaves it
-    // no room for that, or where it is an ordinary street and no bridge, the lower road goes down into a cutting instead
-    if (it > 10) break; for (const a of A) a.low = a.high = null;
-    for (const o of over) {
-      const { a, b } = o; if (b.r.tn[Math.floor(o.j)]) continue; const ya = at(a, o.i), yb = at(b, o.j), w = (b.r.hw + 2.5) / Math.max(0.35, o.sin) / ST; let top = Math.min(yb + CLEAR, b.r.base[Math.round(o.j)] + o.top);
-      if (a.there) top = ya; else if (o.dig && !b.there) top = Math.min(top, a.r.base[Math.round(o.i)]); else for (let i = 0; i < a.n; i++) if (a.pin[i] === a.pin[i]) top = Math.min(top, Math.max(ya - 9, a.pin[i] + Math.max(0, Math.abs(i - o.i) - w * 0.5) * a.up));
-      if (!a.there && !(o.dig && !b.there)) { const L = a.low ??= new Float64Array(a.n).fill(-1e9), B = a.r.base, up = top - B[Math.round(o.i)]; for (let i = 0; i < a.n; i++) { const d = Math.max(0, Math.abs(i - o.i) - w), e = up - d * a.up; if ((d === 0 || e > 0) && B[i] + e > L[i]) L[i] = B[i] + e; } }      // (counted from the land, which may itself be steep)
-      const room = Math.max(top - CLEAR, b.r.base[Math.round(o.j)] - CLEAR - 2); if (b.there || b.r.base[Math.round(o.j)] <= room + 0.05) continue;
-      const H = b.high ??= new Float64Array(b.n).fill(1e9), v0 = (a.r.hw + 2.5) / Math.max(0.35, o.sin) / ST; const B = b.r.base, dn = B[Math.round(o.j)] - room; for (let i = 0; i < b.n; i++) { const e = dn - Math.max(0, Math.abs(i - o.j) - v0) * b.up; if (e > 0 && B[i] - e < H[i]) H[i] = B[i] - e; }
-    }
+  // All of them at once. Each road is a springy batten: it wants to lie on the land, does not like to bend, and is as stiff as it is important. Where roads
+  // meet they are one point; where one passes over another there have to be CLEAR metres between them, and both give way for that, the lesser one more. So
+  // slip roads take along what they hang on, and nothing gets a cliff because something else is held fast close by
+  let N = 0; for (const a of A) { a.o = N; N += a.n; }
+  const Y = new Float64Array(N), B = new Float64Array(N), K = new Float64Array(N), S = new Float64Array(N), T = new Float64Array(N), U = new Float64Array(N), held = new Uint8Array(N), up = new Float64Array(N), m1 = new Int32Array(N).fill(-1), m2 = new Int32Array(N).fill(-1), mt = new Float64Array(N);
+  for (const a of A) {
+    const { o, n } = a, R = a.r, W = R.ramp ? 1.2 : MASS[R.cls] ?? 1, L = R.ramp ? 9 : SPAN[R.cls] ?? 7;
+    for (let i = 0; i < n; i++) { const q = o + i, b = R.base[i]; B[q] = b; Y[q] = a.there ? R.y[i] : b; held[q] = a.there ? 1 : 0; K[q] = W * (R.f[i] & 1 || R.tn[i] ? 0.003 : 1); S[q] = W * L ** 4 / 4; up[q] = Math.max(a.up, i < n - 1 ? Math.abs(R.base[i + 1] - b) + 0.08 : 0); }
+    if (R.bore && !a.there) for (const [i, j, p, q] of R.bore) { if (i === 0) { Y[o] = p; held[o] = 1; } if (j === n - 1) { Y[o + n - 1] = q; held[o + n - 1] = 1; } }      // a tunnel that goes on into the next square
   }
+  const link = (q, b, f) => { if (held[q]) return; const i = Math.min(b.n - 2, Math.max(0, Math.floor(f))), t = f - i; m1[q] = b.o + i; m2[q] = b.o + i + 1; mt[q] = t; if (t < 1e-6) m2[q] = m1[q]; else if (t > 1 - 1e-6) m1[q] = m2[q]; };
+  for (const E of knots) { let h = E[0]; for (const q of E) if (held[q[0].o + q[1]] > held[h[0].o + h[1]] || (held[q[0].o + q[1]] === held[h[0].o + h[1]] && q[0].rank > h[0].rank)) h = q; const H = h[0].o + h[1]; for (const [a, i] of E) { const q = a.o + i; if (q !== H && !held[q]) { m1[q] = m2[q] = H; mt[q] = 0; } } if (E.on) link(H, ...E.on); }
+  for (const a of A) if (!a.there) for (const [i, b, f] of a.tie) link(a.o + i, b, f);
+  // (in an order in which what is followed comes before what follows; where two follow one another, one of them does not)
+  const order = [], mark = new Uint8Array(N), visit = (q) => { if (mark[q]) return mark[q] === 2; mark[q] = 1; if (m1[q] >= 0) { if (!visit(m1[q]) || !visit(m2[q])) m1[q] = -1; else order.push(q); } mark[q] = 2; return true; };
+  for (let q = 0; q < N; q++) if (m1[q] >= 0) visit(q);
+  // where one road goes straight on as another (at the edge of a square, where the number of lanes changes) it bends no more than elsewhere
+  const bends = []; for (const E of knots) for (let u = 0; u < E.length; u++) for (let v = u + 1; v < E.length; v++) { const [a, i] = E[u], [b, j] = E[v], p = i ? i - 1 : 1, q = j ? j - 1 : 1, P = a.r, Q = b.r; if (a.there && b.there) continue; if (Math.abs(wrapA(Math.atan2(P.x[i] - P.x[p], P.z[i] - P.z[p]) - Math.atan2(Q.x[q] - Q.x[j], Q.z[q] - Q.z[j]))) < 0.4) bends.push([a.o + p, a.o + i, b.o + q, Math.min(S[a.o + i], S[b.o + j])]); }
+  // What pulls on them, as springs k on sums of heights: only ever so many points each (E: from where in EI and EC, how many; what: 0 always, 1 only when
+  // less than it should be, 2 only when more than it may be, in either direction)
+  const ES = [0], EI = [], EC = [], EK = [], ET = [], EU = [], what = [], got = new Map(), add = (k, want, w, ...L) => {
+    got.clear(); const go = (q, c) => { if (m1[q] < 0) { got.set(q, (got.get(q) || 0) + c); return; } if (mt[q] < 1) go(m1[q], c * (1 - mt[q])); if (mt[q] > 0) go(m2[q], c * mt[q]); }; for (let i = 0; i < L.length; i += 2) go(L[i], L[i + 1]);
+    let c = 0; const u = want; for (const [q, v] of got) if (Math.abs(v) > 1e-9) { if (held[q]) want -= v * Y[q]; else { EI.push(q); EC.push(v); c++; } } if (!c) return; ES.push(EI.length); EK.push(k); ET.push(want); EU.push(2 * u); what.push(w);
+  };
+  const soft = (r) => (r.ramp ? 1.2 * 9 : (MASS[r.cls] ?? 1) * (SPAN[r.cls] ?? 7));
+  for (const { a, i, b, j, dig } of over) {
+    if (b.r.tn[Math.floor(j)] || (a.there && b.there)) continue; const ia = Math.floor(i), jb = Math.floor(j), pa = a.o + ia, pb = b.o + jb, t = i - ia, u = j - jb;
+    // the lower one is the last to move, unless the map says that it is the one that ducks under
+    for (const [r, f, w] of dig ? [[a, i, 6], [b, j, 0.15]] : [[b, j, 3]]) { const M = r.m ??= new Float64Array(r.n).fill(1), L = r.r.ramp ? 9 : SPAN[r.r.cls] ?? 7; for (let q = Math.max(0, Math.round(f - L)); q <= Math.min(r.n - 1, f + L); q++) M[q] = w < 1 ? Math.min(M[q], w) : M[q] < 1 ? M[q] : Math.max(M[q], w); }
+    add(300 * Math.min(a.there ? 1e9 : soft(a.r), b.there ? 1e9 : soft(b.r)), CLEAR + 0.05, 1, pa, 1 - t, pa + 1, t, pb, u - 1, pb + 1, -u);
+  }
+  for (const a of A) { if (a.there) continue; const { o, n, r } = a, kg = 3 * (r.ramp ? 1.2 * 81 : (MASS[r.cls] ?? 1) * (SPAN[r.cls] ?? 7) ** 2); if (++work % 30 === 0) yield 'springs';
+    for (let q = o; q < o + n; q++) { add(K[q] * (a.m ? a.m[q - o] : 1), B[q], 0, q, 1); if (q < o + n - 1) add(kg, up[q], 2, q, -1, q + 1, 1); if (q > o && q < o + n - 1) add(S[q], 0, 0, q - 1, 1, q, -2, q + 1, 1); } }
+  for (const [a, b, c, k] of bends) add(k, 0, 0, a, 1, b, -2, c, 1);
+  yield* settle(N, ES, EI, EC, EK, ET, EU, what, Y); for (const q of order) Y[q] = Y[m1[q]] * (1 - mt[q]) + Y[m2[q]] * mt[q];
   // kept: heights, decks, what is under the ground
   for (const a of A) {
-    if (a.there || a.k >= own.length) continue; const r = a.r, n = a.n, y = a.y; for (let q = 0; q < 2; q++) { const o = y.slice(); for (let i = 1; i < n - 1; i++) if (a.pin[i] !== a.pin[i]) y[i] = (o[i - 1] + 2 * o[i] + o[i + 1]) / 4; }
+    if (a.there || a.k >= own.length) continue; const r = a.r, n = a.n, y = Y.slice(a.o, a.o + n);
     for (let i = 0; i < n; i++) y[i] = Math.max(SEA + 1.2, y[i]); r.y = y; r.br = new Uint8Array(n); for (let i = 0; i < n; i++) if (r.f[i] & 1 && !r.tn[i]) r.br[i] = 1; r.ra = null;
   }
   for (const o of over) { if (o.a.there || o.a.k >= own.length || o.b.r.tn[Math.floor(o.j)]) continue; const w = Math.ceil((o.b.r.hw + 4) / 0.75 / ST); for (let i = Math.max(0, Math.floor(o.i) - w + 1); i <= Math.min(o.a.n - 1, Math.floor(o.i) + w); i++) if (!o.a.r.tn[i]) o.a.r.br[i] = 1; }

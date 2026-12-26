@@ -18,6 +18,8 @@ import { besideAt, covered, deckOpen, rise, SideTraffic, streetOpen } from './si
 import { hug, overlaid, partedAt, peelAt } from './peel.js';
 import { StreetCars, Walkers, WALK } from './city.js';
 import { GuideSigns } from './guidesigns.js';
+import { RoamLights } from './roamsignals.js';
+import { Flow } from './roamtraffic.js';
 import { Lights } from './crossings.js';
 import { smallMap } from './routemap.js';
 import { routeSteps, routeWarm } from './routeside.js';
@@ -1183,17 +1185,18 @@ export class Canyon {
       for (const m of g.children) { m.position.x -= dx; m.position.z -= dz; if (!m.matrixAutoUpdate) m.updateMatrix(); m.matrixWorldNeedsUpdate = true; if (m.userData.box) m.userData.box = m.userData.box.clone().translate(new THREE.Vector3(-dx, 0, -dz)); else if (m.geometry) { m.geometry.computeBoundingBox(); m.userData.box = m.geometry.boundingBox.clone().translate(new THREE.Vector3(-dx, 0, -dz)); } if (m.userData.c) m.userData.c = [m.userData.c[0] - dx, m.userData.c[1] - dz]; }
       for (const o of g.userData.statics || []) { o.x -= dx; o.z -= dz; }
     }
-    for (const c of this.traffic) { c.x -= dx; c.z -= dz; } this.cars?.shift(dx, dz);
+    for (const c of this.traffic) { c.x -= dx; c.z -= dz; } this.cars?.shift(dx, dz); this.flow?.shift(dx, dz);
     this.onEvent?.('shift', { dx, dz });
   }
   // rt: a Route, a Roam (free roam: no road of its own; it lies far away, so that nothing ever is on it), or null for the endless road
   setRoute(rt, s = 24) {
-    this._finish(); for (const [ci, g] of [...this.chunks]) this._freeChunk(ci, g);
+    this._finish(); for (const [ci, g] of [...this.chunks]) this._freeChunk(ci, g); if (this.flow) { this.flow.dispose(); this.flow = null; this.traffic = this.own; }
     for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land', 'far2', 'cars', 'walkers', 'lights', 'guide']) { this[k]?.dispose(); this[k] = null; } this.off = null; this.yRef = undefined;
     if (RT && RT !== rt) RT.more?.close(); RT = this.route = rt; FCACHE = new Map(); RCACHE.clear(); MCACHE.clear(); SCACHE = new Map(); FCH.clear(); this._lyc = null; this._ub = null; this.startS = s; this.started = false; if (rt && !rt.roam) { const p = rt.pos(s), dx = Math.round(p[0] / STEP) * STEP, dz = Math.round(p[1] / STEP) * STEP; if (dx || dz) rt.shift(dx, dz); } this._meS = undefined;
     if (rt && rt.roam) {
       const n = 8; this.k0 = 0; this.px = new Array(n).fill(FAR); this.pz = Array.from({ length: n }, (_, k) => FAR + k * DS); this.th = new Array(n).fill(0); this.y = new Array(n).fill(SEA); this.kap = new Array(n).fill(0); this.land = new RouteLand(this, rt); const k = this.opt.dens ?? 1;
-      this.cars = new StreetCars(this, rt, { park: Math.round(4 + 10 * k), move: Math.round(3 + 5 * k) }); this.walkers = new Walkers(this, rt, Math.round(5 + 11 * k)); this.off = { t: 0, name: '', guide: null, way: null, edge: 0 }; this.guide = new GuideSigns(this, rt);
+      this.cars = new StreetCars(this, rt, { park: Math.round(4 + 10 * k), move: 0 }); this.walkers = new Walkers(this, rt, Math.round(5 + 11 * k)); this.off = { t: 0, name: '', guide: null, way: null, edge: 0 }; this.guide = new GuideSigns(this, rt); this.lights = new RoamLights(this.group, rt.city.signals, rt, this.mats);
+      for (const c of this.traffic) { if (c.obj) c.obj.root.visible = false; c.x = 1e9; } this.own = this.traffic; const F = this.flow = new Flow(this, rt); this.traffic = F.L; this.far2 = { mesh: F.mesh, update() {}, dispose() {} };
     } else if (rt) {
       const E = 600, n = Math.round(rt.len / DS) + 1; this.k0 = E; for (const a of ['px', 'pz', 'th', 'y', 'kap']) this[a] = new Array(n + 2 * E);
       for (let k = 0; k < n + 2 * E; k++) { const s = (k - E) * DS, p = rt.pos(s); this.px[k] = p[0]; this.pz[k] = p[1]; this.th[k] = rt.heading(s); this.y[k] = rt.elev(s); this.kap[k] = rt.curvature(s); }
@@ -1321,12 +1324,13 @@ export class Canyon {
   roadHere() { const ly = layout(this.sAt(this.ni)); return ly.mot > 0.9 && ly.p < 0.1 ? 'Motorway' : ly.dv > 0.9 ? 'Dual carriageway' : null; }
   start(s = 0) { this.yRef = undefined; if (RT && RT.roam) { const q = RT.stand(RT.at[0] - RT.ox, RT.at[1] - RT.oz); this.yRef = q[3]; return q.slice(0, 3); } if (RT) s = Math.max(-30, s + this.startS); this._extend(s - 600, s + 1100); const p = this.at(s, laneOff(1, 0, s)); return [p[0], p[2], p[3]]; }
   respawn(x, z, psi = 0) {
-    if (RT && RT.roam) { const q = RT.stand(x, z, psi); if (!q) return [x, z, psi]; this.yRef = q[3]; this.cars?.clear(q[0], q[1]); return q.slice(0, 3); }
+    if (RT && RT.roam) { const q = RT.stand(x, z, psi); if (!q) return [x, z, psi]; this.yRef = q[3]; this.cars?.clear(q[0], q[1]); this.flow?.clear(q[0], q[1]); return q.slice(0, 3); }
     if (RT && RT.city && this.off) { const st = RT.city.street(x, z, null, 60); if (st) { const q = st.q, r = q.r, i = Math.min(r.x.length - 2, Math.max(1, q.i)), t = r.th[i], back = !r.one && Math.cos(psi - t) < 0, d = (r.one ? 0 : -Math.min(1.75, r.hw * 0.45)) * (back ? -1 : 1); this.yRef = r.y[i]; this.cars?.clear(r.x[i], r.z[i]); return [r.x[i] + Math.cos(t) * d, r.z[i] - Math.sin(t) * d, t + (back ? Math.PI : 0)]; } }
     this.yRef = undefined; let L = this.locate(x, z); if (!RT || L.dist2 > 900) L = this.locate(x, z, -1); const p = this.at(L.s, laneOff(1, 0, L.s)); return [p[0], p[2], p[3]]; }
 
   // ------------------------------------------------------------ traffic: a few cars each way, keeping lane and distance
-  setTraffic(make, n) { this.make = make; this.nTraffic = n; }
+  // n: how many cars on a road of its own; k: how dense in free roam (1: as it usually is), most: how many at the same time, near: how many of them as full models
+  setTraffic(make, n, k = 1, most = 64, near = 24) { this.make = make; this.nTraffic = n; this.flowK = k; this.flowMax = most; this.flowNear = near; const L = this.flow ? this.own : this.traffic; while (L.length > n) { const c = L.pop(); c.gone = true; c.obj?.root.removeFromParent(); } }
   // Traffic at an interchange. The road steps over to the ramp there: who is in the outer lanes may come along, the others stay on the big road (c.ride)
   stepIn(a, b) { if (!RT || !RT.seams?.length) return false; if (a > b) [a, b] = [b, a]; for (const q of RT.seams) if (q.s > a && q.s < b) return true; return false; }
   _jump(q) { if (q.J === undefined) { const a = RT.pos(q.s - 0.9), b = RT.pos(q.s + 0.9), t = RT.heading(q.s - 0.9); q.J = (b[0] - a[0]) * Math.cos(t) - (b[1] - a[1]) * Math.sin(t); } return q.J; }
@@ -1392,14 +1396,14 @@ export class Canyon {
     return r;
   }
   _traffic(dt, me, sMe) {
-    if (!this.make) return; if (RT && RT.roam) { this.obs.length = 0; for (const c of this.traffic) { if (c.obj) c.obj.root.visible = false; c.x = 1e9; } return; }      // (traffic on the open road comes later; the streets of the towns have their own)
+    if (!this.make) return; if (this.flow) { this.obs.length = 0; if (me) me.y = this.yRef; this.flow.update(dt, me, this.obs); return; }
     const x0 = me ? me.x : 0, z0 = me ? me.z : 0;
     while (this.traffic.length < this.nTraffic) {
       const c = { obj: null, s: 0, v: 0, lane: 0, dir: 1, m: 1300, len: 4.4, wid: 1.8, col: [] };
       knockable(c); c.few = this.traffic.length % 5 > 0;      // most of them keep off the narrow streets of a town
       this.traffic.push(c); this._spawn(c, sMe, Math.random() < 0.8);
       Promise.resolve(this.make(this.traffic.length)).then((o) => {
-        c.obj = o; c.m = o.mass || 1300; c.len = o.len || 4.4; c.wid = o.wid || 1.8; c.circlesA = o.circles || [[1.2, 1.05], [-1.2, 1.05]];
+        if (c.gone) return; c.obj = o; c.m = o.mass || 1300; c.len = o.len || 4.4; c.wid = o.wid || 1.8; c.circlesA = o.circles || [[1.2, 1.05], [-1.2, 1.05]];
         c.col = c.circlesA.map(([off, r]) => ({ x: 0, z: 0, r, off, name: 'Traffic', body: c }));
         this.group.add(o.root); if (c.len > 7) this._spawn(c, sMe, true);
       });

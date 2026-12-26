@@ -3,6 +3,7 @@ import { City, WALK } from './city.js';
 import { boxOf } from './houses.js';
 import { claim } from './landmarks.js';
 import { ST } from './roads.js';
+import { RoamSignals } from './roamsignals.js';
 
 const G = 24, CAP = 1 << 20, hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
@@ -13,7 +14,7 @@ export class RoamCity extends City {
   constructor(rt) {
     super(rt, { z: 14, tiles: new Set(), lines: [], names: [], buildings: [], pois: [], biz: [], sights: [], ground: new Map(), seen: new Set() });
     // every point of every street has a number; the numbers go round, and long before one comes up again its street is gone
-    this.R = []; this.free = []; this.of = new Int32Array(CAP); this.gn = 0; this.links = new Map(); this.cell = new Map(); this.sure = 0; this.ratio = 1; this.made = 0; this.stalls = 0; this.nid = 0;
+    this.signals = new RoamSignals(this); this.R = []; this.free = []; this.of = new Int32Array(CAP); this.gn = 0; this.links = new Map(); this.cell = new Map(); this.sure = 0; this.ratio = 1; this.made = 0; this.stalls = 0; this.nid = 0;
   }
   // there is no route to go back to
   looks(k) { this.raw.seen.add(k); }      // a square the satellites have looked at (roamopen.js)
@@ -36,7 +37,7 @@ export class RoamCity extends City {
     this.biz = O.biz; this.stalls = 0; this._trade(); yield 'trade'; this._twins(); yield 'twins'; yield* this._join(R); this._pieces(T); for (const b of this.B) { b.T = T; b.id = this.nid++; } T.B = this.B; this.B = []; T.raw = null; this.W.clear();
   }
   remove(T) {
-    const rt = this.rt; for (const b of T.B) this._out(b); const keys = new Set(); for (const r of T.R) { for (let i = 0; i < r.x.length; i++) { const k = Math.floor(r.x[i] / 48) * 100003 + Math.floor(r.z[i] / 48); keys.add(k); const l = this.links.get(r.g0 + i); if (l) { for (const q of l) { const m = this.links.get(q); if (m) { const j = m.indexOf(r.g0 + i); if (j >= 0) m.splice(j, 1); } } this.links.delete(r.g0 + i); } } this.R[r.slot] = null; this.free.push(r.slot); r.gone = true; }
+    this.signals.drop(T); const rt = this.rt; for (const b of T.B) this._out(b); const keys = new Set(); for (const r of T.R) { for (let i = 0; i < r.x.length; i++) { const k = Math.floor(r.x[i] / 48) * 100003 + Math.floor(r.z[i] / 48); keys.add(k); const l = this.links.get(r.g0 + i); if (l) { for (const q of l) { const m = this.links.get(q); if (m) { const j = m.indexOf(r.g0 + i); if (j >= 0) m.splice(j, 1); } } this.links.delete(r.g0 + i); } } this.R[r.slot] = null; this.free.push(r.slot); r.gone = true; }
     for (const k of keys) { const l = (rt.cells2.get(k) || []).filter((q) => q.r.T !== T); if (l.length) rt.cells2.set(k, l); else rt.cells2.delete(k); }
     for (const k of T.cells) { const c = this.cell.get(k); if (!c) continue; c.S = c.S.filter(([r]) => r.T !== T); c.B = c.B.filter((b) => b.T !== T); if (!c.S.length && !c.B.length) this.cell.delete(k); this.yards.delete(k); }
     this.raw.tiles.delete(T.key); this.raw.seen.delete(T.key); this.ground.delete(T.key); this.W.clear();

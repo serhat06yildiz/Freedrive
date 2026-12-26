@@ -358,7 +358,7 @@ function applyQuality() {
   if (car) setGloss(car.paint, hi); for (const r of remotes.values()) setGloss(r.car.paint, hi);
   canyon.opt.shadows = !lo; canyon.opt.dens = hi ? 1 : lo ? 0.4 : 0.7;
   renderer.shadowMap.enabled = !lo; sun.castShadow = !lo;
-  if (car) car.flash.visible = !lo;
+  if (car) car.flash.visible = !lo; if (canyon.make) canyonTraffic();
   { const sz = hi ? 2048 : 1536; if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); shadowTarget(sun); } }
   { const n = hi && devicePixelRatio < 2 ? 4 : 2; for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== n) { t.samples = n; t.dispose(); } }   // dense phone screens need less smoothing
   bloom.strength = hi ? 0.55 : 0.5;
@@ -529,6 +529,7 @@ function streetCar(i) {
   return p.id === 'old' ? was() : makeTrafficCar(MODERN[p.id], p.color, e, taxi).catch(was);
 }
 const envNow = () => envs[todMode] || env;
+const TRAF = [['No traffic', 0], ['Very light', 0.35], ['Light', 0.65], ['Normal', 1], ['Busy', 1.5], ['Heavy', 2.1], ['Rush hour: gaps to weave through', 3]]; let trafK = +store.get('fd-traffic', 3); if (!TRAF[trafK]) trafK = 3;
 async function setCar(i, ci = colorIdx, lv = livery) {
   carIdx = i; colorIdx = ci; livery = lv; store.set('sd-car', i); store.set('sd-color', ci); store.set('sd-livery', lv);
   const d = CARS[i];
@@ -1114,7 +1115,7 @@ function around(dt, inCar) {
   { const L = WX.wxL.value, k = car && (lightsOn || flashT > 0) ? Math.max(0.02, on) * (flashT > 0 ? 1.7 : 1) : 0; if (k) { const f = Math.sin(sim.psi), c = Math.cos(sim.psi); L.set(sim.x + f * 2, carY + 0.75, sim.z + c * 2, k * 1.15); WX.wxD.value.set(f, -tiltP - 0.012, c).normalize(); } else L.w = 0; }
   if (loc === 'canyon') {
     const cam = camera.position;
-    if (on > 0.02) { for (const c of canyon.traffic) if (c.obj && !c.dyn && c.obj.root.visible) { const y = c.obj.root.position.y, sl = (canyon.yAt(c.s + c.dir * 6) - canyon.yAt(c.s - c.dir * 6)) / 12; lamps.car(c.x, y, c.z, c.psi, c.len, c.wid, sl, cam, on, wet, 1, true, false, (canyon.yAt(c.s + c.dir * (c.len / 2 + 19)) - canyon.yAt(c.s + c.dir * c.len / 2)) / 19); }
+    if (on > 0.02) { for (const c of canyon.traffic) if (c.obj && !c.dyn && c.obj.root.visible) { const y = c.obj.root.position.y, sl = canyon.flow ? c.sl : (canyon.yAt(c.s + c.dir * 6) - canyon.yAt(c.s - c.dir * 6)) / 12; lamps.car(c.x, y, c.z, c.psi, c.len, c.wid, sl, cam, on, wet, 1, true, false, canyon.flow ? c.sl : (canyon.yAt(c.s + c.dir * (c.len / 2 + 19)) - canyon.yAt(c.s + c.dir * c.len / 2)) / 19); }
       if (canyon.far2) { const M = canyon.far2.mesh.instanceMatrix.array; for (let i = 0; i < canyon.far2.mesh.count; i++) { const e = i * 16; lamps.car(M[e + 12], M[e + 13], M[e + 14], Math.atan2(M[e + 8], M[e + 10]), 4.4, 1.8, 0, cam, on, 0, 1, false); } } }
     if (car && !inCar && (on > 0.02 || wet > 0.3)) lamps.car(sim.x, carY, sim.z, sim.psi, 4.3, 1.75, -tiltP, cam, Math.max(on, 0.2) * (lightsOn || myBrake ? 1 : 0), wet * (0.35 + 0.65 * on), myBrake ? 2 : 0.8, false, true);
     if ((regT += dt) > 0.4) { regT = 0; region(); }
@@ -1300,7 +1301,7 @@ function update(dt) {
   let hit = 0;
   moodStep(dt); skyStep(dt);
   if (loc === 'canyon') {
-    canyon.update(sim.x, sim.z, dt, walk.on ? { x: walk.x, z: walk.z, speed: walk.v } : { x: sim.x, z: sim.z, speed: sim.speed });
+    canyon.eye = camera.position; canyon.update(sim.x, sim.z, dt, walk.on ? { x: walk.x, z: walk.z, speed: walk.v } : { x: sim.x, z: sim.z, speed: sim.speed, psi: sim.psi, vx: sim.vx, vz: sim.vz });
     birds.update(dt, camera, canyon.height(sim.x, sim.z), atm.n < 0.5 && atm.now.rain < 0.3);
     ambience(dt);
     const bn = canyon.biomeHere();
@@ -1472,7 +1473,7 @@ function renderSettings() {
   $('tcwhy').textContent = ['You manage the throttle in bends', 'Lets the car slide a little, cuts power before it spins', 'Stops wheelspin and spins right away'][tcLevel];
   $('wheelRow').innerHTML = segHTML([180, 360, 540, 900].map((v) => [v, v + '°']), wheelRange);
   $('vol').value = muted ? 0 : Math.round(volume * 100);
-  $('lightsBtn').setAttribute('aria-checked', lightsOn); $('fpsBtn').setAttribute('aria-checked', fpsShow); $('fps').hidden = !fpsShow;
+  $('traf').value = trafK; $('trafwhy').textContent = TRAF[trafK][0]; $('lightsBtn').setAttribute('aria-checked', lightsOn); $('fpsBtn').setAttribute('aria-checked', fpsShow); $('fps').hidden = !fpsShow;
   $('camname').textContent = CAMN[camMode];
 }
 function applyControls() { document.body.style.setProperty('--bs', btnSize); document.body.classList.toggle('slide', isTouch && steerKind === 'slide'); }
@@ -1562,6 +1563,7 @@ onSeg('gearRow', (v) => { setManual(v === '1'); renderSettings(); });
 onSeg('tcRow', (v) => { setTC(+v); renderSettings(); });
 onSeg('wheelRow', (v) => { wheelRange = +v; store.set('sd-wheel', wheelRange); renderSettings(); });
 $('vol').addEventListener('input', () => { const v = +$('vol').value / 100; muted = v === 0; if (v) { volume = v; store.set('sd-vol', v); } store.set('sd-muted', muted); tuner.level(); if (audio) audio.master.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.05); });
+$('traf').addEventListener('input', () => { trafK = +$('traf').value; store.set('fd-traffic', trafK); $('trafwhy').textContent = TRAF[trafK][0]; if (canyon.make) canyonTraffic(); });
 $('fpsBtn').addEventListener('click', () => { fpsShow = !fpsShow; store.set('sd-fps', fpsShow); renderSettings(); });
 for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 for (const b of document.querySelectorAll('.place')) b.addEventListener('click', async () => {
@@ -1831,7 +1833,8 @@ camera.position.set(-30, 6, -80);
 requestAnimationFrame(frame);
 busy('Loading the car…', 0.15);
 // canyon: mostly cars, with a lorry, bus, box truck, dolmuş and van in every dozen
-const canyonTraffic = () => canyon.setTraffic(streetCar, quality === 'low' ? 12 : quality === 'medium' ? 18 : 24);
+// how much of it: the slider in the settings
+function canyonTraffic() { const q = quality === 'low' ? 0 : quality === 'medium' ? 1 : 2, k = TRAF[trafK][1]; canyon.setTraffic(streetCar, Math.round([16, 24, 32][q] * Math.min(k, 2.2)), k, [44, 70, 95][q], [12, 20, 30][q]); }
 modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
   if (!car) { busy('The car did not load. Reload the page and try again.'); return; }
   await setLoc(LOC0);

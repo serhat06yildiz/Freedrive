@@ -96,7 +96,7 @@ async function heights(W, H, live, onStep) {
 }
 
 // ---------------------------------------------------------------- free roam: one square after the other (roamopen.js)
-export const square = buildings;
+export const square = buildings, points = details;      // (points: a tile of zoom 13)
 const GROUPS = new Map();      // a group is much larger than a square: the squares next to it need the same one
 function group(T, g) {
   const k = T.url + g.a; let p = GROUPS.get(k); if (p) return p;
