@@ -43,7 +43,7 @@ Settings > Show frame rate açıkken sol üstte yüklü kare sayısı ve inen ve
 - Yoğunluk, yolun sınıfına göre km ve şerit başına araçtır (`DENS`). Ayarlardaki Traffic kaydırıcısı bunu 0 ile 3 katı arasında çarpar (`TRAF`, `fd-traffic`), öteki modlarda araç sayısını da değiştirir.
 - Araç sayısı grafik ayarına göre sınırlıdır; sınır dolunca seyrekleşmez, doldurulan alan küçülür (en az 200 m).
 - Yakındaki araçlar tam model, uzaktakiler tek çizimde basit modeldir.
-- Sürücüler şeridini, sınırı ve mesafesini korur, kırmızıda durur, birleşirken ve dönerken yol verir, yavaş olanı sollar, yolda duran oyuncunun ya da park etmiş aracın çevresinden dolanır. Arkasından yaklaşınca sol şeritteki sağa çekilir.
+- Sürücüler şeridini, sınırı ve mesafesini korur, kırmızıda durur, birleşirken ve dönerken yol verir, yavaş olanı sollar, yolda duran oyuncunun ya da park etmiş aracın çevresinden dolanır. Selektör elledir (`beam` game.js'te, tuş `#bf`, klavyede H): basılı kaldığı sürece uzunlar yanar, 50 m içinde sol şeritte önde giden yer bulunca sağa çekilir (`canyon.beam`). Kendiliğinden selektör yapılmaz.
 
 ## Çıkarılanlar
 - Liman pisti (`track.js`, tur süresi, seyirciler) bu sürümde yok. Arkadaşla oynama yalnız o pistte çalıştığı için Online sekmesi de gizli; kodu (`net.js`, `trystero.js`, game.js "online" bölümü) serbest dolaşıma bağlanmak üzere duruyor.

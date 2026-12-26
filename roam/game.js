@@ -389,12 +389,15 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') toggleCam();
   if (e.code === 'KeyM') toggleMute();
   if (e.code === 'KeyL') setLights(!lightsOn);
+  if (e.code === 'KeyH') beam(true);
   if (e.code === 'KeyE' && !e.repeat) { sim.req = 1; if (!sim.manual) setManual(true); }
   if (e.code === 'KeyQ' && !e.repeat) { sim.req = -1; if (!sim.manual) setManual(true); }
   if (e.code === 'KeyG') setManual(!sim.manual);
 });
-addEventListener('keyup', (e) => { if (KEYS[e.code]) held.delete(KEYS[e.code]); });
-addEventListener('blur', () => held.clear());
+addEventListener('keyup', (e) => { if (KEYS[e.code]) held.delete(KEYS[e.code]); if (e.code === 'KeyH') beam(false); });
+addEventListener('blur', () => { held.clear(); beam(false); });
+// (not one of the driving keys: flashing does not take the wheel from the autopilot)
+{ const el = $('bf'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); beam(true); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, () => beam(false)); el.addEventListener('contextmenu', (e) => e.preventDefault()); }
 for (const [id, d] of [['gu', 1], ['gd', -1]]) $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); sim.req = d; $(id).classList.add('on'); setTimeout(() => $(id).classList.remove('on'), 120); });
 function setManual(m) {
   sim.manual = m; store.set('sd-manual', m);
@@ -693,7 +696,7 @@ const nearCD = new Map();
 let fresh = true;
 function resetCar(inPlace = false) { journey.P = null; getIn(true);
   camPrev.ok = false;
-  const START = (inPlace && loc === 'canyon' && canyon.respawn(sim.x, sim.z, sim.psi)) || startPos(); fresh = loc === 'canyon' && canyon.yRef === undefined;
+  const START = (inPlace && loc === 'canyon' && canyon.respawn(sim.x, sim.z, sim.psi)) || startPos(); fresh = loc === 'canyon' && canyon.yRef === undefined; if (loc === 'canyon' && !fresh) carY = canyon.yRef;      // (known where: then not the ground under a road on a bank)
   sim.reset(...START);
   smoke.clear(); marks.clear();
   drift.active = false; drift.pts = 0; drift.time = 0;
@@ -1056,7 +1059,7 @@ let t0b = 0;
 function around(dt, inCar) {
   rain.update(dt, camera, atm.now.rain, scene.fog.color, running ? sim.vx : 0, running ? sim.vz : 0);
   const dark = atm.dark, on = Math.max(0, Math.min(1, (dark - 0.3) / 0.35)), wet = atm.wet; lamps.begin(carY);
-  { const L = WX.wxL.value, k = car && (lightsOn || flashT > 0) ? Math.max(0.02, on) * (flashT > 0 ? 1.7 : 1) : 0; if (k) { const f = Math.sin(sim.psi), c = Math.cos(sim.psi); L.set(sim.x + f * 2, carY + 0.75, sim.z + c * 2, k * 1.15); WX.wxD.value.set(f, -tiltP - 0.012, c).normalize(); } else L.w = 0; }
+  { const L = WX.wxL.value, k = car && (lightsOn || high) ? Math.max(0.02, on) * (high ? 1.7 : 1) : 0; if (k) { const f = Math.sin(sim.psi), c = Math.cos(sim.psi); L.set(sim.x + f * 2, carY + 0.75, sim.z + c * 2, k * 1.15); WX.wxD.value.set(f, -tiltP - 0.012, c).normalize(); } else L.w = 0; }
   if (loc === 'canyon') {
     const cam = camera.position;
     if (on > 0.02) { for (const c of canyon.traffic) if (c.obj && !c.dyn && c.obj.root.visible) { const y = c.obj.root.position.y, sl = canyon.flow ? c.sl : (canyon.yAt(c.s + c.dir * 6) - canyon.yAt(c.s - c.dir * 6)) / 12; lamps.car(c.x, y, c.z, c.psi, c.len, c.wid, sl, cam, on, wet, 1, true, false, canyon.flow ? c.sl : (canyon.yAt(c.s + c.dir * (c.len / 2 + 19)) - canyon.yAt(c.s + c.dir * c.len / 2)) / 19); }
@@ -1067,7 +1070,7 @@ function around(dt, inCar) {
     if (x.life) x.life.update(canyon.sAt(canyon.ni), dt, { hour: atm.live ? atm.hour : { day: 13, dusk: 18.6, night: 1 }[atm.time] ?? 13, wind: WX.wxB.value.y, rain: atm.now.rain, dark, fog: atm.now.fog, cloud: atm.now.cloud }, scene.fog.color, lamps);
     if (x.grass) { gLight.sun.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI * 0.85 * (1 - 0.9 * tunF)); gLight.amb.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.1); x.grass.update(walk.on ? walk.x : sim.x, walk.on ? walk.z : sim.z, dt, x.grass.i0 === null ? 60 : 0.8, { wind: WX.wxB.value.y, snow: atm.white }, gLight); }
   }
-  roadside(dt); if (car?.beam) car.beam.step(t0b += dt, fx.beam && car.spotOn && !inCar ? on * Math.min(0.5, 0.035 + 0.42 * atm.now.fog + 0.13 * atm.now.rain + 0.1 * atm.now.snow) * (1 - 0.7 * tunF) * (flashT > 0 ? 1.7 : 1) : 0);
+  roadside(dt); if (car?.beam) car.beam.step(t0b += dt, fx.beam && car.spotOn && !inCar ? on * Math.min(0.5, 0.035 + 0.42 * atm.now.fog + 0.13 * atm.now.rain + 0.1 * atm.now.snow) * (1 - 0.7 * tunF) * (high ? 1.7 : 1) : 0);
   lamps.end(500 + 500 * (1 - atm.now.fog));
   // spray behind the wheels on a wet road
   if (running && wet > 0.35 && sim.speed > 9 && car) { sprayT = Math.min(5, sprayT + dt * (quality === 'high' ? 100 : 55)); const r = () => Math.random() - 0.5, v = Math.min(1, (sim.speed - 9) / 26); while (sprayT > 1) { sprayT--; for (const s of [-1, 1]) { tmpV.set(s * car.track, 0.1, car.rearZ - 0.35).applyMatrix4(car.root.matrixWorld); smoke.emit(tmpV.x + r() * 0.35, carY + 0.1 + Math.random() * 0.15, tmpV.z + r() * 0.35, sim.vx * 0.72 + r() * 1.6, 0.5 + Math.random() * (0.6 + v), sim.vz * 0.72 + r() * 1.6, 0.5 + 0.35 * Math.random(), 2.2 + 1.8 * v, 0.55 + 0.45 * Math.random(), (0.03 + 0.05 * wet) * (0.4 + 0.6 * v), -1); } } }
@@ -1111,7 +1114,7 @@ const two = (v) => String(Math.floor(v)).padStart(2, '0'), DI = { map: (g, w, h)
   canyon.drawMap(g, w, h, { x: sim.x, z: sim.z }, canyon.route ? (canyon.route.city && (canyon.off || canyon.route.urb(canyon.sAt(canyon.ni)) > 0.4) ? 300 : 800) : 300, true); g.save(); g.translate(w / 2, h / 2); g.rotate((canyon.route ? 0 : Math.PI) - sim.psi); g.fillStyle = '#ff4338'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -17); g.lineTo(12, 14); g.lineTo(0, 7); g.lineTo(-12, 14); g.closePath(); g.fill(); g.stroke(); g.restore();
 } };
 function dashInfo() {
-  const n = new Date(), live = loc === 'canyon' && atm.live, h = atm.hour; DI.dark = atm.dark; DI.tunnel = tunF > 0.4; DI.fuel = loc === 'canyon' && canyon.route && journey.useFuel ? journey.j.fuel : 0.78; DI.clock = live ? two(h) + ':' + two(h % 1 * 60) : two(n.getHours()) + ':' + two(n.getMinutes()); DI.out = atm.name?.() || WXNAME[atm.pick] || ''; DI.brake = inp.hand; DI.lights = lightsOn; DI.high = flashT > 0;
+  const n = new Date(), live = loc === 'canyon' && atm.live, h = atm.hour; DI.dark = atm.dark; DI.tunnel = tunF > 0.4; DI.fuel = loc === 'canyon' && canyon.route && journey.useFuel ? journey.j.fuel : 0.78; DI.clock = live ? two(h) + ':' + two(h % 1 * 60) : two(n.getHours()) + ':' + two(n.getMinutes()); DI.out = atm.name?.() || WXNAME[atm.pick] || ''; DI.brake = inp.hand; DI.lights = lightsOn; DI.high = high;
   DI.radio = tuner.s.mode === 'live' ? tuner.s.name : tuner.s.mode === 'made' ? 'Night radio' : tuner.s.mode === 'own' ? 'From the phone' : ''; if (loc === 'canyon' && canyon.route?.roam) DI.next = canyon.route.whereName()?.name || ''; else if (loc === 'canyon' && canyon.route) { const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), p = r.places.find((q) => q.s > s + 250 && q.kind !== 'hamlet') || { name: r.to.name, s: r.len }, m = Math.max(0, p.s - s); DI.next = p.name + '\n' + (m < 9950 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; } else DI.next = ''; return DI;
 }
 
@@ -1170,16 +1173,13 @@ function footHud() {
 function aimGlass() { const r = canyon.route, L = canyon.locate(walk.x, walk.z), q = r && r.view(L.s), out = canyon.at(L.s, 0)[3] + (q ? q.side : 1) * Math.PI / 2, o = extras.life?.K?.boat, M = new THREE.Matrix4(); walk.yaw = out; if (!o) return; let best = 1300; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); const dx = M.elements[12] - walk.x, dz = M.elements[14] - walk.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz); if (d < best && d > 60 && Math.cos(a - out) > 0.35) { best = d; walk.yaw = a; walk.pitch = Math.atan2(M.elements[13] + 4 - walk.y - 1.6, d); } } }
 const footDo = () => { if (!footAct) return; if (footAct[0] === 'glass') footPhoto(true, true); else { walk.snd('tea'); journey.tea(); } };
 const canyonWall = (cx, cz, r) => canyon.wall(cx, cz, r);
-let lastBiome = null, lastZone = null, lastRoad;
-// selektör: two quick blinks of the headlights (high beam on, off, on)
-let flashT = 0, flashMsgT = 0, flashedMsgT = 0;
+let lastBiome = null, lastZone = null, lastRoad, flashedMsgT = 0;
+// selektör: the high beam as long as the button (or H) is held, a short press is a short blink. Whoever dawdles in a passing lane ahead moves over (canyon.beam)
+let beamOn = false, beamT = 0, high = false;
+function beam(on) { if (on === beamOn || (on && (!running || paused || walk.on || !car))) return; beamOn = on; $('bf').classList.toggle('on', on); if (on) { beamT = 0.13; canyon.beam = true; } }
 function lightFlash(dt) {
-  if (!car || flashT <= 0) return;
-  flashT = Math.max(0, flashT - dt);
-  const on = flashT > 0 && Math.floor(flashT / 0.155) % 2 === 1;
-  car.spotOn = lightsOn || on; car.spotK = on ? 2.2 : 1;
-  car.headMat.color.setRGB(1, 0.95, 0.85).multiplyScalar(on ? 9 : lightsOn ? 4 : 0.25);
-  if (flashT === 0) { car.spotK = 1; setLights(lightsOn, true, false); }
+  beamT = Math.max(0, beamT - dt); const on = beamOn || beamT > 0; if (!car || on === high) return; high = on;
+  if (on) { car.spotOn = true; car.spotK = 2.2; car.headMat.color.setRGB(1, 0.95, 0.85).multiplyScalar(9); } else { car.spotK = 1; setLights(lightsOn, true, false); }
 }
 canyon.onMats = () => todMaterials(canyon.group);
 // HGS: the booth reads the tag as you roll through -> a short beep and the vehicle class
@@ -1187,7 +1187,6 @@ canyon.onEvent = (e, cls) => {
   if (e === 'shift') { for (const o of [sim, camera.position, camPrev]) { o.x -= cls.dx; o.z -= cls.dz; } marks.clear(); smoke.clear(); walk.shift(cls.dx, cls.dz); for (const k in extras) extras[k]?.shift(cls.dx, cls.dz); return; }
   if (!running) return;
   if (e === 'fork') { const N = cls.names; say('You turned towards ' + (cls.c > 0 ? N.left : N.right), 'blue'); return; }
-  if (e === 'flash') { flashT = 0.62; if (tAll > flashMsgT) { say('You flashed your lights, the car ahead is moving over', 'blue'); flashMsgT = tAll + 20; } return; }
   if (e === 'flashed') { if (tAll > flashedMsgT) { say('The car behind is flashing its lights', 'gold'); flashedMsgT = tAll + 12; } return; }
   if (e !== 'hgs') return;
   say('Toll paid, class ' + cls + '. Have a good trip', 'good');
@@ -1540,7 +1539,7 @@ const roam = new RoamTrip({
 // ---- menu <-> play <-> pause
 const relax = () => { held.clear(); slide = null; for (const b of document.querySelectorAll('.btn.on')) b.classList.remove('on'); audio?.send({ p: { thr: 0 } }); };
 function openPanel(play, tab) { document.body.classList.toggle('inplay', play); paper(); $('start').textContent = play ? 'Resume' : 'Drive'; $('intro').hidden = false; $('hud').hidden = true; menuBox.w = 0; showTab(tab); showRouteMap(); }
-function pause() { radioBox(false);
+function pause() { radioBox(false); beam(false);
   if (!running || paused) return;
   relax(); paused = !net.game;                  // with friends in the game the world keeps going, only the panel opens
   renderSettings(); openPanel(true, 'pause'); if (paused) audio?.ctx.suspend();

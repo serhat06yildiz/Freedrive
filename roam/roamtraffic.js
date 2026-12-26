@@ -217,7 +217,7 @@ export class Flow {
       if (c.d < 28 && Math.abs(c.y - (me.y ?? c.y)) < 3) { const s = Math.sin(c.psi), z = Math.cos(c.psi); for (const q of c.col) { q.x = c.x + s * q.off; q.z = c.z + z * q.off; obs.push(q); } }
     }
     M.count = n; M.instanceMatrix.needsUpdate = true; if (M.instanceColor) M.instanceColor.needsUpdate = true;
-    // he comes up behind one who dawdles in a passing lane: that one moves over
-    const q = this.mq; this.cd = Math.max(0, (this.cd || 0) - dt); if (q && this.cd <= 0 && me.vf > 13) for (const c of this.on.get(q.r) || []) { if (c.dir !== q.dir || c.dyn || c.tn || c.li < 1) continue; const g = (c.f - q.f) * q.dir * ST - (c.len + 4.4) / 2; if (g > 1 && g < 20 && Math.abs(q.l * q.dir - c.lt) < 1.6 && me.vf > c.v - 0.5) { c.yieldT = 5; c.lcT = Math.min(c.lcT, 0.4); this.cd = 4; this.cy.onEvent?.('flash', 1); break; } }
+    // he flashes his lights at the one before him in a passing lane: that one moves over as soon as there is room
+    if (this.cy.beam) { this.cy.beam = false; const q = this.mq; let b = null, bg = 50; if (q) for (const c of this.on.get(q.r) || []) { if (c.dir !== q.dir || c.dyn || c.tn || Math.abs(q.l * q.dir - c.lt) > 1.7) continue; const g = (c.f - q.f) * q.dir * ST - (c.len + 4.4) / 2; if (g > 0 && g < bg) { bg = g; b = c; } } if (b && b.li > 0) { b.yieldT = 7; b.lcT = Math.min(b.lcT, 0.35); } }
   }
 }

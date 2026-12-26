@@ -1534,18 +1534,10 @@ export class Canyon {
       const level = !RT || Math.abs(c.obj.root.position.y - this.yAt(sMe)) < 3.8 || Math.abs((c.dyn ? c.dS : c.s) - sMe) < 60;      // not the ones on the bridge overhead
       for (const q of c.col) { q.x = c.x + sx * q.off; q.z = c.z + sz * q.off; if (level) obs.push(q); }
     }
-    // the player closes up behind someone dawdling in a passing lane: flash the lights, he moves over
-    this._mfCD = (this._mfCD || 0) - dt;
-    if (meL && Math.abs(meV) > 13 && this._mfCD <= 0) {
-      const dir = meV > 0 ? 1 : -1;
-      for (const c of this.traffic) {
-        if (!c.obj || c.dyn || c.dir !== dir) continue;
-        const gap = (c.s - meL.s) * dir - (c.len + 4.4) / 2, ly = layout(c.s), n = ly.n;
-        if (gap > 1 && gap < 20 && Math.abs(meL.d - c.lane) < 1.6 && c.li < n - 1 && Math.abs(meV) > c.v - 0.5) {
-          c.yieldT = 6; c.lcT = Math.min(c.lcT || 0, 0.4); this._mfCD = 4; this.onEvent?.('flash', 1);
-          break;
-        }
-      }
+    // the player flashes his lights at the one before him in a passing lane: he moves over as soon as there is room
+    if (this.beam) {
+      this.beam = false; let b = null, bg = 50; if (meL) { const dir = meV >= 0 ? 1 : -1; for (const c of this.traffic) { if (!c.obj || c.dyn || c.dir !== dir || Math.abs(meL.d - c.lane) > 1.7) continue; const gap = (c.s - meL.s) * dir - (c.len + 4.4) / 2; if (gap > 0 && gap < bg) { bg = gap; b = c; } } }
+      if (b && b.li < layout(b.s).n - 1) { b.yieldT = 7; b.lcT = Math.min(b.lcT || 0, 0.35); }
     }
   }
   _flare(c) {
