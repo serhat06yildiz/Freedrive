@@ -1569,6 +1569,8 @@ export class Canyon {
     if (this.stub) { const st = this.stub; g.beginPath(); for (let i = 0; i < st.n; i += 2) i ? g.lineTo(X(st.px[i]), Z(st.pz[i])) : g.moveTo(X(st.px[i]), Z(st.pz[i])); g.stroke(); }
     for (const c of this.traffic) { g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(X(c.x), Z(c.z), RT ? 1.5 : 2.2, 0, 7); g.fill(); }
     if (RT) smallMap(g, RT, W, H, X, Z, this.sAt(k), Math.max(8, Math.min(W, H) * 0.075));
+    // friends: a dot, at the rim when they are further off
+    for (const m of this.mates || []) { let a = X(m.x) - W / 2, b = Z(m.z) - H / 2; const d = Math.hypot(a, b) || 1, R = Math.min(W, H) / 2 - 8, far = box ? Math.max(Math.abs(a) / (W / 2 - 9), Math.abs(b) / (H / 2 - 9)) : d / R; if (far > 1) { a /= far; b /= far; } g.fillStyle = m.col; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); if (far > 1) { const t = Math.atan2(b, a); g.moveTo(W / 2 + a + Math.cos(t) * 7, H / 2 + b + Math.sin(t) * 7); for (const q of [2.5, -2.5]) g.lineTo(W / 2 + a + Math.cos(t + q) * 7, H / 2 + b + Math.sin(t + q) * 7); g.closePath(); } else g.arc(W / 2 + a, H / 2 + b, 5, 0, 7); g.stroke(); g.fill(); }
     g.restore();
   }
 }

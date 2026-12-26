@@ -37,9 +37,9 @@ export class Atmos {
     const day = el > -3.5; this.lightK = day ? ss(-3, 2.5, el) : ss(-4, -9, -Math.abs(el)) + ss(4, 9, -el); this.lightK = Math.min(1, this.lightK); if (day) { this.dir.copy(this.sun); this.dir.y = Math.max(this.dir.y, 0.075); } else this.dir.set(0.5, 0.62, -0.45); this.dir.normalize(); this.mixKey = f + (up ? 1 : 3);
   }
   setTime(m) { this.time = m; if (m === 'flow') this.hour = 16.2; if (m === 'real') { const d = new Date(); this.hour = d.getHours() + d.getMinutes() / 60; } if (this.live) this._live(); else { this.n = m === 'night' ? 1 : 0; this.d = m === 'dusk' ? 1 : 0; this.lightK = 1; } }
-  setWeather(k, quick) { this.pick = k; this.temp = null; if (WEATHER[k]) this.goal = WEATHER[k]; else if (k === 'degisken') { this.goal = WEATHER.parcali; this.left = 60; } else if (k === 'canli') this.ask(true); if (quick) this.quick = 1.2; }
+  setWeather(k, quick) { this.pick = k; this.temp = null; if (WEATHER[k]) this.goal = WEATHER[k]; else if (k === 'degisken') { this.goal = WEATHER.parcali; this.left = 60; } else if (k === 'canli' && !this.guest) this.ask(true); if (quick) this.quick = 1.2; }
   // the real weather at the place on the map
-  async ask(force) {
+  async ask(force) { if (this.guest) return;      // (in somebody else's room he looks out of the window)
     const key = this.lat.toFixed(1) + this.lon.toFixed(1); if (!force && this.asked && this.asked.key === key && Date.now() - this.asked.t < 9e5) return; this.asked = { key, t: Date.now() };
     try { const d = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${this.lat.toFixed(2)}&longitude=${this.lon.toFixed(2)}&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m`, { timeout: 9000 }), c = d.current; if (this.pick !== 'canli' || !c) return; this.goal = { ...WEATHER[code(c.weather_code)] }; if (c.weather_code < 45) { const k = c.cloud_cover / 100; this.goal.cloud = k; this.goal.gloom = ss(0.5, 1, k) * 0.7; } this.temp = Math.round(c.temperature_2m); this.wind = c.wind_speed_10m; this.failed = false; }
     catch { if (this.pick === 'canli') { this.goal = WEATHER.parcali; this.failed = true; } }
@@ -48,11 +48,11 @@ export class Atmos {
   // -> true when the light has to be worked out again
   step(dt, running) {
     let ch = false; this.t = ((this.t || 0) + dt) % 3600;
-    if (this.pick === 'degisken' && running && (this.left -= dt) < 0) { this.left = 150 + Math.random() * 260; const L = ['acik', 'parcali', 'parcali', 'bulutlu', 'yagmur', 'yagmur', 'saganak', 'sis'], k = L[Math.floor(Math.random() * L.length)]; if (WEATHER[k] !== this.goal) { this.goal = WEATHER[k]; this.said = true; } }
-    if (this.pick === 'canli' && running && (this.askT = (this.askT || 0) - dt) < 0) { this.askT = 60; this.ask(); }
+    if (this.pick === 'degisken' && !this.guest && running && (this.left -= dt) < 0) { this.left = 150 + Math.random() * 260; const L = ['acik', 'parcali', 'parcali', 'bulutlu', 'yagmur', 'yagmur', 'saganak', 'sis'], k = L[Math.floor(Math.random() * L.length)]; if (WEATHER[k] !== this.goal) { this.goal = WEATHER[k]; this.said = true; } }
+    if (this.pick === 'canli' && !this.guest && running && (this.askT = (this.askT || 0) - dt) < 0) { this.askT = 60; this.ask(); }
     this.quick = Math.max(0, (this.quick || 0) - dt); const k = Math.min(1, dt * (this.quick > 0 ? 4 : 0.07)), N = this.now; for (const q in N) { const g = this.goal[q] || 0, e = g - N[q]; if (Math.abs(e) > 0.002) { N[q] += e * k + Math.sign(e) * Math.min(Math.abs(e), dt * 0.004); ch = true; } else N[q] = g; }
     const qk = this.quick > 0 ? 40 : 1; this.wet += Math.max(-dt * qk / 90, Math.min(dt * qk / 25, Math.min(1, N.rain * 1.4) - this.wet)); this.white += Math.max(-dt * qk / 200, Math.min(dt * qk / 60, Math.min(1, N.snow * 1.1) - this.white));
-    if (this.live) { this.hour = this.time === 'real' ? new Date().getHours() + new Date().getMinutes() / 60 + new Date().getSeconds() / 3600 : (this.hour + dt * (running ? 1 / 150 : 0)) % 24; if ((this.lt = (this.lt || 0) + dt) > 0.4) { this.lt = 0; this._live(); ch = true; } }
+    if (this.live) { this.hour = this.sync ? (this.sync.h + (performance.now() - this.sync.at) / 1000 / (this.time === 'real' ? 3600 : 150)) % 24 : this.time === 'real' ? new Date().getHours() + new Date().getMinutes() / 60 + new Date().getSeconds() / 3600 : (this.hour + dt * (running ? 1 / 150 : 0)) % 24; if ((this.lt = (this.lt || 0) + dt) > 0.4) { this.lt = 0; this._live(); ch = true; } }
     // lightning
     this.flash *= Math.exp(-dt * 7); this.bolt = 0; if (N.storm > 0.6 && (this.next = (this.next ?? 9) - dt) < 0) { this.next = 9 + Math.random() * 22; this.flash = 1; this.bolt = 0.4 + Math.random() * 2.6; ch = true; } if (this.flash > 0.02) ch = true;
     WX.wxA.value.set(this.wet, this.white, (1 - N.gloom) * (0.25 + 0.75 * Math.min(1, N.cloud * 2 + 0.25)) * (1 - this.n), this.t); WX.wxB.value.y = 0.5 + 0.9 * Math.max(N.rain * 0.8, N.storm, N.snow * 0.4) + (this.wind || 0) / 60;

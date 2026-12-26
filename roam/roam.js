@@ -9,7 +9,7 @@ import { plane, TX, TY, unX, unY, kept, clipLine, tileAddress, TERRAIN, sightOf,
 import { walkTile } from './mvt.js';
 import { layRoads, level, laneOf, ST } from './roads.js';
 import { SEA } from './scenic.js';
-import { Route } from './route.js';
+import { Route, STEP } from './route.js';
 import { RoamCity } from './roamcity.js';
 import { Open } from './roamopen.js';
 import { countriesAlong } from './country.js';
@@ -78,27 +78,28 @@ async function tile(tpl, z, x, y) {
 
 // ---------------------------------------------------------------- the world
 export class Roam {
-  constructor(start, tpl) {
-    this.roam = true; this.start = start; this.from = start; this.to = { name: '' }; this.title = start.name; this.tpl = tpl; this.pl = plane(...start.at); this.ox = this.oz = 0; let seed = 7; for (const c of start.name) seed = (seed * 31 + c.charCodeAt(0)) % 9973; this.seed = seed / 100;
+  // at: where one is put down, if that is not the start itself (a room of friends has one world, laid out from the start of whoever opened it)
+  constructor(start, tpl, at = null) {
+    this.roam = true; this.start = start; this.from = start; this.to = { name: '' }; this.title = start.name; this.tpl = tpl; this.pl = plane(...start.at); this.ox = this.oz = 0; this.at = [0, 0]; if (at) { const p = this.pl.to(at); this.at = [-p[0], p[1]]; this.ox = Math.round(-p[0] / STEP) * STEP; this.oz = Math.round(p[1] / STEP) * STEP; } let seed = 7; for (const c of start.name) seed = (seed * 31 + c.charCodeAt(0)) % 9973; this.seed = seed / 100;
     this.land = new Heights(12, 8); this.map = new Cover(this); this.horizon = { mid: new Heights(9, 4), far: new Heights(7, 4) }; this.lands = start.cc ? [[0, start.cc]] : [];
     // what a route has and this has not
     this.len = 0; this.n = 0; this.openA = this.openB = true; this.stops = []; this.villages = []; this.tunnels = []; this.bridges = []; this.others = []; this.folds = []; this.under = []; this.seams = null; this.gores = null; this.terr = this.foot = this.snk = this.lf = this.upS = null; this.lim = null; this.anySea = true; this.x = this.z = [];
     this.o = new Float32Array(6); this.hit = { a: 1e9, s: 0, w: 5, hole: false, roof: false, sea: 0 }; this.cells = new Map(); this.cells2 = new Map(); this.sea1 = 0;
-    this.T = new Map(); this.at = [0, 0]; this.v = [0, 0]; this.want = []; this.rev = 0; this.rid = 1; this.flying = 0; this.t = 0; this.clear = 0; this.job = null; this.pause = false; this.town = 0;
+    this.T = new Map(); this.v = [0, 0]; this.want = []; this.rev = 0; this.rid = 1; this.flying = 0; this.t = 0; this.clear = 0; this.job = null; this.pause = false; this.town = 0;
     this.city = new RoamCity(this); this.clim(0, 0); this.more = new Open(this);
   }
   get places() { return this.map.places; }
 
   // ---------------------------------------------------------------- the first squares, before anything is shown
-  static async open(start, onStep, REACH1 = 1250) {
-    onStep('Opening the map…', 0.03); const rt = new Roam(start, await tileAddress()); rt.first = REACH1; const from = performance.now(); let told = 0;
-    try { await Promise.all([rt._wide(0, 0, true), (async () => {
+  static async open(start, onStep, at = null, REACH1 = 1250) {
+    onStep('Opening the map…', 0.03); const rt = new Roam(start, await tileAddress(), at), [X, Z1] = rt.at; rt.first = REACH1; const from = performance.now(); let told = 0;
+    try { await Promise.all([rt._wide(X, Z1, true), (async () => {
       for (;;) {
-        rt._plan(0, 0); rt._ask(8); rt._work(40); const W = rt.want.filter((q) => q.live), n = W.filter((q) => q.s === 4).length, all = rt.want.reduce((s, q) => s + Math.min(q.s, 3), 0) / (rt.want.length * 3 || 1); told = Math.max(told, 0.6 * all + 0.4 * n / (W.length || 1)); onStep(`Loading roads and buildings… ${Math.round(told * 100)}%`, 0.06 + 0.8 * told);
+        rt._plan(X, Z1); rt._ask(8); rt._work(40); const W = rt.want.filter((q) => q.live), n = W.filter((q) => q.s === 4).length, all = rt.want.reduce((s, q) => s + Math.min(q.s, 3), 0) / (rt.want.length * 3 || 1); told = Math.max(told, 0.6 * all + 0.4 * n / (W.length || 1)); onStep(`Loading roads and buildings… ${Math.round(told * 100)}%`, 0.06 + 0.8 * told);
         if (W.length && n === W.length) break; if (rt.lost > 5) throw new RouteError('network', 'the map does not answer'); if (performance.now() - from > 150000) throw new RouteError('timeout', 'the map takes too long'); await wait(rt.job ? 0 : 60);
       }
     })()]);
-    if (!rt.nearest(0, 0, 4000)) throw Object.assign(new RouteError('empty', 'no road'), { say: 'There is no road near this place. Pick another one.' }); } catch (e) { rt.more.close(); throw e; } await rt._country(); rt.first = 0; return rt;
+    if (!rt.nearest(X - rt.ox, Z1 - rt.oz, 4000)) throw Object.assign(new RouteError('empty', 'no road'), { say: 'There is no road near this place. Pick another one.' }); } catch (e) { rt.more.close(); throw e; } await rt._country(); rt.first = 0; return rt;
   }
   // mountains on the horizon
   _wide(X, Z1, all) {

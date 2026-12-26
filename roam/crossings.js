@@ -55,7 +55,7 @@ export class Crossings {
       let f = a; for (; f > 0.3 && f > a - 6.5 && !clear(f); f -= 0.2); f -= 0.3; if (f > 0.5) { const p = this._at(r, f); add(p[0] + rt.ox, p[1] + rt.oz, p[2], p[3], r.hw, { r, f, dir: 1 }); }
       if (r.one) continue; f = b; for (; f < n - 1.3 && f < b + 6.5 && !clear(f); f += 0.2); f += 0.3; if (f < n - 1.5) { const p = this._at(r, f); add(p[0] + rt.ox, p[1] + rt.oz, p[2], p[3] + Math.PI, r.hw, { r, f, dir: -1 }); }
     }
-    if (!H.length) return; const main = H.find((h) => h.s !== undefined) || H.reduce((m, h) => (h.hw > m.hw ? h : m), H[0]), off = hash(cx * 0.17 + cz * 0.31) * ROUND; for (const h of H) { h.ph = Math.abs(Math.sin(h.psi - main.psi)) < 0.62 ? 0 : 1; h.off = off; this.heads.push(h); if (h.s !== undefined) this.own.push(h); }
+    if (!H.length) return; const main = H.find((h) => h.s !== undefined) || H.reduce((m, h) => (h.hw > m.hw + 0.01 || (h.hw > m.hw - 0.01 && h.X + h.Z * 1.7 > m.X + m.Z * 1.7) ? h : m), H[0]), off = hash(Math.round(cx / 3) * 0.17 + Math.round(cz / 3) * 0.31) * ROUND; for (const h of H) { h.ph = Math.abs(Math.sin(h.psi - main.psi)) < 0.62 ? 0 : 1; h.off = off; this.heads.push(h); if (h.s !== undefined) this.own.push(h); }
   }
   state(h) { const t = (this.t + h.off) % ROUND; return h.ph === 0 ? (t < T1 ? GREEN : t < T2 ? AMBER : t > ROUND - 1.2 ? READY : RED) : t < T3 - 1.2 ? RED : t < T3 ? READY : t < T4 ? GREEN : t < T5 ? AMBER : RED; }
   // metres to the line where one has to stop now, or null. On the player's road at s, going dir, v metres a second
@@ -87,7 +87,7 @@ export class Lights {
   dispose() { this.g.removeFromParent(); for (const m of [this.small, this.big, this.lamps]) { m.geometry.dispose(); m.dispose(); } this.lamps.material.dispose(); }
   shift() { this.key = ''; }
   update(dt, me) {
-    const S = this.sig, rt = this.rt; S.t = (S.t + dt) % 1e5; if (!S.heads.length) return; const key = Math.round(me.x / 24) + ',' + Math.round(me.z / 24) + ',' + rt.ox + ',' + rt.oz;
+    const S = this.sig, rt = this.rt; { const q = S.sync?.() ?? null; S.t = q === null ? (S.t + dt) % 1e5 : q % 45000; } if (!S.heads.length) return; const key = Math.round(me.x / 24) + ',' + Math.round(me.z / 24) + ',' + rt.ox + ',' + rt.oz;
     if (key !== this.key) {
       this.key = key; const X = me.x + rt.ox, Z = me.z + rt.oz, L = []; for (const h of S.heads) { const d = Math.hypot(h.X - X, h.Z - Z); if (d < 260) L.push([d, h]); } L.sort((a, b) => a[0] - b[0]); const M = new THREE.Matrix4(), N = new THREE.Matrix4(); let a = 0, b = 0, n = 0; this.on = []; for (const [, h] of L.slice(0, MAX)) {
         const w = h.hw + 0.65, x = h.X - rt.ox - Math.cos(h.psi) * w, z = h.Z - rt.oz + Math.sin(h.psi) * w, wide = h.hw > 4.4, y = Math.max(h.y - 0.3, Math.min(h.y + 0.4, rt.ground(x, z, 4))); M.makeRotationY(h.psi).setPosition(x, y, z); if (wide) this.big.setMatrixAt(b++, M); else this.small.setMatrixAt(a++, M); const from = n; for (const [u, v] of wide ? [[0, 2.95], [3.9, 5.3]] : [[0, 2.95]]) for (let k = 0; k < 3; k++) { N.makeTranslation(u, v + 0.31 - k * 0.31, -0.108); this.lamps.setMatrixAt(n++, N.premultiply(M)); } this.on.push([h, from, wide ? 2 : 1, -1]); }

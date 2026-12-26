@@ -6,7 +6,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Net, P2PNet, MAX_PLAYERS, clean } from './net.js';
+import { Net, clean } from './net.js';
+import { Crew } from './crew.js';
+import { Online, far } from './online.js';
 import { Car, CAR } from './physics.js';
 import { makeSky } from './world.js';
 import { envGround, shadowOnlyHooks, shadowTarget } from './look.js';
@@ -189,11 +191,12 @@ function liveEnv(dt) {
   else if (winKey === null || Math.abs(T.win - winKey) > 0.07) { winKey = T.win; matT = 0; todMaterials(scene); rememberGlow(); }
 }
 let autoLamp = null;
-function setClock(m) { store.set('fd-time', m); atm.setTime(m); envKey = winKey = null; autoLamp = null; setTod(atm.live ? 'live' : m, true); }
-function setSky(k, quick = true) { store.set('fd-weather', k); atm.setWeather(k, quick); }
+let roomI = null;      // in a room of friends: what its host has set, for as long as one is in it (one's own settings stay as they are)
+function setClock(m) { if (!roomI) store.set('fd-time', m); atm.setTime(m); envKey = winKey = null; autoLamp = null; setTod(atm.live ? 'live' : m, true); }
+function setSky(k, quick = true) { if (!roomI) store.set('fd-weather', k); atm.setWeather(k, quick); }
 function setTod(mode, force) {
   if (!TOD[mode] || (mode === todMode && !force)) return;
-  todMode = mode; if (mode !== 'live') store.set('sd-tod', mode);
+  todMode = mode; if (mode !== 'live' && !roomI) store.set('sd-tod', mode);
   const T = TOD[mode], u = sky.material.uniforms, u2 = skyScene.children[0].material.uniforms;
   if (!envs[mode] || !carEnvs[mode]) {        // reflections of this sky (rendered once, from its own copy of the sky)
     for (const [k, v] of Object.entries(T.sky)) { if (v.isColor) u2[k].value = v.clone(); else u2[k].value = v; }
@@ -497,7 +500,7 @@ function toggleMute() {
   if (running) say(muted ? 'Sound off' : 'Sound on');
 }
 document.addEventListener('visibilitychange', () => { if (!audio) return; document.hidden || paused ? audio.ctx.suspend() : audio.ctx.resume(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused && !net.game) pause(); if (document.hidden) tuner.hold(); else if (net.game && running) tuner.start(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused && !net.room) pause(); if (document.hidden) tuner.hold(); else if (net.room && running) tuner.start(); });
 // a call or another app may have stopped the game's sound: the next touch brings it back
 addEventListener('pointerdown', () => { if (audio && running && !paused && audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {}); }, { passive: true });
 
@@ -528,7 +531,7 @@ function streetCar(i) {
   return p.id === 'old' ? was() : makeTrafficCar(MODERN[p.id], p.color, e, taxi).catch(was);
 }
 const envNow = () => envs[todMode] || env;
-const TRAF = [['No traffic', 0], ['Very light', 0.35], ['Light', 0.65], ['Normal', 1], ['Busy', 1.5], ['Heavy', 2.1], ['Rush hour: gaps to weave through', 3]]; let trafK = +store.get('fd-traffic', 3); if (!TRAF[trafK]) trafK = 3;
+const TRAF = [['No traffic', 0], ['Very light', 0.35], ['Light', 0.65], ['Normal', 1], ['Busy', 1.5], ['Heavy', 2.1], ['Rush hour: gaps to weave through', 3]]; let trafK = +store.get('fd-traffic', 3); if (!TRAF[trafK]) trafK = 3; const trafNow = () => (roomI && TRAF[roomI.traf] ? roomI.traf : trafK);
 async function setCar(i, ci = colorIdx, lv = livery) {
   carIdx = i; colorIdx = ci; livery = lv; store.set('sd-car', i); store.set('sd-color', ci); store.set('sd-livery', lv);
   const d = CARS[i];
@@ -602,12 +605,7 @@ function mergeCar(c) {
 // the simple stand-in throws the shadow; a car without one (the player's own model) throws its own
 function applyShadowFlags() { car?.root.traverse((o) => { if (o.isMesh) o.castShadow = quality !== 'low' && (!car.caster || o === car.caster); }); }
 function startPos() {
-  const k = net.game ? net.slot() : 0;
-  if (loc === 'canyon') {
-    const [x, z, psi] = canyon.start(-12 * (k >> 1));
-    const off = k % 2 ? 3.5 : 0;
-    return [x + Math.cos(psi) * -off, z - Math.sin(psi) * -off, psi];
-  }
+  if (loc === 'canyon') return canyon.start(0);
   return [0, 0, 0];          // before a place is chosen
 }
 // How far the world is drawn. The fog is fully opaque at that distance, so whatever is built or culled out there
@@ -694,9 +692,10 @@ let running = false, camMode = 0, total = 0, best = store.get('sd-best', 0);
 const drift = { active: false, pts: 0, time: 0, cool: 0, near: 0, mult: 1 };
 const nearCD = new Map();
 let fresh = true;
-function resetCar(inPlace = false) { journey.P = null; getIn(true);
+// at: [x, z, heading, height] of a place that has been looked for already
+function resetCar(inPlace = false, at = null) { journey.P = null; getIn(true); if (at) { canyon.yRef = at[3]; canyon.cars?.clear(at[0], at[1]); canyon.flow?.clear(at[0], at[1]); }
   camPrev.ok = false;
-  const START = (inPlace && loc === 'canyon' && canyon.respawn(sim.x, sim.z, sim.psi)) || startPos(); fresh = loc === 'canyon' && canyon.yRef === undefined; if (loc === 'canyon' && !fresh) carY = canyon.yRef;      // (known where: then not the ground under a road on a bank)
+  const START = at?.slice(0, 3) || (inPlace && loc === 'canyon' && canyon.respawn(sim.x, sim.z, sim.psi)) || startPos(); fresh = loc === 'canyon' && canyon.yRef === undefined; if (loc === 'canyon' && !fresh) carY = canyon.yRef;      // (known where: then not the ground under a road on a bank)
   sim.reset(...START);
   smoke.clear(); marks.clear();
   drift.active = false; drift.pts = 0; drift.time = 0;
@@ -1065,6 +1064,7 @@ function around(dt, inCar) {
     if (on > 0.02) { for (const c of canyon.traffic) if (c.obj && !c.dyn && c.obj.root.visible) { const y = c.obj.root.position.y, sl = canyon.flow ? c.sl : (canyon.yAt(c.s + c.dir * 6) - canyon.yAt(c.s - c.dir * 6)) / 12; lamps.car(c.x, y, c.z, c.psi, c.len, c.wid, sl, cam, on, wet, 1, true, false, canyon.flow ? c.sl : (canyon.yAt(c.s + c.dir * (c.len / 2 + 19)) - canyon.yAt(c.s + c.dir * c.len / 2)) / 19); }
       if (canyon.far2) { const M = canyon.far2.mesh.instanceMatrix.array; for (let i = 0; i < canyon.far2.mesh.count; i++) { const e = i * 16; lamps.car(M[e + 12], M[e + 13], M[e + 14], Math.atan2(M[e + 8], M[e + 10]), 4.4, 1.8, 0, cam, on, 0, 1, false); } } }
     if (car && !inCar && (on > 0.02 || wet > 0.3)) lamps.car(sim.x, carY, sim.z, sim.psi, 4.3, 1.75, -tiltP, cam, Math.max(on, 0.2) * (lightsOn || myBrake ? 1 : 0), wet * (0.35 + 0.65 * on), myBrake ? 2 : 0.8, false, true);
+    for (const r of remotes.values()) if (r.car.root.visible && (on > 0.02 || r.beam || r.brake) && r.lit) lamps.car(r.x, r.y, r.z, r.psi, 4.3, 1.75, -r.tp, cam, Math.max(on * (r.lights ? 1 : 0.15), r.beam ? 0.9 : 0, r.brake ? 0.25 : 0) * (r.beam ? 1.5 : 1), wet, r.brake ? 2 : 0.8, on > 0.02 && r.lights, false);
     if ((regT += dt) > 0.4) { regT = 0; region(); }
     const x = extras; if (x.far) x.far.update(sim.x, sim.z, !x.far.at); if (x.town) x.town.update(on * (0.4 + 0.6 * atm.n), 7000 * (1 - 0.9 * Math.min(1, atm.now.fog)), renderer.getPixelRatio() * 1.5); if (x.wind) x.wind.update(sim.x, sim.z, dt, WX.wxB.value.y, lamps, dark);
     if (x.life) x.life.update(canyon.sAt(canyon.ni), dt, { hour: atm.live ? atm.hour : { day: 13, dusk: 18.6, night: 1 }[atm.time] ?? 13, wind: WX.wxB.value.y, rain: atm.now.rain, dark, fog: atm.now.fog, cloud: atm.now.cloud }, scene.fog.color, lamps);
@@ -1133,7 +1133,7 @@ const photo = { on: false, a: 0, e: 0.18, d: 7, h: 0.7, fov: 45, look: 0 }, PH =
 function photoCam() { if (photo.foot) { walk.eye(camera, look, photo.self); walk.pose(!photo.self); if (camera.view) camera.clearViewOffset(); return; }  const c = Math.cos(photo.e); look.set(sim.x, carY + photo.h, sim.z); camera.position.set(sim.x + Math.sin(photo.a) * c * photo.d, carY + photo.h + Math.sin(photo.e) * photo.d, sim.z + Math.cos(photo.a) * c * photo.d); camera.position.y = Math.max(camera.position.y, (loc === 'canyon' && canyon.route ? canyon.route.ground(camera.position.x, camera.position.z) : groundH(camera.position.x, camera.position.z)) + 0.35); if (camera.view) camera.clearViewOffset(); camPrev.ok = false; }
 function setPhoto(on) {
   if (photo.foot || (on && walk.on)) return footPhoto(on); photo.on = on; document.body.classList.toggle('photo', on); $('pshare').hidden = $('pself').hidden = true; photo.self = false; $('pfov').min = 14; $('pfov').max = 75; $('pfov').value = photo.fov = 45;
-  if (on) { photo.a = sim.psi + Math.PI * 0.8; photo.e = 0.12; photo.d = 7 * Math.max(1, 1.05 / camera.aspect); $('intro').hidden = true; $('hud').hidden = true; paused = true; } else { camPrev.ok = false; openPanel(true, 'pause'); } $('photo').hidden = !on; still = true;
+  if (on) { photo.a = sim.psi + Math.PI * 0.8; photo.e = 0.12; photo.d = 7 * Math.max(1, 1.05 / camera.aspect); $('intro').hidden = true; $('hud').hidden = true; relax(); paused = !net.room; } else { camPrev.ok = false; openPanel(true, 'pause'); } $('photo').hidden = !on; still = true;
 }
 // on foot the world goes on while one looks through the camera; glass: the coin telescope
 function footPhoto(on, glass = false) {
@@ -1155,7 +1155,7 @@ function footPhoto(on, glass = false) {
 // ------------------------------------------------------------ out of the car
 function photoPlace() { const r = canyon.route; if (loc !== 'canyon') return LOCNAME[loc] || ''; if (r?.roam) return r.whereName()?.name || r.title; if (!r) return canyon.zoneHere() || 'Free drive'; const s = canyon.sAt(canyon.ni), q = r.view(s); if (q && !q.name.startsWith('Viewpoint')) return q.name; const p = r.places.filter((e) => Math.abs(e.s - s) < 6000).sort((a, b) => Math.abs(a.s - s) - Math.abs(b.s - s))[0]; return p ? p.name : r.title; }
 let outT = 0, outShown = false;
-function outHud(dt) { if ((outT -= dt) > 0) return; outT = 0.2; const ok = loc === 'canyon' && !net.game && !auto.on && walk.can(); if (ok !== outShown) { outShown = ok; $('out').hidden = !ok; } }
+function outHud(dt) { if ((outT -= dt) > 0) return; outT = 0.2; const ok = loc === 'canyon' && !net.room && !auto.on && walk.can(); if (ok !== outShown) { outShown = ok; $('out').hidden = !ok; } }
 function getOut() {
   if (walk.on || !running || !walk.can()) return; if (auto.on) setAuto(false); held.clear(); walk.enter(); outShown = false; $('out').hidden = true; document.body.classList.add('foot'); $('foot').hidden = false; audio?.send({ p: { on: 0 } }); footT = 0;
   const r = canyon.route, q = r && r.view(canyon.locate(sim.x, sim.z).s); if (q) journey.view(q);
@@ -1242,6 +1242,7 @@ function update(dt) {
   tAll += dt;
   let hit = 0;
   moodStep(dt); skyStep(dt);
+  if (net.room) { iam(); crew.step(dt, meNow(), levelAt); }
   if (loc === 'canyon') {
     canyon.eye = camera.position; canyon.update(sim.x, sim.z, dt, walk.on ? { x: walk.x, z: walk.z, speed: walk.v } : { x: sim.x, z: sim.z, speed: sim.speed, psi: sim.psi, vx: sim.vx, vz: sim.vz });
     birds.update(dt, camera, canyon.height(sim.x, sim.z), atm.n < 0.5 && atm.now.rain < 0.3);
@@ -1258,7 +1259,7 @@ function update(dt) {
     outHud(dt); readInput(dt); drive(dt);
     lightFlash(dt);
     acc += dt;
-    const near = loc === 'canyon' ? (remoteObs.length ? canyon.obs.concat(remoteObs) : canyon.obs) : remoteObs;
+    const near = remoteObs.length ? canyon.obs.concat(remoteObs) : canyon.obs;
     while (acc >= DT) {
       sim.step(DT, inp);
       slopePush(DT); if (canyon.off && canyon.off.edge > 2.6 && loc === 'canyon') { const k = 1 - DT * (0.9 + sim.speed * 0.06); sim.vx *= k; sim.vz *= k; }      // grass and earth
@@ -1271,13 +1272,7 @@ function update(dt) {
   }
   visuals(dt, tAll);
   if (running && adsOn && loc === 'canyon' && meter.tick(dt, camera, canyon.traffic)) store.set(ADKEY, meter.v);
-  updateRemotes(dt);
-  if (net.game) {
-    const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
-    net.tick({ n: myNick(), c: carIdx, k: colorIdx, l: livery, st: stageOf(), loc, sc: Math.round(total), pc: myPc,
-      s: [r2(sim.x), r2(sim.z), r3(sim.psi), r2(sim.vx), r2(sim.vz), r3(sim.delta), r2(mySlip), myBrake ? 1 : 0] });
-    boardT += dt; if (boardT > 0.5) { boardT = 0; renderBoard(); }
-  }
+  updateRemotes(dt); if (net.room) { crew.tell(dt, meNow()); net.fps = gov.fps; if ((boardT += dt) > 0.5) { boardT = 0; renderBoard(); } }
 }
 // the driver's mirror shows what is behind: drawn small, every third picture, on the high quality level only
 let rearRT = null, rearN = 0; const rearCam = new THREE.PerspectiveCamera(18, 3.47, 2.7, 700);
@@ -1393,9 +1388,8 @@ function renderGarage() {
     return `<button class="sw${ci === colorIdx ? ' sel' : ''}" data-c="${ci}" style="background:${col}" aria-label="${ci === null ? 'Factory colour' : 'Colour ' + (ci + 1)}" aria-pressed="${ci === colorIdx}"></button>`;
   }).join('');
   $('livs').innerHTML = segHTML(LIVERIES, livery);
-  const guest = !!(net.game && !net.game.isHost);
-  for (const b of document.querySelectorAll('.place')) { const on = b.dataset.l === (roamOpen ? 'roam' : routeOpen ? 'route' : place()); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.disabled = guest || !!net.game; }
-  const MP = roamOpen || (place() === 'roam' && !routeOpen), RP = !MP && (routeOpen || place() === 'route'); $('route').hidden = !RP; $('roam').hidden = !MP; $('placewhy').textContent = PLACEWHY[MP ? 'roam' : RP ? 'route' : loc] || ''; $('placewhy').hidden = RP && !!canyon.route; showRouteMap();
+  for (const b of document.querySelectorAll('.place')) { const on = b.dataset.l === (roamOpen ? 'roam' : routeOpen ? 'route' : place()); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.disabled = !!net.room; }
+  const MP = roamOpen || (place() === 'roam' && !routeOpen), RP = !MP && (routeOpen || place() === 'route'); $('route').hidden = !RP; $('roam').hidden = !MP && !formOn; $('placewhy').textContent = PLACEWHY[MP ? 'roam' : RP ? 'route' : loc] || ''; $('placewhy').hidden = RP && !!canyon.route; showRouteMap();
   $('todRow').innerHTML = segHTML(Object.entries(TODNAME), atm.time); $('wxRow').innerHTML = segHTML(Object.entries(WXNAME), atm.pick); $('wxwhy').textContent = atm.pick === 'canli' ? 'Uses the weather right now at the place you are driving through.' : atm.pick === 'degisken' ? 'Clears, clouds over and rains by itself along the way.' : atm.time === 'flow' ? 'A day in the game takes about an hour.' : ''; $('neon').innerHTML = [['', 'None'], ...NEON.map(([k, n]) => [k, n + (journey.j.neon.includes(k) ? '' : ', ' + fmt(NEONTL) + ' cr')])].map(([k, n]) => `<button class="opt${neon === k ? ' sel' : ''}" data-v="${k}">${n}</button>`).join('')
   $('physRow').innerHTML = segHTML([['drift', 'Drift'], ['real', 'Realistic']], physMode);
   $('optwhy').textContent = physMode === 'real' ? 'The car behaves as it would in real life. Traction control is in Settings.' : 'Easy to slide. Hold the angle with the throttle.';
@@ -1414,7 +1408,7 @@ function renderSettings() {
   $('tcwhy').textContent = ['You manage the throttle in bends', 'Lets the car slide a little, cuts power before it spins', 'Stops wheelspin and spins right away'][tcLevel];
   $('wheelRow').innerHTML = segHTML([180, 360, 540, 900].map((v) => [v, v + '°']), wheelRange);
   $('vol').value = muted ? 0 : Math.round(volume * 100);
-  $('traf').value = trafK; $('trafwhy').textContent = TRAF[trafK][0]; $('lightsBtn').setAttribute('aria-checked', lightsOn); $('fpsBtn').setAttribute('aria-checked', fpsShow); $('fps').hidden = !fpsShow;
+  $('traf').value = trafNow(); $('traf').disabled = !!roomI && !net.lead; $('trafwhy').textContent = TRAF[trafNow()][0] + (roomI && !net.lead ? '. The host sets this' : ''); $('lightsBtn').setAttribute('aria-checked', lightsOn); $('fpsBtn').setAttribute('aria-checked', fpsShow); $('fps').hidden = !fpsShow;
   $('camname').textContent = CAMN[camMode];
 }
 function applyControls() { document.body.style.setProperty('--bs', btnSize); document.body.classList.toggle('slide', isTouch && steerKind === 'slide'); }
@@ -1429,7 +1423,7 @@ function showTab(t) {
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t);
   for (const p of document.querySelectorAll('#panes section')) p.hidden = p.dataset.pane !== t;
   $('panes').scrollTop = 0;
-  if (t === 'online') renderOnline(); if (t === 'settings') { renderSettings(); if (!tuner.list) tuner.load(); }
+  online.show(t === 'online'); if (t === 'settings') { renderSettings(); if (!tuner.list) tuner.load(); }
   if (t === 'book') { $('book').innerHTML = '<div id="shots"></div>' + journey.book(); renderAlbum(); }
   showRouteMap();
 }
@@ -1490,7 +1484,7 @@ $('modfile').addEventListener('change', async () => {
 const onSeg = (id, f) => $(id).addEventListener('click', (e) => { const b = e.target.closest('.opt'); if (b) { f(b.dataset.v, b); still = true; } });
 onSeg('todRow', (v) => { setClock(v); renderGarage(); });
 onSeg('wxRow', (v) => { setSky(v); renderGarage(); });
-for (const id of ['radioRow', 'rlist']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return; const act = b.dataset.r; if (tuner.tap(act) && id === 'rlist') radioBox(false); if (act === 'spotify' || act === 'ytm') { if (running && !paused && !net.game) pause(); } });
+for (const id of ['radioRow', 'rlist']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return; const act = b.dataset.r; if (tuner.tap(act) && id === 'rlist') radioBox(false); if (act === 'spotify' || act === 'ytm') { if (running && !paused && !net.room) pause(); } });
 $('radiocc').addEventListener('change', (e) => tuner.country(e.target.value)); $('rclose').addEventListener('click', () => radioBox(false));
 onSeg('physRow', (v) => { setPhys(v); renderGarage(); });
 onSeg('stages', (v) => { stages[CARS[carIdx].id] = +v; store.set('sd-stages', stages); setCar(carIdx, colorIdx, livery); renderGarage(); });
@@ -1504,23 +1498,23 @@ onSeg('gearRow', (v) => { setManual(v === '1'); renderSettings(); });
 onSeg('tcRow', (v) => { setTC(+v); renderSettings(); });
 onSeg('wheelRow', (v) => { wheelRange = +v; store.set('sd-wheel', wheelRange); renderSettings(); });
 $('vol').addEventListener('input', () => { const v = +$('vol').value / 100; muted = v === 0; if (v) { volume = v; store.set('sd-vol', v); } store.set('sd-muted', muted); tuner.level(); if (audio) audio.master.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.05); });
-$('traf').addEventListener('input', () => { trafK = +$('traf').value; store.set('fd-traffic', trafK); $('trafwhy').textContent = TRAF[trafK][0]; if (canyon.make) canyonTraffic(); });
+$('traf').addEventListener('input', () => { const k = +$('traf').value; if (roomI) { if (net.lead) net.set({ traf: k }); renderSettings(); return; } trafK = k; store.set('fd-traffic', trafK); $('trafwhy').textContent = TRAF[trafK][0]; if (canyon.make) canyonTraffic(); });
 $('fpsBtn').addEventListener('click', () => { fpsShow = !fpsShow; store.set('sd-fps', fpsShow); renderSettings(); });
 for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 for (const b of document.querySelectorAll('.place')) b.addEventListener('click', async () => {
-  const l = b.dataset.l; if (net.game && !net.game.isHost) return;
+  const l = b.dataset.l; if (net.room) return;
   if (l === 'roam') { roamOpen = true; routeOpen = false; renderGarage(); $('roam').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
   roamOpen = false; if (l === 'route') { routeOpen = true; renderGarage(); $('route').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
   routeOpen = false; if (l === place()) return renderGarage();
   if (l === 'canyon' && canyon.route) { canyon.setRoute(null); mph = false; dropExtras(); document.body.classList.remove('routemode', 'offroute', 'roammode'); offOn = false; trip.route = null; roam.world = null; roam.show(); trip.msg(''); trip.show(); if (loc === 'canyon') { applyMood(0, 0, true); return void setLoc('canyon').then(renderGarage); } }
-  await setLoc(l); net.setLoc(loc); renderGarage();
+  await setLoc(l); renderGarage();
 });
 
 const renderJobs = () => { const id = journey.j.pick || 'gez'; $('jobRow').innerHTML = segHTML(JOBS.map((q) => [q[0], q[1]]), id); $('jobwhy').textContent = JOBS.find((q) => q[0] === id)[2]; }; renderJobs(); onSeg('jobRow', (v) => { journey.j.pick = v; journey.save(); renderJobs(); });
 
 // ---- a road between two real places
 const trip = new Trip({
-  busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.game,
+  busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.room,
   go: async (r, s) => {
     if (!canyon.warmed) canyon.warm(); canyon.setRoute(r, s ? Math.min(s, r.len - 200) : 24); makeExtras(r); journey.begin(r, s, (q) => canyon.paceAt(q)); { const m = r.toMap(...r.pos(s || 0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = false; tripT = performance.now(); lastZone = null; routeOpen = true; landNow = null; landAt(r, s || 0);
     roam.world = null; roamOpen = false; roam.show(); document.body.classList.remove('roammode', 'offroute'); offOn = false; document.body.classList.add('routemode'); mood.sea = r.seaAt(canyon.startS); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
@@ -1529,9 +1523,9 @@ const trip = new Trip({
 
 // ---- free roam: a place to start from, and no route
 const roam = new RoamTrip({
-  busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.game,
+  busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.room,
   go: async (w) => {
-    if (!canyon.warmed) canyon.warm(); canyon.setRoute(w); trip.route = null; dropExtras(); extras.far = new FarLand(scene, w, w.horizon.mid, w.horizon.far); setGrass(); journey.done = true; atm.lon = w.start.at[0]; atm.lat = w.start.at[1]; if (atm.pick === 'canli') atm.ask(true); arrived = true; tripT = performance.now(); lastZone = null; roamOpen = true; routeOpen = false; landNow = null; landAt(w, 0); offOn = false;
+    if (!canyon.warmed) canyon.warm(); canyon.setRoute(w); linkFlow(); trip.route = null; dropExtras(); extras.far = new FarLand(scene, w, w.horizon.mid, w.horizon.far); setGrass(); journey.done = true; atm.lon = w.start.at[0]; atm.lat = w.start.at[1]; if (atm.pick === 'canli') atm.ask(true); arrived = true; tripT = performance.now(); lastZone = null; roamOpen = true; routeOpen = false; landNow = null; landAt(w, 0); offOn = false;
     document.body.classList.remove('offroute'); document.body.classList.add('routemode', 'roammode'); mood.sea = w.seaAt(); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
   },
 });
@@ -1541,8 +1535,8 @@ const relax = () => { held.clear(); slide = null; for (const b of document.query
 function openPanel(play, tab) { document.body.classList.toggle('inplay', play); paper(); $('start').textContent = play ? 'Resume' : 'Drive'; $('intro').hidden = false; $('hud').hidden = true; menuBox.w = 0; showTab(tab); showRouteMap(); }
 function pause() { radioBox(false); beam(false);
   if (!running || paused) return;
-  relax(); paused = !net.game;                  // with friends in the game the world keeps going, only the panel opens
-  renderSettings(); openPanel(true, 'pause'); if (paused) audio?.ctx.suspend();
+  relax(); paused = !net.room;                  // with friends in the game the world keeps going, only the panel opens
+  const w = net.room ? 'Menu' : 'Paused'; $('ptitle').textContent = $('ptab').textContent = w; $('gsub').textContent = net.room ? 'You leave the server' : 'Change car or place'; renderSettings(); openPanel(true, 'pause'); if (paused) audio?.ctx.suspend();
 }
 // ---- full screen: phones drop it when the screen goes off or another app comes up, so ask for it again on the way back
 const FS = { el: () => document.fullscreenElement || document.webkitFullscreenElement, req: document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen, app: matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || !!navigator.standalone, on: store.get('fd-full', true) !== false, want: false, seen: 0 };
@@ -1556,7 +1550,7 @@ addEventListener('pointerup', () => { if (running && !paused) tuner.poke(); if (
 $('full').addEventListener('click', () => { if (!FS.req) return; if (FS.el()) { FS.on = FS.want = false; (document.exitFullscreen || document.webkitExitFullscreen).call(document); } else { FS.on = true; fullScreen(); } store.set('fd-full', FS.on); });
 showFull();
 function resume() { fullScreen(); paused = false; $('intro').hidden = true; $('hud').hidden = false; audio?.ctx.resume(); tuner.start(); acc = 0; last = performance.now(); gov.reset(); }
-function toMenu() { getIn(true); if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
+function toMenu() { if (net.room) online.leave(); getIn(true); if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
 async function startGame() {
   if (!car || loc === 'none') return;
   if (!running && !routeOpen && ((roamOpen && place() !== 'roam') || (place() === 'roam' && roam.other))) {      // a start is filled in, but nothing has been loaded there yet
@@ -1593,175 +1587,86 @@ $('auto').addEventListener('click', () => setAuto(!auto.on)); $('radio').addEven
 for (const [id, f] of [['voiceBtn', () => { voice.on = !voice.on; store.set('fd-voice', voice.on); if (!voice.on) voice.stop(); }], ['fuelBtn', () => { journey.useFuel = !journey.useFuel; store.set('fd-fuel', journey.useFuel); journey.empty = false; }], ['blurBtn', () => { blurOn = !blurOn; store.set('fd-blur', blurOn); }], ['adsBtn', () => { adsOn = !adsOn; store.set('fd-adson', adsOn); showAds(adsOn); }], ['adsZero', () => { meter.reset(); store.set(ADKEY, meter.v); }]]) $(id).addEventListener('click', () => { f(); renderSettings(); });
 $('neon').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; if (v && !journey.buyNeon(v)) { $('neonwhy').textContent = `This costs ${fmt(NEONTL)} cr and you have ${fmt(journey.j.money)} cr. You earn more by driving.`; return; } neon = v; store.set('fd-neon', v); $('neonwhy').textContent = ''; renderGarage(); });
 $('reset2').addEventListener('click', () => { resetCar(true); resume(); });
-$('restart').addEventListener('click', async () => { if (canyon.route?.roam && loc === 'canyon') { const w = canyon.route; roam.pick = w.start; $('sfrom').value = w.start.name; if (await roam.build()) resume(); return; } if (canyon.route) { canyon.startS = 24; arrived = false; } resetCar(); resume(); });
-applyControls(); showTab('drive');
+$('restart').addEventListener('click', async () => { if (canyon.route?.roam && loc === 'canyon') { const w = canyon.route; roam.pick = w.start; $('sfrom').value = w.start.name; if (net.room) return online.again(w.start); if (await roam.build()) resume(); return; } if (canyon.route) { canyon.startS = 24; arrived = false; } resetCar(); resume(); });
+applyControls();
 
 // ------------------------------------------------------------ online
-let mySlip = 0, myBrake = false, myPc = 0, boardT = 0, remoteObs = [];
-let nick = clean(store.get('sd-nick', ''), 16);
-const myNick = () => nick || 'Player';
-// inside claude.ai the page uses the platform's live room; anywhere else it goes account-free peer-to-peer
+let mySlip = 0, myBrake = false, myPc = 0, boardT = 0, remoteObs = [], formOn = false;
+let nick = clean(store.get('sd-nick', ''), 16), spare = store.get('fd-spare', 0); if (!spare) store.set('fd-spare', spare = 10 + Math.floor(Math.random() * 90));
+const myNick = () => nick || 'Driver ' + spare; $('nick').placeholder = myNick();
 const testRelays = new URLSearchParams(location.search).get('relay');
-const net = typeof window.claude?.use === 'function' ? new Net() : new P2PNet(testRelays ? [testRelays] : null);
-const remotes = new Map();   // peer -> rendered car of another player
-function nameTag(text) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
-  g.font = '800 30px Overpass, Arial, sans-serif';
-  const w = Math.min(248, g.measureText(text).width + 30);
-  g.fillStyle = 'rgba(16,38,58,.8)'; g.beginPath(); g.roundRect((256 - w) / 2, 10, w, 44, 9); g.fill();
-  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 33, 232);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
-  sp.scale.set(2.8, 0.7, 1); sp.position.y = 2.1; sp.renderOrder = 3;
+const net = new Net(testRelays ? [testRelays] : null), crew = new Crew(net);
+const iam = () => net.who({ n: myNick(), c: carIdx, k: colorIdx, l: livery, s: stageOf() });
+// the traffic and the lights here run together with those of the others, once this is the world of the room
+function linkFlow() { const F = canyon.flow; crew.flow = null; if (!F || !net.room) return; F.link = crew; F.hold = F.fresh ? 2 : 0; F.made = Math.floor(Math.random() * 200); crew.flow = F; canyon.route.city.signals.sync = () => (net.room ? net.clock : null); }
+const linked = () => !!crew.flow && canyon.flow === crew.flow;
+// how high the road is under somebody else, near the height he says he is at
+function levelAt(X, Z, y) { const rt = canyon.route; if (!rt?.roam) return y; const x = X - rt.ox, z = Z - rt.oz; if (Math.hypot(x - sim.x, z - sim.z) > 700) return y; const s = rt.city.street(x, z, y, 1); if (s && Math.abs(s.y - y) < 2.5) return s.y; const h = canyon.height(x, z); return Math.abs(h - y) < 2.5 ? h : y; }
+const meNow = () => { const rt = canyon.route, o = rt?.roam ? rt : { ox: 0, oz: 0 }; return { X: sim.x + o.ox, Z: sim.z + o.oz, y: carY, psi: sim.psi, vx: sim.vx, vz: sim.vz, w: sim.r || 0, delta: sim.delta || 0, slip: mySlip, brake: myBrake, lights: lightsOn, beam: high, away: !running || !linked() || online.busy, pc: myPc, score: total, tp: tiltP, tr: tiltR }; };
+// what the host has set comes into force; null: out of the room, and back to one's own
+function applyRoom(I, lead) {
+  document.body.classList.toggle('inroom', !!I); if (!I) { if (!roomI) return; roomI = null; atm.guest = false; atm.sync = null; if (canyon.flow?.link) canyon.flow.part(); crew.flow = null; const w = store.get('fd-weather', 'acik'), t = store.get('fd-time', todMode); if (w !== atm.pick) setSky(WXNAME[w] ? w : 'acik'); if (t !== atm.time) setClock(TODNAME[t] ? t : 'dusk'); canyonTraffic(); syncRemotes(); renderBoard(); renderGarage(); return; }
+  const was = roomI; roomI = { ...I }; atm.guest = !lead; if (lead) atm.sync = null; if (was ? was.wx !== I.wx : I.wx !== atm.pick) setSky(WXNAME[I.wx] ? I.wx : 'acik'); if (was ? was.tod !== I.tod : I.tod !== atm.time) setClock(TODNAME[I.tod] ? I.tod : 'day'); if (!was || was.traf !== I.traf) canyonTraffic(); renderSettings();
+}
+net.on('beat', (m) => { if (!net.lead) return; m.h = Math.round(atm.hour * 1e4) / 1e4; if (atm.pick === 'canli' || atm.pick === 'degisken') { const g = atm.goal; m.g = [g.cloud, g.gloom, g.rain, g.snow, g.fog, g.storm].map((v) => Math.round((v || 0) * 100) / 100); m.w = g.ad; } });
+net.on('host', (d) => { if (net.lead) return; if (Number.isFinite(d.h)) atm.sync = { h: ((d.h % 24) + 24) % 24, at: performance.now() }; if (Array.isArray(d.g) && d.g.length === 6 && d.g.every(Number.isFinite) && (roomI?.wx === 'canli' || roomI?.wx === 'degisken')) { const [cloud, gloom, rain, snow, fog, storm] = d.g.map((v) => Math.max(0, Math.min(1, v))); atm.goal = { cloud, gloom, rain, snow, fog, storm, ad: clean(d.w, 24) }; } });
+net.on('players', () => syncRemotes());
+
+const remotes = new Map(), PCOL = ['#ff9f1c', '#3ec1ff', '#ff5ea8', '#7ee081', '#c79bff', '#ffd84d', '#ff7b54', '#5eead4'];   // peer -> the car of another player, as it is drawn here
+function nameTag() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 80; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false, fog: false })); sp.renderOrder = 30; sp.material.userData.fx = true; sp.userData.noTod = true;
+  sp.write = (a, b, col) => { const k = a + '|' + b; if (k === sp.k) return; sp.k = k; g.clearRect(0, 0, 256, 80); g.font = '800 30px Overpass, Arial, sans-serif'; const w0 = g.measureText(a).width; g.font = '700 24px Overpass, Arial, sans-serif'; const w1 = b ? g.measureText(b).width + 14 : 0, w = Math.min(250, w0 + w1 + 44), x = (256 - w) / 2; g.fillStyle = 'rgba(16,38,58,.8)'; g.beginPath(); g.roundRect(x, 6, w, 46, 10); g.fill(); g.beginPath(); g.moveTo(118, 52); g.lineTo(138, 52); g.lineTo(128, 66); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(x + 19, 29, 7, 0, 7); g.fill(); g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = '800 30px Overpass, Arial, sans-serif'; g.fillText(a, x + 33, 31, w - w1 - 40); if (b) { g.fillStyle = '#c9d6e0'; g.font = '700 24px Overpass, Arial, sans-serif'; g.textAlign = 'right'; g.fillText(b, x + w - 10, 31); } t.needsUpdate = true; };
   return sp;
 }
-function disposeRemote(r) {
-  scene.remove(r.car.root);
-  disposeOwn(r.car.root);
-  r.tag.material.map.dispose(); r.tag.material.dispose();
-}
+function disposeRemote(r) { scene.remove(r.car.root, r.tag); disposeOwn(r.car.root); r.tag.material.map.dispose(); r.tag.material.dispose(); }
 function syncRemotes() {
   for (const [peer, r] of remotes) if (!net.players.has(peer)) { disposeRemote(r); remotes.delete(peer); }
-  for (const [peer, pl] of net.players) {
-    const key = [pl.car, pl.col, pl.liv, pl.nick].join('|');
-    let r = remotes.get(peer);
-    if (r && r.key === key) continue;
-    if (r) disposeRemote(r);
-    const d = CARS[pl.car];
-    if (!carModelReady(d.id) && !roadModelReady(d.id)) { loadRoadModel(d.id).catch(() => loadCarModel(d.id)).then(syncRemotes, () => {}); continue; }
-    const c = buildCar(d, pl.col === null ? d.color : COLORS[pl.col], env, pl.liv, true);
-    mergeCar(c); setGloss(c.paint, quality === 'high');
+  for (const [peer, P] of net.players) {
+    if (!P.known) continue; const d = CARS[P.car] || CARS[0], col = P.col === null || !COLORS[P.col] ? null : P.col, key = [d.id, col, P.liv].join('|'); let r = remotes.get(peer); if (r && r.key === key) continue;
+    if (!carModelReady(d.id) && !roadModelReady(d.id)) { loadRoadModel(d.id).catch(() => loadCarModel(d.id)).then(syncRemotes, () => {}); continue; } if (r) disposeRemote(r);
+    const c = buildCar(d, col === null ? d.color : COLORS[col], env, P.liv, true); mergeCar(c); setGloss(c.paint, quality === 'high'); todMaterials(c.root, true);
     // no real lights on other players' cars: every extra light costs every pixel of the scene
-    c.spot.parent.remove(c.spot, c.spot.target); c.flash.parent.remove(c.flash);
-    const tag = nameTag(pl.nick); c.root.add(tag);
-    c.root.visible = false; scene.add(c.root);
-    r = { car: c, key, tag, flames: c.tips.map((p) => new Flame(c.body, p)), pc: pl.pcIn, fw: 0, rw: 0, acc: [0, 0] };
-    remotes.set(peer, r);
+    c.spot.parent.remove(c.spot, c.spot.target); c.flash.parent.remove(c.flash); c.root.traverse((o) => { if (o.isMesh) o.castShadow = quality !== 'low' && (!c.caster || o === c.caster); });
+    const tag = nameTag(), used = new Set([...remotes].filter(([k]) => k !== peer).map(([, q]) => q.col)); c.root.visible = tag.visible = false; scene.add(c.root, tag);
+    remotes.set(peer, { car: c, key, tag, col: r?.col || PCOL.find((q) => !used.has(q)) || PCOL[0], flames: c.tips.map((p) => new Flame(c.body, p)), pc: P.pc ?? 0, fw: 0, rw: 0, acc: [0, 0], x: 0, y: 0, z: 0, psi: 0, tp: 0, body: { m: d.phys?.m || 1300, x: 0, z: 0, vx: 0, vz: 0 } });
   }
 }
-const RDELAY = 160;   // ms behind real time, so there are always two samples to blend between
 function updateRemotes(dt) {
-  remoteObs = [];
-  if (!net.game || !remotes.size) return;
-  const T = performance.now() - RDELAY;
+  remoteObs.length = 0; const rt = canyon.route, M = canyon.mates = []; if (!net.room || !remotes.size) return; const see = viewRange() * 1.35, here = linked() && !online.busy;
   for (const [peer, r] of remotes) {
-    const pl = net.players.get(peer), b = pl && pl.buf;
-    const show = !!pl && pl.loc === loc && b.length > 0;
-    r.car.root.visible = show;
-    if (!show) continue;
-    while (b.length > 2 && b[1][0] < T) b.shift();
-    let s;
-    if (b.length === 1 || T <= b[0][0]) s = b[0][1];
-    else if (T >= b[b.length - 1][0]) {
-      const [t1, q] = b[b.length - 1], e = Math.min(0.25, (T - t1) / 1000);
-      s = q.slice(); s[0] += q[3] * e; s[1] += q[4] * e;
-    } else {
-      const [ta, A] = b[0], [tb, B] = b[1], f = (T - ta) / (tb - ta);
-      s = Math.hypot(B[0] - A[0], B[1] - A[1]) > 25 ? B : A.map((v, k) => (k === 2 || k === 5 ? lerpAng(v, B[k], f) : v + (B[k] - v) * f));
-    }
-    const [x, z, psi, vx, vz, delta, slip, brk] = s, c = r.car;
-    c.root.position.set(x, groundH(x, z), z); c.root.rotation.y = psi;
-    const fwd = vx * Math.sin(psi) + vz * Math.cos(psi);
-    r.fw += (fwd / 0.31 + (c.frontZ ? slip * 30 : 0)) * dt; r.rw += (fwd / 0.31 + slip * 30) * dt;
-    for (const w of c.wheels) { if (w.front) w.pivot.rotation.y = delta; w.spin.rotation.x = w.front ? r.fw : r.rw; }
-    c.tailMat.color.setRGB(1, 0.06, 0.04).multiplyScalar(brk ? 5 : 1.6);
-    c.root.updateMatrixWorld();
-    if (pl.pcIn > r.pc) { r.pc = pl.pcIn; for (const f of r.flames) f.fire(0.8); }
-    for (const f of r.flames) f.update(dt);
-    if (slip > 0.12) {
-      const rate = (quality === 'high' ? 65 : 38) * slip;
-      for (let i = 0; i < 2; i++) {
-        tmpV.set(i ? -c.track : c.track, 0.1, c.rearZ).applyMatrix4(c.root.matrixWorld);
-        r.acc[i] += rate * dt;
-        while (r.acc[i] >= 1) {
-          r.acc[i] -= 1; const q = () => Math.random() - 0.5;
-          smoke.emit(tmpV.x + q() * 0.4, groundH(tmpV.x, tmpV.z) + 0.25 + Math.random() * 0.2, tmpV.z + q() * 0.4, vx * 0.22 + q() * 2.4, 0.5 + Math.random() * 1.1, vz * 0.22 + q() * 2.4,
-            0.7 + Math.random() * 0.5, 2.2 + Math.random() * 1.8, 2.4 + Math.random() * 1.4, 0.1 + slip * 0.16, 0);
-        }
-      }
-    }
-    const sn = Math.sin(psi), cs = Math.cos(psi);
-    for (const off of [1.25, 0, -1.25]) remoteObs.push({ x: x + sn * off, z: z + cs * off, r: 0.95 });
+    const P = net.players.get(peer), c = r.car, on = here && !!P?.on; if (!on) { c.root.visible = r.tag.visible = r.lit = false; continue; } const s = P.s, x = r.x = P.X - rt.ox, z = r.z = P.Z - rt.oz, y = r.y = P.y, psi = r.psi = P.psi, d = Math.hypot(x - camera.position.x, z - camera.position.z); M.push({ x, z, col: r.col });
+    // his name, over the car, or where he is behind the haze
+    r.tag.visible = running && !photo.on && d < 6000; if (r.tag.visible) { const k = Math.min(1, 420 / Math.max(1, d)), e = Math.min(d, 420), v = 2.7 + 0.1 * e; r.tag.position.set(camera.position.x + (x - camera.position.x) * k, camera.position.y + (y + 1.75 - camera.position.y) * k + 0.31 * v * 0.5 + 0.1, camera.position.z + (z - camera.position.z) * k); r.tag.scale.set(v, v * 80 / 256, 1); r.tag.write(P.nick, P.d > 90 ? far(P.d) : '', r.col); }
+    c.root.visible = r.lit = d < see; r.tp += (s.tp - r.tp) * Math.min(1, dt * 10); r.lights = s.lights; r.beam = s.beam; r.brake = s.brake; if (!r.lit) continue;
+    c.root.position.set(x, y, z); c.root.rotation.set(r.tp, psi, s.tr, 'YXZ'); const vx = s.vx, vz = s.vz, slip = s.slip, fwd = vx * Math.sin(psi) + vz * Math.cos(psi); r.fw += (fwd / 0.31 + (c.frontZ ? slip * 30 : 0)) * dt; r.rw += (fwd / 0.31 + slip * 30) * dt; for (const w of c.wheels) { if (w.front) w.pivot.rotation.y = s.delta; w.spin.rotation.x = w.front ? r.fw : r.rw; }
+    c.tailMat.color.setRGB(1, 0.06, 0.04).multiplyScalar(s.brake ? 5 : 1.6); c.headMat?.color.setRGB(1, 0.95, 0.85).multiplyScalar(s.beam ? 7 : s.lights ? 4 : 0.25); c.root.updateMatrixWorld();
+    if (P.pc !== r.pc) { r.pc = P.pc; for (const f of r.flames) f.fire(0.8); } for (const f of r.flames) f.update(dt);
+    if (slip > 0.12 && d < 260) for (let i = 0; i < 2; i++) { tmpV.set(i ? -c.track : c.track, 0.1, c.rearZ).applyMatrix4(c.root.matrixWorld); r.acc[i] = Math.min(4, r.acc[i] + (quality === 'high' ? 65 : 38) * slip * dt); while (r.acc[i] >= 1) { r.acc[i] -= 1; const q = () => Math.random() - 0.5; smoke.emit(tmpV.x + q() * 0.4, y + 0.25 + Math.random() * 0.2, tmpV.z + q() * 0.4, vx * 0.22 + q() * 2.4, 0.5 + Math.random() * 1.1, vz * 0.22 + q() * 2.4, 0.7 + Math.random() * 0.5, 2.2 + Math.random() * 1.8, 2.4 + Math.random() * 1.4, 0.1 + slip * 0.16, 0); } }
+    // (each of us works out his own half of a bump)
+    if (d < 60 && Math.abs(y - carY) < 2.5) { const sn = Math.sin(psi), cs = Math.cos(psi), b = r.body; b.x = x; b.z = z; b.vx = vx; b.vz = vz; for (const off of [1.25, 0, -1.25]) remoteObs.push({ x: x + sn * off, z: z + cs * off, r: 0.95, off, name: P.nick, body: b }); }
   }
 }
-// live scoreboard (other players' names are their own text: textContent only)
+// who is there and how far off (their names are their own text: textContent only)
 function renderBoard() {
-  const el = $('board');
-  el.hidden = !net.game;
-  if (!net.game) return;
-  const rows = [{ nick: myNick(), sc: total, host: net.game.isHost, me: true }];
-  for (const p of net.players.values()) rows.push({ nick: p.nick, sc: p.sc, host: p.host, away: p.loc !== loc });
-  rows.sort((a, b) => b.sc - a.sc);
-  el.replaceChildren(...rows.map((r) => {
-    const d = document.createElement('div'); d.className = 'brow' + (r.me ? ' me' : '') + (r.away ? ' away' : '');
-    const n = document.createElement('span'); n.textContent = (r.host ? '★ ' : '') + r.nick + (r.me ? ' (you)' : '');
-    const v = document.createElement('b'); v.textContent = fmt(r.sc);
-    d.append(n, v); return d;
-  }));
+  const e = $('board'), on = !!net.room?.ready && linked(); e.hidden = !on; if (!on) return; const rows = [{ n: myNick(), sc: total, me: true, col: '#fff' }]; for (const [id, P] of net.players) if (P.known) rows.push({ n: P.nick, sc: P.pts || 0, d: P.on ? far(P.d) : '…', col: remotes.get(id)?.col || '#fff', away: !P.on }); rows.sort((a, b) => b.sc - a.sc);
+  while (e.children.length > rows.length) e.lastChild.remove(); while (e.children.length < rows.length) { const d = document.createElement('div'); d.append(document.createElement('i'), document.createElement('span'), document.createElement('small'), document.createElement('b')); e.append(d); }
+  rows.forEach((r, i) => { const d = e.children[i], [a, b, c, f] = d.children; d.className = 'brow' + (r.me ? ' me' : '') + (r.away ? ' away' : ''); a.style.background = r.col; b.textContent = r.n; c.textContent = r.d || ''; f.textContent = fmt(r.sc); });
 }
-// server list + create / join, in the garage card
-let listSig = '';
-function onMsg(t) { $('onmsg').textContent = t; }
-function renderOnline() {
-  const st = net.status, inG = !!net.game;
-  $('onstat').textContent = st === 'on' ? (inG ? 'in a game' : net.games.length ? net.games.length + ' open games' : 'no open games') : st === 'wait' ? 'connecting…' : 'offline';
-  $('online').classList.toggle('off', st === 'off');
-  $('create').textContent = netStarted ? 'Start a game' : 'Connect';
-  $('create').disabled = netStarted && (st !== 'on' || inG);
-  $('ingame').hidden = !inG;
-  if (inG) $('ingtxt').textContent = (net.game.isHost ? 'You are the host' : 'You are in a game') + ' · ' + (net.players.size + 1) + '/' + MAX_PLAYERS + ' players';
-  const list = net.games.filter((g) => !(inG && g.id === net.game.id) && !g.mine);
-  // only rebuild the list when something visible changed, so a button never disappears under a finger
-  const sig = JSON.stringify([netStarted, st, inG, net.kind === 'p2p' && netStarted && net.searching(), list.map((g) => [g.id, g.name, g.loc, g.n])]);
-  if (sig === listSig) return;
-  listSig = sig;
-  const items = list.map((g) => {
-    const row = document.createElement('div'); row.className = 'grow';
-    const info = document.createElement('div'); info.className = 'ginfo';
-    const n = document.createElement('b'); n.textContent = g.name;
-    const m = document.createElement('span'); m.textContent = LOCNAME[g.loc] + ' · ' + g.n + '/' + MAX_PLAYERS;
-    info.append(n, m);
-    const btn = document.createElement('button'); btn.className = 'ghost gjoin';
-    btn.textContent = g.n >= MAX_PLAYERS ? 'Full' : 'Join'; btn.disabled = inG || g.n >= MAX_PLAYERS || st !== 'on';
-    btn.addEventListener('click', () => joinGame(g));
-    row.append(info, btn); return row;
-  });
-  if (!items.length) {
-    const e = document.createElement('p'); e.className = 'gempty';
-    e.textContent = !netStarted ? 'Press Connect to play with friends.' : st === 'off' ? (net.kind === 'p2p' ? 'The matching network did not answer. Check your connection and reload the page.' : 'Online play is not available in this view.')
-      : st === 'wait' ? 'Connecting…' : inG ? 'No other open games.' : net.kind === 'p2p' && net.searching() ? 'Looking for open games…' : 'No open games yet. Start the first one.';
-    items.push(e);
-  }
-  $('games').replaceChildren(...items);
+// behind somebody in his lane, where there is room
+function putBy(P) {
+  const rt = canyon.route, p = P && crew.where(P); if (!p) return resetCar(); const x = p[0] - rt.ox, z = p[1] - rt.oz, h = p[2], all = [...net.players.values()].map((q) => crew.where(q)).filter(Boolean).map((q) => [q[0] - rt.ox, q[1] - rt.oz]); let b = null;
+  for (const e of [15, 23, 31, 40, 52, 66]) { const q = rt.stand(x - Math.sin(h) * e, z - Math.cos(h) * e, h, 45); if (q && Math.abs(q[3] - P.s.y) < 6 && all.every((a) => Math.hypot(a[0] - q[0], a[1] - q[1]) > 7)) { b = q; break; } } b ||= rt.stand(x, z, h); if (b) resetCar(false, b); else resetCar();
 }
-async function afterEnter() { resetCar(); syncRemotes(); renderOnline(); renderGarage(); await startGame(); }
-async function joinGame(g) {
-  onMsg('');
-  try { await net.join(g); if (g.loc !== loc) await setLoc(g.loc); await afterEnter(); say(g.name + ': you joined the game', 'good'); }
-  catch (e) { onMsg(e.message === 'full' ? 'That game is full.' : 'Could not join, try again.'); renderOnline(); }
-}
-$('create').addEventListener('click', async () => {
-  if (!netStarted) { startNet(); return; }
-  onMsg(''); $('create').disabled = true;
-  try { await net.host(myNick(), loc); await afterEnter(); say('Game started. Friends can join from the list', 'good'); }
-  catch (e) { onMsg('Could not start a game, try again.'); renderOnline(); }
-});
-$('leave').addEventListener('click', async () => { await net.leave(); syncRemotes(); renderOnline(); renderGarage(); renderBoard(); resetCar(); });
-$('nick').value = nick;
-$('nick').addEventListener('input', () => { nick = clean($('nick').value, 16); store.set('sd-nick', nick); });
-net.on('status', renderOnline);
-net.on('list', renderOnline);
-net.on('players', () => { syncRemotes(); if (!$('intro').hidden) renderOnline(); });
-net.on('loc', async (l) => { if (l !== loc) { await setLoc(l); renderGarage(); say('The host changed the place: ' + LOCNAME[l]); } });
-net.on('ended', (why) => {
-  syncRemotes(); renderOnline(); renderGarage(); renderBoard();
-  say(why === 'host' ? 'The host left, so the game has ended' : why === 'full' ? 'That game is full' : why === 'reach' ? 'The host did not answer, you are playing alone again' : 'Connection lost, you are playing alone again', 'bad');
-});
-// online is opt-in: the public relays are only contacted after the player asks for it
-let netStarted = false;
-function startNet() { if (netStarted) return; netStarted = true; net.init().then(renderOnline); renderOnline(); }
-// (its tab is hidden for now: friends used to meet on the harbour circuit, which is gone. The endless road is different on every phone, so the next place to meet is free roam)
-renderOnline();
+const trafName = (k) => (TRAF[k] ? (k === 0 || k === TRAF.length - 1 ? TRAF[k][0].split(':')[0] : TRAF[k][0] + ' traffic') : ''), rowNow = {};
+const online = new Online(net, crew, {
+  say, roam, segHTML, seg: onSeg, world: () => (canyon.route?.roam ? canyon.route : null), needPlace: () => place() !== 'roam' || (!running && roam.other), nick: myNick, setNick: (v) => { nick = clean(v, 16); store.set('sd-nick', nick); iam(); }, start: startGame, put: putBy, room: applyRoom, traf: trafName,
+  wait: (t, p) => { $('splash').classList.add('over'); busy(t, p); }, mine: () => { iam(); return { traf: trafNow(), tod: atm.time, wx: atm.pick }; }, open: () => { if (running) pause(); if ($('intro').hidden) openPanel(running, 'online'); else showTab('online'); },
+  near: (P) => { const rt = canyon.route, p = crew.where(P); if (!rt?.roam || !p) return false; const d = Math.hypot(p[0] - rt.ox - sim.x, p[1] - rt.oz - sim.z); return d < 120 || d < rt.clear - 80; }, names: (I) => [TODNAME[I.tod] || 'Day', WXNAME[I.wx] || 'Clear', trafName(I.traf)],
+  // the form for a place to start from is the one of free roam: it moves over here while this page is up
+  form: (on) => { on &&= !document.body.classList.contains('inplay'); if (on === formOn) return; formOn = on; const f = $('roam'); if (on) { $('owhere').append(f); f.hidden = false; } else { $('route').before(f); renderGarage(); } },
+  worldRows: () => { const I = net.room.info; for (const [id, rows, v] of [['otod', Object.entries(TODNAME), I.tod], ['owx', Object.entries(WXNAME), I.wx], ['otraf', TRAF.map((q, i) => [String(i), q[0].split(':')[0]]), String(I.traf)]]) if (rowNow[id] !== v) { rowNow[id] = v; $(id).innerHTML = segHTML(rows, v); } },
+}); crew.link = linkFlow;
+onSeg('otod', (v) => net.set({ tod: v })); onSeg('owx', (v) => net.set({ wx: v })); onSeg('otraf', (v) => net.set({ traf: +v }));
 
 renderGarage();
 setManual(store.get('sd-manual', false));
@@ -1772,11 +1677,11 @@ requestAnimationFrame(frame);
 busy('Loading the car…', 0.15);
 // canyon: mostly cars, with a lorry, bus, box truck, dolmuş and van in every dozen
 // how much of it: the slider in the settings
-function canyonTraffic() { const q = quality === 'low' ? 0 : quality === 'medium' ? 1 : 2, k = TRAF[trafK][1]; canyon.setTraffic(streetCar, Math.round([16, 24, 32][q] * Math.min(k, 2.2)), k, [44, 70, 95][q], [12, 20, 30][q]); }
+function canyonTraffic() { const q = quality === 'low' ? 0 : quality === 'medium' ? 1 : 2, k = TRAF[trafNow()][1]; canyon.setTraffic(streetCar, Math.round([16, 24, 32][q] * Math.min(k, 2.2)), k, [44, 70, 95][q], [12, 20, 30][q]); }
 modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
   if (!car) { busy('The car did not load. Reload the page and try again.'); return; }
   await setLoc('canyon');
-  renderGarage(); openPanel(false, 'drive');
+  renderGarage(); openPanel(false, 'drive'); online.invited();
   canyonTraffic();          // the traffic has its own small models; the other garage cars load when the garage is opened
 });
-window.__game = { roam, mapLoad, dirt, fx, meter, trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, warmCabin, get cockpit() { return cockpit; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, remotes, renderer, scene, setCar, setLoc, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };
+window.__game = { roam, mapLoad, dirt, fx, meter, trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, warmCabin, get cockpit() { return cockpit; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, crew, online, remotes, get remoteObs() { return remoteObs; }, putBy, pause, resume, showTab, toMenu, renderer, scene, setCar, setLoc, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };

@@ -45,11 +45,22 @@ Settings > Show frame rate açıkken sol üstte yüklü kare sayısı ve inen ve
 - Yakındaki araçlar tam model, uzaktakiler tek çizimde basit modeldir.
 - Sürücüler şeridini, sınırı ve mesafesini korur, kırmızıda durur, birleşirken ve dönerken yol verir, yavaş olanı sollar, yolda duran oyuncunun ya da park etmiş aracın çevresinden dolanır. Selektör elledir (`beam` game.js'te, tuş `#bf`, klavyede H): basılı kaldığı sürece uzunlar yanar, 50 m içinde sol şeritte önde giden yer bulunca sağa çekilir (`canyon.beam`). Kendiliğinden selektör yapılmaz.
 
+## Online
+Sunucu yok: her oda oyuncuların kendi telefonlarında yaşar. En çok 8 kişi (`MAX_PLAYERS`).
+- `net.js`: açık odaların listesi, odaya giriş, davet bağlantısının odası, kim kurucu. Oyuncular birbirini herkese açık aktarıcılardan (Nostr) bulur, sonra doğrudan bağlanır (WebRTC, `trystero.js`). Bayat kalması önemsiz veriler (konumlar) için kayıpta takılmayan ikinci bir hat açılır.
+- **Kurucu devri**: kurucu 0,4 saniyede bir herkese sıradakini söyler (puan: ekran açık mı, kare hızı, gecikme, Wi-Fi, pil). Çıkarken ya da telefonu cebe koyarken görevi hemen devreder; 1,4 saniye susarsa sıradaki kendiliğinden devralır. Geri dönen telefon aynı odaya normal oyuncu olarak girer.
+- **Davet**: `#room=<8 harf>@enlem,boylam,yer`. Oda boşalmışsa bağlantıya ilk basan aynı odayı aynı yerde yeniden açar.
+- `crew.js`: öteki oyuncular. Konum saniyede 20 kez gelir, hız ve ivmeyle şu ana taşınır; aradaki fark yumuşatılır. Herkes kendi arabasını kendisi sürer, o yüzden direksiyonda gecikme olmaz.
+- **Ortak trafik** (`roamtraffic.js`, "online"): her aracı tek telefon sürer: oyuncusu en yakın olan ya da araca az önce çarpan. Ötekiler onu yalnız ilerletir (`_ride`). Araç başına 21 bayt; yakındakiler saniyede 10, uzaktakiler 2,5-5 kez gider. Araç el değiştirirken sıra numarası artar, büyük olan geçerlidir. Sahibi giden araçları en yakındaki oyuncu devralır. Sürücüler bütün oyunculara yol verir, hepsini görür.
+- **Aynı dünya**: herkes odanın ilk başlangıç noktasını dünyanın sıfırı sayar (`Roam.open(start, …, at)`), böylece yollar, yükseklikler ve trafik ışığı saatleri birebir aynıdır. Trafik yoğunluğu, saat ve havayı kurucu belirler; herkesin kendi ayarı saklı kalır.
+- `online.js`: menüdeki Online sayfası. Odadayken menü oyunu durdurmaz.
+- Deneme için başka aktarıcı: `?relay=wss://…`
+
 ## Çıkarılanlar
-- Liman pisti (`track.js`, tur süresi, seyirciler) bu sürümde yok. Arkadaşla oynama yalnız o pistte çalıştığı için Online sekmesi de gizli; kodu (`net.js`, `trystero.js`, game.js "online" bölümü) serbest dolaşıma bağlanmak üzere duruyor.
+- Liman pisti (`track.js`, tur süresi, seyirciler) bu sürümde yok.
 
 ## Henüz yok
-- Online: arkadaşla serbest dolaşım
+- Online: bağlantı aktarıcısı (TURN). Bazı mobil ağlarda iki telefon birbirine doğrudan ulaşamıyor; o zaman "could not reach each other" yazıyor. Cloudflare hesabı açılınca `net.js` içindeki `cfg` ayarına `turnConfig` eklenecek
 - Navigasyon düğmesi (2. aşama)
 - Otopilot, gişe, benzinlik, hız kamerası; çok şeritli yolların rota modundaki kalitesi (3. aşama)
 

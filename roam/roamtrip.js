@@ -33,12 +33,13 @@ export class RoamTrip {
   // another start is filled in than the one the world was opened at
   get other() { const w = this.world, n = $('sfrom').value.trim(); return !!n && !(w && n === w.start.name); }
   show() { const v = read(), c = $('scont'); c.hidden = !v || !!this.world; if (!c.hidden) c.textContent = `Continue near ${v.near || v.name}`; }
-  async build() {
-    if (this.working || this.guest()) return false; let made = false; this.working = true; this.msg(''); document.activeElement?.blur?.();
+  // o: { start, at } in a room: the world of the room, seen from the place at
+  async build(o = null) {
+    if (this.working || (!o && this.guest())) return false; let made = false; this.working = true; this.msg(''); document.activeElement?.blur?.();
     try {
-      if (!this.pick) { const q = $('sfrom').value.trim(); this.busy(`Looking for ${q}…`, 0.01); const R = await findPlace(q); if (!R.length) throw Object.assign(new RouteError('empty', q), { say: `"${q}" was not found. Check the name or pick it from the list.` }); this.pick = R[0]; $('sfrom').value = R[0].name; }
-      const w = await Roam.open(this.pick, this.busy); this.world = w; await this.go(w); this.save(w); made = true;
-    } catch (e) { console.warn('free roam', e); this.busy(null); this.msg(e.say || reason(e), true); }
+      if (!o && !this.pick) { const q = $('sfrom').value.trim(); this.busy(`Looking for ${q}…`, 0.01); const R = await findPlace(q); if (!R.length) throw Object.assign(new RouteError('empty', q), { say: `"${q}" was not found. Check the name or pick it from the list.` }); this.pick = R[0]; $('sfrom').value = R[0].name; }
+      if (o) { this.pick = o.start; $('sfrom').value = o.start.name; } const w = await Roam.open(o ? o.start : this.pick, this.busy, o?.at); this.world = w; await this.go(w); this.save(w); made = true;
+    } catch (e) { console.warn('free roam', e); this.busy(null); this.msg(e.say || reason(e), true); if (o) this.why = e.say || reason(e); }
     this.working = false; this.show(); return made;
   }
   // where the car is now: the place to go on from next time
