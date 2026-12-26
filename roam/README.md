@@ -45,7 +45,11 @@ Settings > Show frame rate açıkken sol üstte yüklü kare sayısı ve inen ve
 - Yakındaki araçlar tam model, uzaktakiler tek çizimde basit modeldir.
 - Sürücüler şeridini, sınırı ve mesafesini korur, kırmızıda durur, birleşirken ve dönerken yol verir, yavaş olanı sollar, yolda duran oyuncunun ya da park etmiş aracın çevresinden dolanır. Arkasından yaklaşınca sol şeritteki sağa çekilir.
 
+## Çıkarılanlar
+- Liman pisti (`track.js`, tur süresi, seyirciler) bu sürümde yok. Arkadaşla oynama yalnız o pistte çalıştığı için Online sekmesi de gizli; kodu (`net.js`, `trystero.js`, game.js "online" bölümü) serbest dolaşıma bağlanmak üzere duruyor.
+
 ## Henüz yok
+- Online: arkadaşla serbest dolaşım
 - Navigasyon düğmesi (2. aşama)
 - Otopilot, gişe, benzinlik, hız kamerası; çok şeritli yolların rota modundaki kalitesi (3. aşama)
 
