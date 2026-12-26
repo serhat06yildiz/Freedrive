@@ -85,7 +85,7 @@ export function* routeSteps(cy, rt, grp, k0, s0, s1) {
   add(cy._lot(k0), M.road, false, 2);
   // ---- bridges: a deck with parapets, on piers down to whatever is below
   for (const [r0, r1] of runs((s) => rt.onBridge(s))) {
-    for (const sg of [1, -1]) cy._ribbon(k0, r0, r1, (k) => sg * cy.railK(k, sg), [[-1.5, sg * 0.75], [-1.5, sg * 0.3], [0.9, sg * 0.3], [0.9, 0], [0.2, -sg * 0.1], [0.0, -sg * 0.55]], L.concrete);
+    for (const sg of [1, -1]) for (const [a, b] of runs((s) => { const k = Math.round(s / DS); return k >= Math.round(cy.sAt(k0 + r0) / DS) && k <= Math.round(cy.sAt(k0 + r1) / DS) && !besideAt(rt, s, sg); })) cy._ribbon(k0, Math.max(a, r0), Math.min(b, r1), (k) => sg * cy.railK(k, sg), [[-1.5, sg * 0.75], [-1.5, sg * 0.3], [0.9, sg * 0.3], [0.9, 0], [0.2, -sg * 0.1], [0.0, -sg * 0.55]], L.concrete);      // (open where another road's deck lies right beside it)
     cy._ribbonVar(k0, r0, r1, (k) => [[-1.5, cy.railK(k, 1) + 0.75], [-1.5, -cy.railK(k, -1) - 0.75]], L.concrete);
     for (let r = r0; r < r1; r++) {
       const s = cy.sAt(k0 + r), b = rt.onBridge(s); if (!b || (Math.round((s - b[0]) / DS) % 14)) continue; const p = cy.at(s, 0), gy = Math.max(SEA - 8, rt.ground(p[0], p[2])), h = p[1] - 1.5 - gy; if (h < 0.7 || rt.crossings.some((c) => Math.abs(c.over - s) < 60) || rt.others.some((q) => q.meet.some((m) => m.how === 'under' && Math.abs(m.s - s) < (q.hw + 2.5) / m.sin))) continue;
@@ -197,7 +197,7 @@ function plan(cy, rt) {
   const big = P.filter((p) => p.kind === 'city' || p.kind === 'town' || p.kind === 'village');
   for (let s = 420; s < L - 1500; s += 7000) put(s, (q) => { const near = big.find((p) => p.s > q + 1200 && p.name !== rt.to.name), R = []; if (near && near.s < L - 2000) R.push([near.name, Math.max(1, Math.round((near.s - q) / 1000))]); R.push([rt.to.name, Math.max(1, Math.round((L - q) / 1000))]); roadSign(cy, _g, q, SIGN.dist(R, mot(q)), 3.6, 3.6 * (130 * R.length + 40) / 768); });
   // tight bends: red and white markers along the outside
-  out.chev = []; for (let s = 40; s < L - 40; s += 2) { const k = rt.curvature(s); if (Math.abs(k) < 1 / 62) continue; const l = out.chev[out.chev.length - 1]; if (l && s - l[0] < 13) continue; if (rt.village(s) > 0.02 || rt.inTunnel(s, 6) || rt.onBridge(s)) continue; out.chev.push([s, k > 0 ? -1 : 1]); }
+  out.chev = []; for (let s = 40; s < L - 40; s += 2) { const k = rt.curvature(s); if (Math.abs(k) < 1 / 62) continue; const l = out.chev[out.chev.length - 1]; if (l && s - l[0] < 13) continue; if (rt.village(s) > 0.02 || rt.inTunnel(s, 6) || rt.onBridge(s) || besideAt(rt, s, k > 0 ? -1 : 1)) continue; out.chev.push([s, k > 0 ? -1 : 1]); }
   return (rt._signs = out);
 }
 let _g = null;

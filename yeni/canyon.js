@@ -14,8 +14,8 @@ import { facade } from './facade.js';
 import { Stub, STUB_LEN, Interchange, warm as warmJunction } from './junction.js';
 import { warm as warmScenic, SEA, scenicWork, buildScenic, Backdrop, Sea, grit, smooth } from './scenic.js';
 import { RouteLand, landMat, STEP } from './route.js';
-import { besideAt, covered, rise, SideTraffic, streetOpen } from './sideroads.js';
-import { partedAt, peelAt } from './peel.js';
+import { besideAt, covered, deckOpen, rise, SideTraffic, streetOpen } from './sideroads.js';
+import { hug, overlaid, partedAt, peelAt } from './peel.js';
 import { StreetCars, Walkers, WALK } from './city.js';
 import { Lights } from './crossings.js';
 import { smallMap } from './routemap.js';
@@ -516,6 +516,8 @@ export class Canyon {
     const i = Math.min(n - 2, bk), th = this.th[i];
     const dx = x - this.px[i], dz = z - this.pz[i];
     const along = dx * Math.sin(th) + dz * Math.cos(th), lat = dx * Math.cos(th) - dz * Math.sin(th);
+    // past a seam (an interchange, Route._lanes) the line has stepped over: seen from the piece that lies there, not from the end of the other one
+    if (RT && RT.sk && Math.abs(along) > DS / 2) { const j = along > 0 ? i + 1 : i - 1; if (j >= 0 && j < n && this.seam(along > 0 ? i : j)) { const t = this.th[j], ex = x - this.px[j], ez = z - this.pz[j], s = this.sAt(j) + ex * Math.sin(t) + ez * Math.cos(t), c = this.sAt(Math.min(i, j)) + DS / 2; return { s: j > i ? Math.max(s, c + 0.01) : Math.min(s, c - 0.01), d: ex * Math.cos(t) - ez * Math.sin(t), k: j, dist2: best }; } }
     return { s: this.sAt(i) + along, d: lat, k: bk, dist2: best };
   }
 
@@ -658,10 +660,15 @@ export class Canyon {
     const rows = CH + 1, pos = [], uv = [], idx = [], aE = [];
     for (let r = 0; r < rows; r++) {
       const k = Math.min(this.px.length - 1, k0 + r), th = this.th[k], nx = Math.cos(th), nz = -Math.sin(th), s = this.sAt(k);
-      const L = this.lyK(k); const lot = L.lot > 0.05 ? 4 : 0; aE.push(0, L.eL + L.eR + lot, L.eL + L.eR, lot);      // metres to the left and to the right edge
+      const L = this.lyK(k); const lot = L.lot > 0.05 ? 4 : 0; const oL = L.mL ? 4 : 0, oR = L.mR ? 4 : 0; aE.push(oL, L.eL + L.eR + lot + oR, L.eL + L.eR + oL, lot + oR);      // metres to the left and to the right edge (none where another road's asphalt goes on)
       for (const d of [L.eL, -L.eR]) { pos.push(this.px[k] + nx * d, this.y[k] + 0.03, this.pz[k] + nz * d); uv.push(-d / (2 * EDGE), s / 24); }
     }
     for (let r = 0; r < rows - 1; r++) { if (this.seam(k0 + r)) continue; const a = r * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    // where the line steps over at a seam the two rows stand askew to one another: the wedge between them on the outer side
+    if (RT && RT.seams?.length) for (let r = 0; r < rows - 1; r++) if (this.seam(k0 + r)) {
+      const s = this.sAt(k0 + r) + DS / 2, q = RT.seams.reduce((a, b) => (Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a)), a = q.out ? k0 + r + 1 : k0 + r, b = q.out ? k0 + r : k0 + r + 1, w = -q.side, P = (k, d) => [this.px[k] + Math.cos(this.th[k]) * d, this.y[k] + 0.03, this.pz[k] - Math.sin(this.th[k]) * d], e = (k) => w * (w > 0 ? this.lyK(k).eL : this.lyK(k).eR), l = (this.px[a] - this.px[b]) * Math.cos(this.th[b]) - (this.pz[a] - this.pz[b]) * Math.sin(this.th[b]);
+      const V = [[P(a, 0), 0], [P(a, e(a)), e(a)], [P(b, e(b)), e(b)], [P(b, l), l]], o = pos.length / 3, up = (V[1][0][2] - V[0][0][2]) * (V[2][0][0] - V[0][0][0]) - (V[1][0][0] - V[0][0][0]) * (V[2][0][2] - V[0][0][2]) > 0; for (const [p, d] of V) { pos.push(...p); uv.push(-d / (2 * EDGE), s / 24); aE.push(4, 4); } if (up) idx.push(o, o + 1, o + 2, o, o + 2, o + 3); else idx.push(o, o + 2, o + 1, o, o + 3, o + 2);
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('aE', new THREE.Float32BufferAttribute(aE, 2)); g.setIndex(idx); g.computeVertexNormals(); this._seamless(g, k0, 2);
@@ -862,15 +869,16 @@ export class Canyon {
   // painted lines: they follow the lanes as the road widens, splits around a median or opens into the toll plaza
   _marks(k0, L) {
     const flat = (w) => [[0.045, -w / 2], [0.045, w / 2]];
-    const solid = (fn, list, pred = () => true) => { for (const [r0, r1] of this._runs(k0, (w, ly) => pred(ly))) this._ribbon(k0, r0, r1, (k) => fn(this.lyK(k)), flat(0.14), list); };
+    const sees = RT && RT.gores?.some((G) => Math.abs(G.q.s - this.sAt(k0 + CH / 2)) < G.n + 110) ? (fn, ly, k) => !overlaid(RT, this.sAt(k), fn(ly)) : () => true;      // (under the lanes of the road beside it a ramp has no paint)
+    const solid = (fn, list, pred = () => true) => { for (const [r0, r1] of this._runs(k0, (w, ly, k) => pred(ly) && sees(fn, ly, k))) this._ribbon(k0, r0, r1, (k) => fn(this.lyK(k)), flat(0.14), list); };
     const dashed = (fn, list, pred) => {
-      for (const [r0, r1] of this._runs(k0, (w, ly) => pred(ly))) for (let r = r0; r < r1; r++) if (((k0 + r) % 6 + 6) % 6 === 0) this._ribbon(k0, r, Math.min(r1, r + 2), (k) => fn(this.lyK(k)), flat(0.13), list);
+      for (const [r0, r1] of this._runs(k0, (w, ly, k) => pred(ly) && sees(fn, ly, k))) for (let r = r0; r < r1; r++) if (((k0 + r) % 6 + 6) % 6 === 0) this._ribbon(k0, r, Math.min(r1, r + 2), (k) => fn(this.lyK(k)), flat(0.13), list);
     };
     const road = (ly) => ly.p < 0.3;
     // centre: double yellow on the two-way road, opening out into yellow median edge lines on divided stretches
     for (const sg of [1, -1]) {
       solid((ly) => sg * Math.max(0.13, ly.mh - 0.25), L.yellow, (ly) => road(ly) && ly.nar < 0.6 && !(ly.uni > 0.5) && !ly.gap);
-      if (sg > 0) dashed(() => 0, L.white, (ly) => road(ly) && ly.uni > 0.5);
+      const three = (ly) => ly.nar > 0.3 && ly.nar < 0.7; if (sg > 0) dashed(() => 0, L.white, (ly) => road(ly) && ly.uni > 0.5 && !three(ly)); dashed(() => sg * 1.75, L.white, (ly) => road(ly) && ly.uni > 0.5 && three(ly));
       // coast road: white double line in the middle, yellow edge lines; the village street has no paint at all
       solid(() => sg * 0.12, L.white, (ly) => ly.nar >= 0.6 && ly.stone < 0.5 && !(ly.uni > 0.5));
       // lane lines (white, dashed) and edge lines (white, solid; dashed past a rest area entrance)
@@ -1201,7 +1209,7 @@ export class Canyon {
   }
   _cityY(x, z, L) {
     const yr = this.yRef, ly = layout(L.s, this._lyC || (this._lyC = {})), sg = L.d >= 0 ? 1 : -1, a = Math.abs(L.d), e = sg > 0 ? ly.eL : ly.eR, h = sg > 0 ? ly.rL : ly.rR, y = this.yAt(L.s), on = this._on(L, a) && (yr === undefined || Math.abs(y - yr) < 3.2), soft = on && RT.soft(L.s);
-    if (on && a <= (soft ? e : h)) return null; const st = RT.city.street(x, z, yr ?? null); if (st && st.t < 0) return st.y; const w = on ? peelAt(RT, L.s, sg) : null; if (w && w[0] > 0 && w[0] < 2.6 && a < RT.asph(L.s) + w[0] + 0.2) return y; if (soft && a < e + 2) return y + 0.12 * Math.min(1, (a - e) / 0.3); if (st) return st.y;
+    if (on && a <= (soft ? e : h)) return null; const st = RT.city.street(x, z, yr ?? null); if (st && st.t < 0) return st.q.r.sm ? hug(RT, x, z, st.y) : st.y; const w = on ? peelAt(RT, L.s, sg) : null; if (w && w[0] > 0 && w[0] < 2.6 && a < RT.asph(L.s) + w[0] + 0.2) return y; if (soft && a < e + 2) return y + 0.12 * Math.min(1, (a - e) / 0.3); if (st) return st.y;
     if (yr === undefined && this._on(L, a) && a <= h) return null; return RT.ground(x, z, 2) + 0.03;
   }
   _cityWall(cx, cz, r, L) {
@@ -1212,10 +1220,10 @@ export class Canyon {
       // up in the town beside an open underpass: the parapet; on top of its roof: the edge of it
       if (RT.snk && yr !== undefined && this._on(L) && yr > this.yAt(L.s) + 3.2 && a < h + 1.2 + r && !(st && st.t < 0.5) && RT.depth(L.s) > 1) { const t = RT.inTunnel(L.s); if (!t) { const e = a < h - 2 && RT.under.find((q) => L.s > q[0] - 7 && L.s < q[1] + 7); if (!e) return [X, Z, h + 1.2 + r - a]; const f = L.s < e[0] ? 1 : -1; return [Math.sin(th) * f, Math.cos(th) * f, (f > 0 ? e[0] - L.s : L.s - e[1]) + r]; } const g = Math.min(L.s - t[0], t[1] - L.s); if (g < r + 0.9 && a < h) { const f = L.s - t[0] < t[1] - L.s ? 1 : -1; return [Math.sin(th) * f, Math.cos(th) * f, r + 0.9 - g]; } }
       if (st && st.q.ra > 0.8 && st.t > -r - 0.5) { const R = st.q.r, g = Math.sign(st.lat) || 1, w = R.hw + (R.ramp || R.cls === 'trunk' ? 0.5 : WALK), o = Math.abs(st.lat) + r - w; if (o > 0 && o < r + 0.8 && !covered(RT, cx + st.q.cs * g * (r + 0.4), cz - st.q.sn * g * (r + 0.4), st.y, st.q.id, false, 1.1, 1.3)) return [-st.q.cs * g, st.q.sn * g, o]; }
-      if (st && st.q.br) { const o = Math.abs(st.lat) + r - (st.q.w - 0.35), g = Math.sign(st.lat); if (o > 0 && o < r + 0.8) return [-st.q.cs * g, st.q.sn * g, o]; } else if (st && st.q.r.city && st.t > 0.5) { const g = Math.sign(st.lat), i = Math.floor(st.q.i + st.al / 8), f = C.fence(st.q.r, i, g); if (f) { const a0 = st.q.r.hw + WALK + 0.35, a1 = a0 + (f === 2 ? 0.24 : 0.85), q = Math.abs(st.lat); if (q < (a0 + a1) / 2) { if (q + r > a0) return [-st.q.cs * g, st.q.sn * g, q + r - a0]; } else if (q - r < a1) return [st.q.cs * g, -st.q.sn * g, a1 - q + r]; } } return null; }
-    if (b) return b; for (const o of RT.noses || []) { if (Math.abs(o.s - L.s) > 14 || o.sg !== sg) continue; const f = (L.s - o.s) * o.q, w = a - o.d; if (f < 0 || f > 10.2) continue; const t = 0.42 + r - Math.abs(w); if (t > 0) { if (f < 1) return [-Math.sin(th) * o.q, -Math.cos(th) * o.q, Math.min(0.5, f + 0.2)]; const g = w >= 0 ? 1 : -1; return [X * g, Z * g, t]; } }
+      if (st && st.q.br) { const o = Math.abs(st.lat) + r - (st.q.w - 0.35), g = Math.sign(st.lat); if (o > 0 && o < r + 0.8 && !deckOpen(RT, st.q.r, st.q.i + st.al / 8, g)) return [-st.q.cs * g, st.q.sn * g, o]; } else if (st && st.q.r.city && st.t > 0.5) { const g = Math.sign(st.lat), i = Math.floor(st.q.i + st.al / 8), f = C.fence(st.q.r, i, g); if (f) { const a0 = st.q.r.hw + WALK + 0.35, a1 = a0 + (f === 2 ? 0.24 : 0.85), q = Math.abs(st.lat); if (q < (a0 + a1) / 2) { if (q + r > a0) return [-st.q.cs * g, st.q.sn * g, q + r - a0]; } else if (q - r < a1) return [st.q.cs * g, -st.q.sn * g, a1 - q + r]; } } return null; }
+    if (b) return b; for (const o of RT.noses || []) { if (Math.abs(o.s - L.s) > 14 || o.sg !== sg) continue; const f = (L.s - o.s) * o.q, w = a - o.d; if (f < 0 || f > (o.deck ? 1.5 : 10.2)) continue; const t = 0.42 + r - Math.abs(w); if (t > 0) { if (f < 1) return [-Math.sin(th) * o.q, -Math.cos(th) * o.q, Math.min(0.5, f + 0.2)]; const g = w >= 0 ? 1 : -1; return [X * g, Z * g, t]; } }
     const free = RT.soft(L.s) || streetOpen(RT, L.s, sg) || besideAt(RT, L.s, sg) > 1; if (free && RT.upS && rise(RT, L.s) > 0.8 && besideAt(RT, L.s, sg) < 2) { const o = a + r - (sg > 0 ? ly.eL : ly.eR) - WALK; if (o > 0 && o < r + 1 && !covered(RT, cx + X * (r + 0.4), cz + Z * (r + 0.4), this.yAt(L.s), -1, true, 1.1, 1.3)) return [-X, -Z, o]; }
-    if (!free && a > h) return h + r - a > 0 ? [X, Z, h + r - a] : null; if (!free) return undefined;
+    if (!free && a > h) { if (h + r - a <= 0) return null; const st = C.street(cx, cz, yr ?? null, 4.6); return st && st.q.r.peel && st.t < -0.8 ? null : [X, Z, h + r - a]; } if (!free) return undefined;
     if (ly.mh > 0.55 && ly.p < 0.25 && !ly.gap) { const o = 0.45 + r - a; if (o > 0) return [X, Z, o]; } return null;
   }
   // off the route? what street one is on, and which way it is back
