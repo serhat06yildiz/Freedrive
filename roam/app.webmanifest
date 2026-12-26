@@ -1,0 +1,15 @@
+{
+ "name": "Driveatlas",
+ "short_name": "Driveatlas",
+ "description": "Pick any two places and drive the real road between them.",
+ "lang": "en",
+ "start_url": "./",
+ "scope": "./",
+ "display": "fullscreen",
+ "background_color": "#10263a",
+ "theme_color": "#10263a",
+ "icons": [
+  { "src": "./icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+  { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }
+ ]
+}
