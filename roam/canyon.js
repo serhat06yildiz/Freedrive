@@ -17,6 +17,7 @@ import { RouteLand, landMat, STEP } from './route.js';
 import { besideAt, covered, deckOpen, rise, SideTraffic, streetOpen } from './sideroads.js';
 import { hug, overlaid, partedAt, peelAt } from './peel.js';
 import { StreetCars, Walkers, WALK } from './city.js';
+import { GuideSigns } from './guidesigns.js';
 import { Lights } from './crossings.js';
 import { smallMap } from './routemap.js';
 import { routeSteps, routeWarm } from './routeside.js';
@@ -1042,7 +1043,7 @@ export class Canyon {
 
   // ------------------------------------------------------------ per frame
   update(x, z, dt, me) {
-    this._lastX = x; this._lastZ = z; if (RT && RT.roam) RT.update(x, z, dt, this.sliceMs ?? 3);
+    this._lastX = x; this._lastZ = z; if (RT && RT.roam) { RT.update(x, z, dt, this.sliceMs ?? 3); this.guide?.update(x, z, dt, Math.hypot(...RT.v) < 3 && !RT.job ? 6 : 1.5); }
     const L = this.locate(x, z);
     if (L.dist2 > 900) { const G = this.locate(x, z, -1); this.ni = G.k; } else this.ni = L.k;
     let s = this.sAt(this.ni);
@@ -1188,11 +1189,11 @@ export class Canyon {
   // rt: a Route, a Roam (free roam: no road of its own; it lies far away, so that nothing ever is on it), or null for the endless road
   setRoute(rt, s = 24) {
     this._finish(); for (const [ci, g] of [...this.chunks]) this._freeChunk(ci, g);
-    for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land', 'far2', 'cars', 'walkers', 'lights']) { this[k]?.dispose(); this[k] = null; } this.off = null; this.yRef = undefined;
+    for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land', 'far2', 'cars', 'walkers', 'lights', 'guide']) { this[k]?.dispose(); this[k] = null; } this.off = null; this.yRef = undefined;
     RT = this.route = rt; FCACHE = new Map(); RCACHE.clear(); MCACHE.clear(); SCACHE = new Map(); FCH.clear(); this._lyc = null; this._ub = null; this.startS = s; this.started = false; if (rt && !rt.roam) { const p = rt.pos(s), dx = Math.round(p[0] / STEP) * STEP, dz = Math.round(p[1] / STEP) * STEP; if (dx || dz) rt.shift(dx, dz); } this._meS = undefined;
     if (rt && rt.roam) {
       const n = 8; this.k0 = 0; this.px = new Array(n).fill(FAR); this.pz = Array.from({ length: n }, (_, k) => FAR + k * DS); this.th = new Array(n).fill(0); this.y = new Array(n).fill(SEA); this.kap = new Array(n).fill(0); this.land = new RouteLand(this, rt); const k = this.opt.dens ?? 1;
-      this.cars = new StreetCars(this, rt, { park: Math.round(4 + 10 * k), move: Math.round(3 + 5 * k) }); this.walkers = new Walkers(this, rt, Math.round(5 + 11 * k)); this.off = { t: 0, name: '', guide: null, way: null, edge: 0 };
+      this.cars = new StreetCars(this, rt, { park: Math.round(4 + 10 * k), move: Math.round(3 + 5 * k) }); this.walkers = new Walkers(this, rt, Math.round(5 + 11 * k)); this.off = { t: 0, name: '', guide: null, way: null, edge: 0 }; this.guide = new GuideSigns(this, rt);
     } else if (rt) {
       const E = 600, n = Math.round(rt.len / DS) + 1; this.k0 = E; for (const a of ['px', 'pz', 'th', 'y', 'kap']) this[a] = new Array(n + 2 * E);
       for (let k = 0; k < n + 2 * E; k++) { const s = (k - E) * DS, p = rt.pos(s); this.px[k] = p[0]; this.pz[k] = p[1]; this.th[k] = rt.heading(s); this.y[k] = rt.elev(s); this.kap[k] = rt.curvature(s); }

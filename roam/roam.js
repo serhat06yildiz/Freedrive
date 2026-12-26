@@ -151,12 +151,12 @@ export class Roam {
   }
   // out of the tile: lines, names, houses, businesses
   *_read(T) {
-    const lines = [], O = T.raw = { names: [], buildings: [], pois: [], biz: [], sights: [] }, x = T.i, y = T.j, pl = this.pl, buf = T.buf; T.buf = null; T.R = []; if (!buf) return; let n = 0;
+    const lines = [], O = T.raw = { names: [], buildings: [], pois: [], biz: [], sights: [] }, x = T.i, y = T.j, pl = this.pl, buf = T.buf; T.buf = null; T.R = []; T.refs = []; if (!buf) return; let n = 0;
     const GN = 128, gc = document.createElement('canvas'); gc.width = gc.height = GN; const gg = gc.getContext('2d', { willReadFrequently: true }); gg.fillStyle = '#000'; gg.fillRect(0, 0, GN, GN); gg.globalCompositeOperation = 'lighter';
     for (const f of walkTile(buf, ['transportation', 'transportation_name', 'building', 'poi', 'park', 'landcover', 'landuse'])) {
       if (++n % 40 === 0) yield 'tile'; const E = f.extent, p = f.props, ll = ([a, b]) => [unX(x + a / E, Z), unY(y + b / E, Z)], fix = (q) => { const w = pl.to(ll(q)); return [-w[0], w[1]]; }, g = f.rings[0]?.[0], own = g && g[0] >= 0 && g[0] < E && g[1] >= 0 && g[1] < E, nm = p['name:latin'] || p.name || '';
       if (f.name === 'transportation') { if (f.type === 2 && STREETS.has(p.class) && !(p.class === 'service' && p.service) && p.access !== false) for (const r of f.rings) for (const part of clipLine(r, E)) lines.push({ cls: p.class, ramp: !!p.ramp, one: p.oneway === 1, back: p.oneway === -1, br: p.brunnel === 'bridge', tun: p.brunnel === 'tunnel', lay: p.layer || 0, line: part.map(ll) }); }
-      else if (f.name === 'transportation_name') { if (nm && f.type === 2) for (const r of f.rings) O.names.push({ name: nm, line: r.map(fix) }); }
+      else if (f.name === 'transportation_name') { if (f.type !== 2) continue; if (nm) for (const r of f.rings) O.names.push({ name: nm, line: r.map(fix) }); if (p.ref) for (const r of f.rings) T.refs.push({ ref: String(p.ref), line: r.map(fix) }); }
       else if (f.name === 'poi') {
         if (!own) continue; const kd = p.class === 'place_of_worship' ? (/muslim|mosque/.test(p.subclass) ? 'cami' : /christian|church/.test(p.subclass) ? 'kilise' : /buddh|shinto|hindu|jew|sikh|tao/.test(p.subclass) ? null : 'ibadet') : p.class === 'school' || p.class === 'college' ? 'okul' : p.class === 'hospital' ? 'hastane' : p.subclass === 'mall' || p.subclass === 'department_store' ? 'avm' : p.subclass === 'supermarket' ? 'market' : p.class === 'shop' || p.class === 'clothing_store' ? 'dukkan' : null, [X, Y] = fix(g);
         if (kd) O.pois.push({ kind: kd, name: nm, x: X, z: Y }); const sk = sightOf(p, nm); if (sk) O.sights.push({ kind: sk, name: nm, x: X, z: Y }); const c = tradeOf(p.class, p.subclass), t = c && tidy(nm); if (t && t.length > 1) O.biz.push({ c, name: t, x: X, z: Y, rank: p.rank || 99 });
@@ -182,8 +182,10 @@ export class Roam {
     for (let i = Math.floor(TX(A[0], Z)); i <= Math.floor(TX(B[0], Z)) && r === 2; i++) for (let j = Math.floor(TY(B[1], Z)); j <= Math.floor(TY(A[1], Z)); j++) { const T = this.T.get(i + '/' + j); if (!T || T.s < 4) { r = 1; break; } }
     if (r === 1) for (let i = Math.floor(TX(A[0], 12)); i <= Math.floor(TX(B[0], 12)); i++) for (let j = Math.floor(TY(B[1], 12)); j <= Math.floor(TY(A[1], 12)); j++) if (!this.land.T.has(i + '/' + j) || !this.map.T.has(i + '/' + j)) return 0; return r;
   }
+  count(b) { load.bytes += b ? b.byteLength : 0; load.tiles++; }
+  squareAt(lon, lat) { return this.T.get(Math.floor(TX(lon, Z)) + '/' + Math.floor(TY(lat, Z))); }
   // nothing is there yet where the car stands
-  get hold() { const [lon, lat] = this.pl.from([-this.at[0], this.at[1]]), T = this.T.get(Math.floor(TX(lon, Z)) + '/' + Math.floor(TY(lat, Z))); return !T || T.s < 4; }
+  get hold() { const T = this.squareAt(...this.pl.from([-this.at[0], this.at[1]])); return !T || T.s < 4; }
 
   // ---------------------------------------------------------------- picture by picture. x, z: the car
   update(x, z, dt, ms) {
