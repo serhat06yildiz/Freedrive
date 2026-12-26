@@ -18,7 +18,7 @@ const put = (M, k, v) => { const l = M.get(k); if (l) l.push(v); else M.set(k, [
 function soften(A, r) { const n = A.length, B = new Float64Array(n); for (let i = 0; i < n; i++) { const q = Math.min(r, i, n - 1 - i); let s = 0, w = 0; for (let k = -q; k <= q; k++) { const e = q + 1 - Math.abs(k); s += A[i + k] * e; w += e; } B[i] = s / w; } return B; }
 
 // lines: [{ cls, ramp, one, back, br, tun, lay, line: [[lon, lat], ...] }]
-export function* layRoads(rt, lines) {
+export function* layRoads(rt, lines, told = []) {
   const S = []; let work = 0;
   for (const r of lines) {
     const P = []; for (const l of r.back ? r.line.slice().reverse() : r.line) { const p = rt.toWorld(l), q = P[P.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.05) P.push(p); }
@@ -40,7 +40,38 @@ export function* layRoads(rt, lines) {
     const P = [], F = []; for (const [m, flip] of chain) { const s = S[m], Q = flip ? s.P.slice().reverse() : s.P; for (let i = P.length ? 1 : 0; i < Q.length; i++) { if (P.length) F.push(s); P.push(Q[i]); } }
     const r = road(S[n], P, F); if (r) { r.P = new Float64Array(P.length * 2); P.forEach((p, i) => { r.P[i * 2] = p[0] + rt.ox; r.P[i * 2 + 1] = p[1] + rt.oz; }); out.push(r); } if (++work % 60 === 0) yield 'roads';
   }
-  return out;
+  yield* widen(rt, out, told); return out;
+}
+
+// ---------------------------------------------------------------- how many lanes, and so how wide
+// The tiles only say what class a road is. How many lanes it has was counted by someone for the map (told: roamopen.js, lanes) or else is a guess: the two halves of a
+// divided road lie as far apart as they need to. r: gets nl (lanes of a one-way road), nb ([lanes there, lanes back] of another), lw (metres a lane), v ([km/h there, back])
+const LANE = { motorway: [3.5, 1.35], trunk: [3.5, 0.9], primary: [3.25, 0.45], secondary: [3.25, 0.4], tertiary: [3.1, 0.35] };
+// the middle of lane k (0: the outer one) for who drives along r in direction dir: metres to his left of the middle of the road
+export function laneOf(r, k = 0, dir = 1) {
+  const w = r.lw || 3.5; if (r.one) return r.nl > 1 ? w * (((k | 0) % r.nl) - (r.nl - 1) / 2) : 0; if (!r.nb) return -Math.min(1.75, r.hw * 0.43); const n = r.nb[dir > 0 ? 0 : 1]; return (r.nb[0] - r.nb[1]) * w / 2 * dir - w * (n - 0.5 - ((k | 0) % n));
+}
+function* widen(rt, R, told) {
+  const C = 40, M = R.filter((r) => LANE[r.cls]); if (!M.length) return; let n = 0, x0 = 1e18, x1 = -1e18, z0 = 1e18, z1 = -1e18; for (const r of M) { x0 = Math.min(x0, r.bb[0]); x1 = Math.max(x1, r.bb[1]); z0 = Math.min(z0, r.bb[2]); z1 = Math.max(z1, r.bb[3]); }
+  // the counted roads that pass here
+  const T = new Map(); for (const t of told) { const L = t[7]; let p = rt.toWorld([L[0], L[1]]); if (++n % 60 === 0) yield 'lanes'; for (let i = 2; i < L.length; i += 2) { const q = rt.toWorld([L[i], L[i + 1]]); if (Math.max(p[0], q[0]) > x0 - 20 && Math.min(p[0], q[0]) < x1 + 20 && Math.max(p[1], q[1]) > z0 - 20 && Math.min(p[1], q[1]) < z1 + 20) { const s = { t, a: p, b: q, h: Math.atan2(q[0] - p[0], q[1] - p[1]) }; for (let u = Math.floor((Math.min(p[0], q[0]) - 8) / C); u <= Math.floor((Math.max(p[0], q[0]) + 8) / C); u++) for (let v = Math.floor((Math.min(p[1], q[1]) - 8) / C); v <= Math.floor((Math.max(p[1], q[1]) + 8) / C); v++) put(T, u * 100003 + v, s); } p = q; } }
+  const G = new Map(); for (const r of R) { for (let i = 0; i < r.x.length; i++) put(G, cellOf(r.x[i], r.z[i], C), [r, i]); if (++n % 60 === 0) yield 'lanes'; } const mid = (A, f = 0.5) => A.sort((a, b) => a - b)[Math.floor(A.length * f)];
+  for (const r of M) {
+    if (++n % 4 === 0) yield 'lanes'; const N = r.x.length, st = Math.max(1, Math.floor(N / 50)), votes = [], opp = [], room = []; let seen = 0;
+    for (let i = Math.min(1, N - 1); i < N; i += st) {
+      const x = r.x[i], z = r.z[i], th = r.th[i], c = Math.cos(th), s = Math.sin(th); seen++; let b = null, bd = 7; for (const q of T.get(cellOf(x, z, C)) || []) { let a = Math.abs(wrapA(q.h - th)), back = a > Math.PI / 2; if (back) a = Math.PI - a; if (a > 0.45 || (back && (r.one || q.t[2]))) continue; const ux = q.b[0] - q.a[0], uz = q.b[1] - q.a[1], t = Math.min(1, Math.max(0, ((x - q.a[0]) * ux + (z - q.a[1]) * uz) / (ux * ux + uz * uz || 1))), d = Math.hypot(q.a[0] + ux * t - x, q.a[1] + uz * t - z) + (q.t[0] === r.cls ? 0 : 2.5) + (!!q.t[1] === r.ramp ? 0 : 4); if (d < bd) { bd = d; b = [q.t, back]; } } if (b) votes.push(b);
+      // what runs beside it: the other half of the road, and whatever else it must not grow into
+      let o = 1e9, w = 1e9; const cx = Math.floor(x / C), cz = Math.floor(z / C); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const [q, j] of G.get((cx + u) * 100003 + cz + v) || []) { if (q === r) continue; const dx = q.x[j] - x, dz = q.z[j] - z; if (Math.abs(dx * s + dz * c) > 5) continue; const d = Math.abs(dx * c - dz * s), k = Math.cos(q.th[j] - th); if (d < 3 || d > 48 || Math.abs(k) < 0.94) continue; if (r.one && q.one && k < 0 && LANE[q.cls] && !q.ramp && !r.ramp) o = Math.min(o, d); else w = Math.min(w, d - q.hw - 0.4); } if (o < 1e9) opp.push(o); if (w < 1e9) room.push(w);
+    }
+    const D = opp.length > seen * 0.4 ? mid(opp) : 0, side = room.length > seen * 0.3 ? mid(room, 0.3) : 1e9, most = Math.min(side, D ? (D - 1) / 2 : 1e9), L = LANE[r.cls]; let a = 0, b = 0, sure = false;
+    if (votes.length > seen * 0.35) {
+      const A = votes.filter(([t]) => t[3]); if (A.length > votes.length * 0.4) { a = mid(A.map(([t, k]) => (k ? t[4] || t[3] : t[3]))); b = r.one ? 0 : mid(A.map(([t, k]) => (k ? t[3] : t[4] || t[3]))); sure = true; } const V = [0, 1].map((e) => { const h = new Map(); for (const [t, k] of votes) { const v = r.one ? t[5] : t[k ? 6 - e : 5 + e]; if (v) h.set(v, (h.get(v) || 0) + 1); } let o = 0, m = 0; for (const [v, q] of h) if (q > m) { m = q; o = v; } return m > votes.length * 0.4 ? o : 0; }); if (V[0] || V[1]) r.v = V;
+    }
+    if (!sure && r.one && !r.ramp && D) {      // nobody has counted: as many as fit between the two middles, but no more than such a road has
+      const i = N >> 1, town = rt.cover(r.x[i], r.z[i])[2] > 0.4, fit = Math.floor((D - 1.2) / 3.25); a = Math.max(1, Math.min(r.cls === 'motorway' ? 4 : town && (r.cls === 'trunk' || r.cls === 'primary' || (r.cls === 'secondary' && D > 11.5)) ? 3 : 2, fit)); }
+    if (!a) continue; a = Math.min(6, a); b = Math.min(6, b); const all = a + b; if (!r.one && all < 3) continue; let w = r.ramp ? 3.6 : L[0], e = r.ramp ? 0.7 : L[1], hw = all * w / 2 + e; if (hw > most) { hw = Math.max(most, Math.min(HW(r), all * 1.35)); w = Math.min(w, (hw - Math.min(e, 0.35)) * 2 / all); }
+    if (w < 2.6) continue; r.hw = Math.max(hw, r.one && all === 1 ? 2.6 : 0); r.lw = w; if (r.one) r.nl = a; else r.nb = [a, b];
+  }
 }
 function road(s, P, F) {
   const m = P.length, cum = new Float64Array(m); for (let i = 1; i < m; i++) cum[i] = cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);

@@ -15,6 +15,7 @@ import { claim, landmark, landMats } from './landmarks.js';
 import { Crossings } from './crossings.js';
 import { scenicMats } from './scenic.js';
 import { place, roadside, Sheet, sheetMat } from './signs.js';
+import { laneOf } from './roads.js';
 
 const ST = 8, G = 24, hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
@@ -236,8 +237,10 @@ export class City {
             else { const q = [[hw - 0.05, 0, 0.36], [hw + 0.9, -0.03, 0.42], [hw + 2.6, -0.5, 0.36]].slice(0, free((f0 + f1) / 2, sg * (hw + 3)) ? 3 : 2).map(([d, h, s]) => [d * sg, h, s]); if (sg < 0) q.reverse(); strip('dirt', r, f0, f1, q); } a = -1; } }
       }
       if (br) strip('concrete', r, i, i + 1, [[-hw - 0.7, -1.3], [hw + 0.7, -1.3]]);
-      if (!r.one && !r.ramp && hw > 3.9 && i % 2 === 0 && free(i + 0.3, 0)) strip('white', r, i, i + 0.45, [[-0.07, up + 0.02], [0.07, up + 0.02]]);
-      if (r.one && (!r.ramp || r.nl > 1) && hw > 3.9 && i % 2 === 0) for (const d of r.nl > 1 ? Array.from({ length: r.nl - 1 }, (_, k) => 3.5 * (k + 1) - 1.75 * r.nl) : hw > 4.6 ? [-hw / 3, hw / 3] : [0]) if (Z ? zAt(i)[0] > -2.2 && freeO(i + 0.3, d) : free(i + 0.3, d)) strip('white', r, i, i + 0.45, [[d - 0.07, up + 0.02], [d + 0.07, up + 0.02]], null, H);
+      if (r.nb && free(i + 0.3, 0)) {      // more than one lane each way: two lines in the middle, broken ones between the lanes
+        const m = (r.nb[0] - r.nb[1]) * r.lw / 2; for (const e of [-0.13, 0.13]) strip('white', r, i, i + 1, [[m + e - 0.06, up + 0.02], [m + e + 0.06, up + 0.02]]); if (i % 2 === 0) for (const [n, sg] of [[r.nb[0], -1], [r.nb[1], 1]]) for (let k = 1; k < n; k++) { const d = m + sg * k * r.lw; if (free(i + 0.3, d)) strip('white', r, i, i + 0.45, [[d - 0.07, up + 0.02], [d + 0.07, up + 0.02]]); }
+      } else if (!r.one && !r.ramp && hw > 3.9 && i % 2 === 0 && free(i + 0.3, 0)) strip('white', r, i, i + 0.45, [[-0.07, up + 0.02], [0.07, up + 0.02]]);
+      if (r.one && (!r.ramp || r.nl > 1) && hw > 3.9 && i % 2 === 0) for (const d of r.nl > 1 ? Array.from({ length: r.nl - 1 }, (_, k) => (r.lw || 3.5) * (k + 1 - r.nl / 2)) : hw > 4.6 ? [-hw / 3, hw / 3] : [0]) if (Z ? zAt(i)[0] > -2.2 && freeO(i + 0.3, d) : free(i + 0.3, d)) strip('white', r, i, i + 0.45, [[d - 0.07, up + 0.02], [d + 0.07, up + 0.02]], null, H);
       if (r.nl || r.cls === 'trunk' || r.cls === 'motorway') { if (Z) { const G = Z[0], sr = -G.sg * (Math.cos(r.th[i] - rt.heading(Z[2].s)) > 0 ? 1 : -1); for (const sg of [1, -1]) for (let k = 0; k < 4; k++) { const [u, s] = zAt(i + (k + 0.5) / 4), g = sg === sr ? goreAt(rt, s, G.sg) : null, over = g !== null && g < 0, w = over ? 0.14 : 0.08; if (u < -2.2 || (over && k > 1) || !(over || g !== null ? freeO(i + (k + 0.5) / 4, sg * (hw - 0.3)) : free(i + (k + 0.5) / 4, sg * (hw + 0.4)))) continue; strip('white', r, i + k / 4, i + (k + 1) / 4, [[sg * (hw - 0.45) - w, up + 0.02], [sg * (hw - 0.45) + w, up + 0.02]], null, H); } }      // broken along the opening, whole again from the tip of the wedge on
         else for (const sg of [1, -1]) if (free(i + 0.5, sg * (hw - 0.3)) && free(i + 0.5, sg * (hw + 0.4))) strip('white', r, i, i + 1, [[sg * (hw - 0.45) - 0.08, up + 0.02], [sg * (hw - 0.45) + 0.08, up + 0.02]]); if (r.bar && r.one && !br && !free(i + 0.5, hw + 2.4)) strip('concrete', r, i, i + 1, [[hw - 0.07, 0.03], [hw + 0.05, 0.28], [hw + 0.24, 0.82], [hw + 0.46, 0.82], [hw + 0.65, 0.28], [hw + 0.77, 0.03]]); }
       // a zebra crossing before a junction, where the map says nothing of crossings
@@ -321,7 +324,7 @@ export class StreetCars {
   _drive(c, dt, me) {
     const rt = this.rt, city = rt.city;
     if (!c.r || Math.hypot(c.x - me.x, c.z - me.z) > 230) { c.r = c.main = null; for (let k = 0; k < 5 && !c.r; k++) { const a = Math.random() * 6.283, d = 110 + Math.random() * 90, st = city.street(me.x + Math.sin(a) * d, me.z + Math.cos(a) * d, null, 12); if (!st || !st.q || st.q.r.ramp || st.q.r.cls === 'service' || st.q.r.x.length < 6) continue; c.r = st.q.r; c.f = st.q.i; c.dir = c.r.one || Math.random() < 0.5 ? 1 : -1; c.v = 6; } if (!c.r) { c.o.root.visible = false; c.x = 1e9; for (const q of c.col) q.x = 1e9; return; } }
-    const r = c.r, n = r.x.length, lane = (R) => (R.one ? (R.nl > 1 ? 3.5 * (c.k % R.nl) - 1.75 * (R.nl - 1) : 0) : -Math.min(1.75, R.hw * 0.42)); if (c.main) { this._main(c, dt, me); return; } let want = r.cls === 'minor' ? 7.5 : r.cls === 'trunk' ? 17 : 12;
+    const r = c.r, n = r.x.length, lane = (R) => laneOf(R, c.k, c.dir); if (c.main) { this._main(c, dt, me); return; } let want = r.cls === 'minor' ? 7.5 : r.cls === 'trunk' ? 17 : 12;
     // slower into corners and for whoever is in front
     const sx = Math.sin(c.psi || 0), sz = Math.cos(c.psi || 0), ahead = (x, z, w) => { const dx = x - c.x, dz = z - c.z, f = dx * sx + dz * sz, l = Math.abs(dx * sz - dz * sx); if (f > 0 && f < 17 && l < w) want = Math.min(want, Math.max(0, (f - 6.2) * 0.9)); }; // the route has the right of way: wait at its edge while the player comes, and once on it get across; nobody waits for ever
     const own = (f) => { const i = Math.max(0, Math.min(n - 1, Math.round(f))), o = rt.ownAt2(r.x[i], r.z[i]); return o && Math.abs(o.lat) < rt.half(o.s, o.lat) + 0.4 && Math.abs(rt.elev(o.s) - r.y[i]) < 2.5 ? o : null; }, onIt = c.x < 1e8 && own(c.f), pd = Math.hypot(c.x - me.x, c.z - me.z);

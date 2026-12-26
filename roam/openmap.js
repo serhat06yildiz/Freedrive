@@ -4,7 +4,8 @@
 //   GlobalBuildingAtlas    how high each building is, estimated from satellite pictures (TU Munich, CC BY-NC: for a free game)
 // All of it is a bonus. Whatever does not arrive in time is left out, and the town is made from the map tiles alone, as before.
 import { readTile } from './mvt.js';
-import { TX, TY, unX, unY, STORE } from './route-data.js';
+import { TX, TY, unX, unY, STORE } from './geo.js';
+import { readTag } from './limits.js';
 
 const CATALOG = 'https://stac.overturemaps.org/catalog.json', ARCHIVE = (rel, theme) => `https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/${rel}/${theme}.pmtiles`;
 const HEIGHTS = 'https://data.source.coop/tge-labs/globalbuildingatlas-lod1/', OWN = 'https://freedrive.invalid/open1/', Z = 14, MAXGROUPS = 14;
@@ -93,6 +94,36 @@ async function heights(W, H, live, onStep) {
     for (const t of ts) if (--t.wait === 0) { H.set(t.x + '/' + t.y, t.L); if (c) c.put(OWN + `h/${t.x}/${t.y}`, new Response(JSON.stringify(t.L))).catch(() => {}); }
   });
 }
+
+// ---------------------------------------------------------------- free roam: one square after the other (roamopen.js)
+export const square = buildings;
+const GROUPS = new Map();      // a group is much larger than a square: the squares next to it need the same one
+function group(T, g) {
+  const k = T.url + g.a; let p = GROUPS.get(k); if (p) return p;
+  p = rows(T, g).then((R) => { const o = new Float64Array(R.length * 5); let n = 0; for (const r of R) { const b = r.bbox, h = +r.height; if (!b || !(h > 0) || h > 400) continue; o[n] = b.xmin; o[n + 1] = b.ymin; o[n + 2] = b.xmax; o[n + 3] = b.ymax; o[n + 4] = h; n += 5; } return o.subarray(0, n); });
+  GROUPS.set(k, p); p.catch(() => GROUPS.delete(k)); if (GROUPS.size > 10) GROUPS.delete(GROUPS.keys().next().value); return p;
+}
+// how high: [west, north, east, south, metres, ...] in 4096ths of the square, as heights() keeps them
+export const rise = (x, y) => kept(`h/${x}/${y}`, async () => {
+  const w = unX(x, Z), e = unX(x + 1, Z), n = unY(y, Z), s = unY(y + 1, Z), T = await table(Math.floor((w + e) / 10) * 5, Math.floor((n + s) / 10) * 5), G = T.G.filter((g) => g.box[0] < e && g.box[2] > w && g.box[1] < n && g.box[3] > s), L = []; if (G.length > 9) throw new Error('scattered');
+  await pool(G, 2, async (g) => { const R = await group(T, g); for (let i = 0; i < R.length; i += 5) { const cx = (R[i] + R[i + 2]) / 2, cy = (R[i + 1] + R[i + 3]) / 2; if (cx < w || cx >= e || cy >= n || cy < s) continue; L.push(Math.round((TX(R[i], Z) - x) * 4096), Math.round((TY(R[i + 3], Z) - y) * 4096), Math.round((TX(R[i + 2], Z) - x) * 4096), Math.round((TY(R[i + 1], Z) - y) * 4096), +R[i + 4].toFixed(1)); } }); return L;
+});
+// The main roads of a tile of zoom 12 with their lanes counted or their limit signed (as route-data.js, fetchLanes, does it for a route):
+// [[class, ramp, one-way, lanes there, lanes back, km/h there, km/h back (-1: none), [lon, lat, ...]], ...]
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+export const lanes = (x, y) => kept(`l/${x}/${y}`, async () => {
+  const box = [unY(y + 1, 12), unX(x, 12), unY(y, 12), unX(x + 1, 12)].map((v) => v.toFixed(5)).join(), q = `[out:json][timeout:25];way(${box})[highway~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$"](if:is_tag("lanes")||is_tag("maxspeed"));out tags geom qt;`; let ask = q, err = null;
+  for (const url of [...OVERPASS, ...OVERPASS]) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
+    try {
+      const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: ask }), signal: c.signal }); if (r.status === 400) ask = q.replace(/\(if:.*?\)\);out/, '[lanes];out'); if (!r.ok) throw new Error('HTTP ' + r.status); const d = await r.json(); if (!Array.isArray(d.elements) || (d.remark && !d.elements.length)) throw new Error('no answer'); const out = [];
+      for (const e of d.elements) {
+        const g = e.tags || {}, n = parseInt(g.lanes, 10), ok = n > 0 && n < 13, vf = readTag(g['maxspeed:forward'] || g.maxspeed), vb = readTag(g['maxspeed:backward'] || g.maxspeed); if (!(ok || vf || vb) || !e.geometry || e.geometry.length < 2) continue; const one = g.oneway === 'yes' || g.oneway === '1' || g.oneway === '-1' || g.highway === 'motorway' || g.junction === 'roundabout' || g.junction === 'circular', v = (u) => (u === Infinity ? -1 : Math.round(u || 0));
+        const L = g.oneway === '-1' ? e.geometry.slice().reverse() : e.geometry, a = parseInt(g['lanes:forward'], 10), b = parseInt(g['lanes:backward'], 10); out.push([String(g.highway).replace('_link', ''), /_link$/.test(g.highway) ? 1 : 0, one ? 1 : 0, !ok ? 0 : one ? n : a || (b ? Math.max(1, n - b) : Math.max(1, Math.ceil(n / 2))), !ok || one ? 0 : b || (a ? Math.max(1, n - a) : Math.max(1, Math.floor(n / 2))), v(g.oneway === '-1' ? vb : vf), v(vb), L.flatMap((p) => [+p.lon.toFixed(6), +p.lat.toFixed(6)])]);
+      } return out;
+    } catch (e) { err = e; await new Promise((ok) => setTimeout(ok, 1500)); } finally { clearTimeout(t); }
+  } throw err;
+});
 
 // ---------------------------------------------------------------- everything for the towns of a route
 // city: as fetchCity returns it. Adds buildings to city.buildings, { cls, name, g } to those that are there (g: metres as a satellite

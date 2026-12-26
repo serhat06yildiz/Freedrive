@@ -6,6 +6,8 @@
 import { readTile } from './mvt.js';
 import { tradeOf, tidy, roadside } from './signs.js';
 import { readTag } from './limits.js';
+import { TX, TY, unX, unY, STORE } from './geo.js';
+export { TX, TY, unX, unY, STORE };
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
 export const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const FREEMAP = 'https://tiles.openfreemap.org/planet';
@@ -32,7 +34,7 @@ async function get(url, as, { timeout = 20000, ...opt } = {}) {
 }
 export const getJson = (url, opt) => get(url, 'json', opt);
 // Map tiles and routes are kept on the device, so driving a route again costs nobody anything.
-export const STORE = 'freedrive-rota-1'; const MAXN = 1200;
+const MAXN = 1200;
 export async function kept(url, as, opt) {
   let c = null; try { c = await caches.open(STORE); const hit = await c.match(url); if (hit) return as === 'json' ? await hit.json() : await hit[as](); } catch { c = null; }
   const v = await get(url, as, opt);
@@ -108,8 +110,6 @@ export function detours(shape, side) {
   } return out;
 }
 // ---------------------------------------------------------------- map tiles (web mercator)
-export const TX = (lon, z) => (lon + 180) / 360 * 2 ** z, TY = (lat, z) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;
-export const unY = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI, unX = (x, z) => x / 2 ** z * 360 - 180;
 // the tiles within `pad` metres of a line
 export function tilesAlong(coords, z, pad) {
   const pl = plane(...coords[0]), set = new Map();

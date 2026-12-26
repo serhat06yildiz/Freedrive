@@ -1190,7 +1190,7 @@ export class Canyon {
   setRoute(rt, s = 24) {
     this._finish(); for (const [ci, g] of [...this.chunks]) this._freeChunk(ci, g);
     for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land', 'far2', 'cars', 'walkers', 'lights', 'guide']) { this[k]?.dispose(); this[k] = null; } this.off = null; this.yRef = undefined;
-    RT = this.route = rt; FCACHE = new Map(); RCACHE.clear(); MCACHE.clear(); SCACHE = new Map(); FCH.clear(); this._lyc = null; this._ub = null; this.startS = s; this.started = false; if (rt && !rt.roam) { const p = rt.pos(s), dx = Math.round(p[0] / STEP) * STEP, dz = Math.round(p[1] / STEP) * STEP; if (dx || dz) rt.shift(dx, dz); } this._meS = undefined;
+    if (RT && RT !== rt) RT.more?.close(); RT = this.route = rt; FCACHE = new Map(); RCACHE.clear(); MCACHE.clear(); SCACHE = new Map(); FCH.clear(); this._lyc = null; this._ub = null; this.startS = s; this.started = false; if (rt && !rt.roam) { const p = rt.pos(s), dx = Math.round(p[0] / STEP) * STEP, dz = Math.round(p[1] / STEP) * STEP; if (dx || dz) rt.shift(dx, dz); } this._meS = undefined;
     if (rt && rt.roam) {
       const n = 8; this.k0 = 0; this.px = new Array(n).fill(FAR); this.pz = Array.from({ length: n }, (_, k) => FAR + k * DS); this.th = new Array(n).fill(0); this.y = new Array(n).fill(SEA); this.kap = new Array(n).fill(0); this.land = new RouteLand(this, rt); const k = this.opt.dens ?? 1;
       this.cars = new StreetCars(this, rt, { park: Math.round(4 + 10 * k), move: Math.round(3 + 5 * k) }); this.walkers = new Walkers(this, rt, Math.round(5 + 11 * k)); this.off = { t: 0, name: '', guide: null, way: null, edge: 0 }; this.guide = new GuideSigns(this, rt);
@@ -1243,7 +1243,7 @@ export class Canyon {
   // off the route? what street one is on, and which way it is back
   _where(x, z, L) {
     const ly = layout(L.s, this._lyC || (this._lyC = {})), a = Math.abs(L.d), pe = peelAt(RT, L.s, L.d), on = this._on(L, a) && a < (L.d >= 0 ? ly.rL : ly.rR) + 2.2 + (pe && pe[0] < 2.6 ? Math.max(0, pe[0] + 2 * pe[1].hw - 1) : 0) && (this.yRef === undefined || Math.abs(this.yAt(L.s) - this.yRef) < 3.2); if (on) { this.off = null; return; }
-    const st = RT.city.street(x, z, this.yRef ?? null, 40), o = this.off || (this.off = { t: 0, name: '', guide: null, way: null }); o.lost = !st; o.edge = st ? st.t : 99; if (RT.roam) { if (st) { o.cls = st.q.r.cls; o.ramp = st.q.r.ramp; o.name = st.q.r.name || ''; } return; } if (!st) { o.guide = null; o.way = null; return; } o.cls = st.q.r.cls; o.name = st.q.r.name || ''; const g = RT.city.guide(st); o.guide = g && { d: g.d, s: g.s, aim: [g.aim[0], g.aim[1]] }; if (!(this._wt > 0)) { this._wt = 12; o.way = g ? RT.city.way(st, 70) : null; } this._wt--;
+    const st = RT.city.street(x, z, this.yRef ?? null, 40), o = this.off || (this.off = { t: 0, name: '', guide: null, way: null }); o.lost = !st; o.edge = st ? st.t : 99; if (RT.roam) { if (st) { const r = st.q.r; o.cls = r.cls; o.ramp = r.ramp; o.name = r.name || ''; o.v = r.v ? r.v[!r.one && RT.v[0] * Math.sin(r.th[st.q.i]) + RT.v[1] * Math.cos(r.th[st.q.i]) < -1 ? 1 : 0] : 0; } return; } if (!st) { o.guide = null; o.way = null; return; } o.cls = st.q.r.cls; o.name = st.q.r.name || ''; const g = RT.city.guide(st); o.guide = g && { d: g.d, s: g.s, aim: [g.aim[0], g.aim[1]] }; if (!(this._wt > 0)) { this._wt = 12; o.way = g ? RT.city.way(st, 70) : null; } this._wt--;
   }
   height(x, z) {
     const L = this.locate(x, z); if (RT && RT.city) { const y = this._cityY(x, z, L); if (y !== null) return y; }

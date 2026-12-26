@@ -10,6 +10,8 @@ Oyuncu yalnız başlangıç seçer. Rota yoktur; dünya, arabanın çevresinde h
 | `roam.js` | `Roam`: rota nesnesinin (`Route`) yerine geçer. Hangi karelerin gerektiğini seçer (araba + gidiş yönü), indirir, küçük dilimlerle kurar, siler. Yükseklik ve örtü karoları da burada |
 | `roads.js` | Bir karenin yolları: `layRoads` çizgileri 8 m aralıklı noktalara çevirir (yalnız kendi karesine bağlı), `level` yükseklikleri hesaplar. Yerleşmiş komşu karenin yolları sabit kalır, bu yüzden sınırda basamak olmaz |
 | `roamcity.js` | `City`'nin kare kare büyüyüp küçülen hali: binalar, sokak bağlantıları, sokak araçları için veriler |
+| `roamopen.js` | Karo dışındaki açık veri, kare kare: haritaya çizilmemiş binalar ve yükseklikler (Overture, GlobalBuildingAtlas; `openmap.js`), ana yolların şerit sayısı ve hız sınırı (Overpass, z12 karosu başına bir soru). Kare bunları sınırlı süre bekler, gelmezse onlarsız kurulur; servis üç kez yanıt vermezse bir dakika sorulmaz |
+| `openwork.js` | Aynı verinin arka planda (worker) indirilip açılması, oyun takılmasın diye. `geo.js` ortak hesapları tutar |
 | `guide.js` | Yön tabelalarının aklı: ana yolların nereye gittiği. Yol ağını haritanın üç ölçeğinden kurar (z12: ayrımın çevresi, z9: 60 km'ye kadar, z7: uzak şehirler), her yerleşim için en kısa yolu geriye doğru hesaplar ve her ayrımda hangi kolun nereye gittiğini seçer. Çizimden haberi yoktur |
 | `guidesigns.js` | Tabelaların yeri (yol kenarında ayaklı, şehirde ve geniş yolda konsol direkli) ve resmi. Yalnız yakındakiler çizilir |
 | `roamtrip.js` | Menüdeki başlangıç seçimi ve kaldığın yerden devam (`fd-roam`) |
@@ -26,9 +28,13 @@ Settings > Show frame rate açıkken sol üstte yüklü kare sayısı ve inen ve
 - Döner kavşaklar haritada işaretli değildir, biçiminden tanınır (`rounds`).
 - Hesap küçük dilimlerle yapılır; başlangıçtan sonra ilk tabelalar birkaç saniye geç gelir.
 
+## Şeritler ve binalar
+- Genişlik `roads.js` içindeki `widen` ile belli olur: haritada sayılmışsa o, değilse iki gidiş yönünün arasına sığan kadar. `nl` tek yönlü yolun, `nb` çift yönlü yolun şerit sayısıdır.
+- Yola değen bina silinmez, gerektiği kadar kırpılır (`_apart`). Otoparka ya da kapıya giden servis yolları binaya dokunmaz: Arcadium bu yüzden kayboluyordu.
+
 ## Henüz yok
 - Navigasyon düğmesi (2. aşama)
 - Şehir dışında trafik, otopilot, gişe, benzinlik, hız kamerası, ışıklar; çok şeritli yolların rota modundaki kalitesi (3. aşama)
-- Uydudan bina yükseklikleri ve eksik binalar (`openmap.js`): burada yalnız harita karosundaki veri kullanılır
+- Trafik ışıkları ve yaya geçitleri (`openmap.js`, details)
 
 Yayına göndermeden önce: `cd roam && node ../src/stamp.mjs`

@@ -7,10 +7,11 @@
 // Everything is done in small slices between two pictures. What the car cannot see yet is what is still missing.
 import { plane, TX, TY, unX, unY, kept, clipLine, tileAddress, TERRAIN, sightOf, RouteError } from './route-data.js';
 import { walkTile } from './mvt.js';
-import { layRoads, level, ST } from './roads.js';
+import { layRoads, level, laneOf, ST } from './roads.js';
 import { SEA } from './scenic.js';
 import { Route } from './route.js';
 import { RoamCity } from './roamcity.js';
+import { Open } from './roamopen.js';
 import { countriesAlong } from './country.js';
 import { tradeOf, tidy } from './signs.js';
 import { styleOf, atHome } from './styles.js';
@@ -84,20 +85,20 @@ export class Roam {
     this.len = 0; this.n = 0; this.openA = this.openB = true; this.stops = []; this.villages = []; this.tunnels = []; this.bridges = []; this.others = []; this.folds = []; this.under = []; this.seams = null; this.gores = null; this.terr = this.foot = this.snk = this.lf = this.upS = null; this.lim = null; this.anySea = true; this.x = this.z = [];
     this.o = new Float32Array(6); this.hit = { a: 1e9, s: 0, w: 5, hole: false, roof: false, sea: 0 }; this.cells = new Map(); this.cells2 = new Map(); this.sea1 = 0;
     this.T = new Map(); this.at = [0, 0]; this.v = [0, 0]; this.want = []; this.rev = 0; this.rid = 1; this.flying = 0; this.t = 0; this.clear = 0; this.job = null; this.pause = false; this.town = 0;
-    this.city = new RoamCity(this); this.clim(0, 0);
+    this.city = new RoamCity(this); this.clim(0, 0); this.more = new Open(this);
   }
   get places() { return this.map.places; }
 
   // ---------------------------------------------------------------- the first squares, before anything is shown
   static async open(start, onStep, REACH1 = 1250) {
     onStep('Opening the map…', 0.03); const rt = new Roam(start, await tileAddress()); rt.first = REACH1; const from = performance.now(); let told = 0;
-    await Promise.all([rt._wide(0, 0, true), (async () => {
+    try { await Promise.all([rt._wide(0, 0, true), (async () => {
       for (;;) {
         rt._plan(0, 0); rt._ask(8); rt._work(40); const W = rt.want.filter((q) => q.live), n = W.filter((q) => q.s === 4).length, all = rt.want.reduce((s, q) => s + Math.min(q.s, 3), 0) / (rt.want.length * 3 || 1); told = Math.max(told, 0.6 * all + 0.4 * n / (W.length || 1)); onStep(`Loading roads and buildings… ${Math.round(told * 100)}%`, 0.06 + 0.8 * told);
         if (W.length && n === W.length) break; if (rt.lost > 5) throw new RouteError('network', 'the map does not answer'); if (performance.now() - from > 150000) throw new RouteError('timeout', 'the map takes too long'); await wait(rt.job ? 0 : 60);
       }
     })()]);
-    if (!rt.nearest(0, 0, 4000)) throw Object.assign(new RouteError('empty', 'no road'), { say: 'There is no road near this place. Pick another one.' }); await rt._country(); rt.first = 0; return rt;
+    if (!rt.nearest(0, 0, 4000)) throw Object.assign(new RouteError('empty', 'no road'), { say: 'There is no road near this place. Pick another one.' }); } catch (e) { rt.more.close(); throw e; } await rt._country(); rt.first = 0; return rt;
   }
   // mountains on the horizon
   _wide(X, Z1, all) {
@@ -130,7 +131,7 @@ export class Roam {
   _bad(T, e) { T.err++; T.at = performance.now() + Math.min(12000, 1500 * 2 ** Math.min(3, T.err)); this.lost = (this.lost || 0) + 1; if (this.lost < 4) console.warn('square', T.key, e.message); }
   _ask(n) {
     const now = performance.now(); for (const T of this.want) {
-      if (this.flying >= n) return; if (T.s !== 0 || now < T.at) continue; T.s = 1; this.flying++; this._ground(T, true);
+      if (this.flying >= n) return; if (T.s !== 0 || now < T.at) continue; T.s = 1; this.flying++; this._ground(T, true); this.more.lanes(T, 0); if (T.live) this.more.ready(T, 0);
       tile(this.tpl, Z, T.i, T.j).then((b) => { T.buf = b; T.s = 2; this.lost = 0; }, (e) => { T.s = 0; this._bad(T, e); }).finally(() => { this.flying--; });
     }
   }
@@ -139,8 +140,8 @@ export class Roam {
   _next() {
     if (this.pause) return null; const now = performance.now();
     for (const T of this.want) {
-      if (T.s === 2) { if (this._ground(T, now >= T.at)) return { T, gen: this._read(T), s: 3 }; continue; }
-      if (T.s === 3 && T.live && this._ground(T, now >= T.at)) { let ok = true; for (let a = -1; a <= 1 && ok; a++) for (let b = -1; b <= 1 && ok; b++) { const N = this.T.get((T.i + a) + '/' + (T.j + b)); ok = !!N && N.s >= 3; } if (ok) return { T, gen: this._make(T), s: 4 }; }
+      if (T.s === 2) { const L = this.more.lanes(T, T.e < 250 && !this.first ? 0 : this.first ? 5000 : 14000); if (L && this._ground(T, now >= T.at)) return { T, gen: this._read(T, L), s: 3 }; continue; }
+      if (T.s === 3 && T.live && this.more.ready(T, T.e < 250 && !this.first ? 0 : this.first ? 8000 : 16000) && this._ground(T, now >= T.at)) { let ok = true; for (let a = -1; a <= 1 && ok; a++) for (let b = -1; b <= 1 && ok; b++) { const N = this.T.get((T.i + a) + '/' + (T.j + b)); ok = !!N && N.s >= 3; } if (ok) return { T, gen: this._make(T), s: 4 }; }
     } return null;
   }
   _work(ms) {
@@ -150,7 +151,7 @@ export class Roam {
     } while (performance.now() - t < ms);
   }
   // out of the tile: lines, names, houses, businesses
-  *_read(T) {
+  *_read(T, told) {
     const lines = [], O = T.raw = { names: [], buildings: [], pois: [], biz: [], sights: [] }, x = T.i, y = T.j, pl = this.pl, buf = T.buf; T.buf = null; T.R = []; T.refs = []; if (!buf) return; let n = 0;
     const GN = 128, gc = document.createElement('canvas'); gc.width = gc.height = GN; const gg = gc.getContext('2d', { willReadFrequently: true }); gg.fillStyle = '#000'; gg.fillRect(0, 0, GN, GN); gg.globalCompositeOperation = 'lighter';
     for (const f of walkTile(buf, ['transportation', 'transportation_name', 'building', 'poi', 'park', 'landcover', 'landuse'])) {
@@ -169,12 +170,12 @@ export class Roam {
       }
     }
     yield 'tile'; { const D = gg.getImageData(0, 0, GN, GN).data, t = T.gnd = new Uint8Array(GN * GN * 3); for (let i = 0; i < GN * GN; i++) for (let k = 0; k < 3; k++) t[i * 3 + k] = D[i * 4 + k]; }
-    T.R = yield* layRoads(this, lines); for (const r of T.R) r.T = T;
+    T.R = yield* layRoads(this, lines, told); for (const r of T.R) r.T = T;
   }
   *_make(T) {
     const near = [], pad = 420, x0 = T.q[0] - this.ox - pad, x1 = T.q[1] - this.ox + pad, z0 = T.q[2] - this.oz - pad, z1 = T.q[3] - this.oz + pad;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) { const N = this.T.get((T.i + a) + '/' + (T.j + b)); for (const r of N.R) if (r.bb[1] > x0 && r.bb[0] < x1 && r.bb[3] > z0 && r.bb[2] < z1) near.push([r, N.s === 4]); }
-    yield 'near'; yield* level(this, T.R, near); yield 'level'; for (const r of T.R) r.id = this.rid++; yield* this.city.add(T, near);
+    yield 'near'; yield* level(this, T.R, near); yield 'level'; for (const r of T.R) r.id = this.rid++; yield* this.more.mix(T); yield* this.city.add(T, near);
   }
   // Is what lies under a square piece of ground there? 2: with its roads and houses, 1: only its height, 0: not even that. cx, cz: its middle, a world point
   ready(cx, cz, size, pad = 120) {
@@ -191,7 +192,7 @@ export class Roam {
   update(x, z, dt, ms) {
     const X = x + this.ox, Z1 = z + this.oz; if (dt > 0) { const k = Math.min(1, dt * 2), jump = Math.hypot(X - this.at[0], Z1 - this.at[1]) > 60; this.v[0] += ((jump ? 0 : (X - this.at[0]) / dt) - this.v[0]) * k; this.v[1] += ((jump ? 0 : (Z1 - this.at[1]) / dt) - this.v[1]) * k; } this.at[0] = X; this.at[1] = Z1;
     if ((this.t -= dt) <= 0 || this.fresh) {
-      this.t = 0.3; this.fresh = false; this._plan(X, Z1); this.town = this.city.w(x, z); const o = this.o; let v = 0; for (const [a, b] of [[900, 0], [-900, 0], [0, 900], [0, -900], [350, 350], [-350, 350], [350, -350], [-350, -350]]) v += this.cover(x + a, z + b, o)[0]; this.sea1 += (ss(0.015, 0.12, v / 8) - this.sea1) * 0.4;
+      this.t = 0.3; this.fresh = false; this._plan(X, Z1); this.town = this.city.w(x, z); const o = this.o; this.built = this.cover(x, z, o)[2]; let v = 0; for (const [a, b] of [[900, 0], [-900, 0], [0, 900], [0, -900], [350, 350], [-350, 350], [350, -350], [-350, -350]]) v += this.cover(x + a, z + b, o)[0]; this.sea1 += (ss(0.015, 0.12, v / 8) - this.sea1) * 0.4;
       if (Math.hypot(X - this.wideAt[0], Z1 - this.wideAt[1]) > 5000) this._wide(X, Z1); if (this.landAt && Math.hypot(X - this.landAt[0], Z1 - this.landAt[1]) > 3000) this._country(); if (this._sty?.size > 6000) this._sty.clear();
       for (const H of [this.land, this.map]) if (H.T.size > 26) { const [lon, lat] = this.pl.from([-X, Z1]), u = TX(lon, 12), w = TY(lat, 12); for (const k of H.T.keys()) { const [i, j] = k.split('/'); if (Math.abs(+i + 0.5 - u) > 2.6 || Math.abs(+j + 0.5 - w) > 2.6) H.T.delete(k); } }
     }
@@ -209,7 +210,7 @@ export class Roam {
   }
   // standing in the right-hand lane there: [x, z, heading, y]
   stand(x, z, psi = null, max = 4000) {
-    const q = this.nearest(x, z, max); if (!q) return null; const r = q.r, i = Math.min(r.x.length - 2, Math.max(1, q.i)), t = r.th[i], back = !r.one && psi !== null && Math.cos(psi - t) < 0, d = (r.one ? 0 : -Math.min(1.75, r.hw * 0.45)) * (back ? -1 : 1); return [r.x[i] + Math.cos(t) * d, r.z[i] - Math.sin(t) * d, t + (back ? Math.PI : 0), r.y[i]];
+    const q = this.nearest(x, z, max); if (!q) return null; const r = q.r, i = Math.min(r.x.length - 2, Math.max(1, q.i)), t = r.th[i], back = !r.one && psi !== null && Math.cos(psi - t) < 0, d = laneOf(r, 0, back ? -1 : 1) * (back ? -1 : 1); return [r.x[i] + Math.cos(t) * d, r.z[i] - Math.sin(t) * d, t + (back ? Math.PI : 0), r.y[i]];
   }
   // water is where the map has it. Someone of radius r at a world point: [nx, nz, how deep] back to the shore, or null
   shore(x, z, r) {
@@ -224,7 +225,7 @@ export class Roam {
   inBore(x, z, y) { const s = this.city.street(x, z, y); return s && s.q.tn && s.t < 0 ? Math.min(1, s.q.pd / 25) : 0; }
   // the place one is in or near: { name, in }
   whereName() { const X = this.at[0], Y = this.at[1]; let b = null, bd = 1e9; for (const p of this.places) { const w = p.w ??= this.toWorld(p.at), e = Math.hypot(w[0] + this.ox - X, w[1] + this.oz - Y) / ({ city: 6500, town: 2400, suburb: 1100, village: 1000, hamlet: 380 }[p.kind] || 500) + ({ hamlet: 0.4, suburb: 0.25, village: 0.15 }[p.kind] || 0); if (e < bd) { bd = e; b = p; } } return b && bd < 7 ? { name: b.name, in: bd < 1 } : null; }
-  limitAt(o) { const c = o && o.cls; if (!c || o.lost || o.edge > 3) return 50; const v = o.ramp ? 60 : LIMIT[c] || 50; return this.town > 0.5 ? Math.min(v, c === 'motorway' ? 110 : c === 'trunk' ? 82 : 50) : v; }
+  limitAt(o) { const c = o && o.cls; if (!c || o.lost || o.edge > 3) return 50; if (o.v) return o.v < 0 ? 130 : o.v; const v = o.ramp ? 60 : LIMIT[c] || 50; return this.town > 0.5 || this.built > 0.5 ? Math.min(v, c === 'motorway' ? 110 : c === 'trunk' ? 82 : 50) : v; }
   styleAt(x, z) { const k = Math.round((x + this.ox) / 400) * 100003 + Math.round((z + this.oz) / 400), C = this._sty ??= new Map(); let v = C.get(k); if (v) return v; const m = this.toMap(x, z), r = this.clim(x, z), region = r.med > 0.5 ? 'ak' : r.wet > 0.5 ? 'ka' : 'ic', cc = this.lands[0]?.[1] || ''; v = { style: styleOf(cc, m[0], m[1], this.land.at(m[0], m[1]) ?? 0, region), home: atHome(cc, m[0], m[1]) }; C.set(k, v); return v; }
 
   // ---------------------------------------------------------------- what is asked of the road that is not there
