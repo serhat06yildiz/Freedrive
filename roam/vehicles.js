@@ -53,10 +53,10 @@ const MODELS = new Map();
 // ---------------------------------------------------------------- the vehicles (+z = forward, origin at ground centre)
 // Cabs and coaches are models (models/<id>_lod.json, our own designs); what a cab pulls or carries is put together here.
 const CAB = {
-  boran: { id: 'boran', name: 'Boran', front: 1.15, rear: -1.12, wid: 2.49, glass: { roof: 3.72 }, noShade: true },
-  boranc: { id: 'boranc', name: 'Boran C', front: 1.15, rear: -1.12, wid: 2.49, glass: { roof: 2.9 }, noShade: true },
-  akbaba: { id: 'akbaba', name: 'Akbaba', front: 6.15, rear: -6.15, wid: 2.55, glass: { roof: 3.58 }, noShade: true },
-  saka: { id: 'saka', name: 'Saka', front: 5.95, rear: -5.95, wid: 2.55, glass: { roof: 3.06 }, noShade: true },
+  boran: { id: 'boran', name: 'Mammoth', front: 1.15, rear: -1.12, wid: 2.49, glass: { roof: 3.72 }, noShade: true },
+  boranc: { id: 'boranc', name: 'Mammoth C', front: 1.15, rear: -1.12, wid: 2.49, glass: { roof: 2.9 }, noShade: true },
+  akbaba: { id: 'akbaba', name: 'Condor', front: 6.15, rear: -6.15, wid: 2.55, glass: { roof: 3.58 }, noShade: true },
+  saka: { id: 'saka', name: 'Wren', front: 5.95, rear: -5.95, wid: 2.55, glass: { roof: 3.06 }, noShade: true },
 };
 // sides of a box body: plain trades, no real firm
 const GOODS = [

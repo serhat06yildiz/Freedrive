@@ -363,8 +363,10 @@ function applyQuality() {
   applyFog(); if (canyon.route && (quality === 'low') === !!extras.grass) setGrass();
   resize();
 }
+// The size of the screen, also while an iPhone has enlarged the page (then innerWidth is that of the piece one sees)
+const eye = window.visualViewport, page = document.documentElement, zoomed = () => !!eye && eye.scale > 1.01, viewW = () => (zoomed() ? page.clientWidth : innerWidth), viewH = () => (zoomed() ? page.clientHeight : innerHeight);
 function resize() {
-  const w = innerWidth, h = innerHeight;
+  const w = viewW(), h = viewH();
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(w, h, false);
   if (quality !== 'low') { composer._pixelRatio = renderer.getPixelRatio(); composer.setSize(w, h); }
@@ -376,6 +378,15 @@ addEventListener('resize', resize);
 let still = false;      // a paused picture that has to be drawn once more
 
 // ------------------------------------------------------------ input
+// iPhones do not keep to "no zoom" in the head of the page: two thumbs on the glass are a pinch to them, two quick taps on the gas a double tap. So no touch on
+// the picture and its buttons gets as far as that. Should the page be enlarged all the same, it is drawn smaller by as much, and nothing of it is lost
+{
+  const stop = (e) => { if (e.cancelable) e.preventDefault(); }, opt = { passive: false }, playing = () => running && $('intro').hidden, own = 'button:not(.btn),input,select,a,#rbox,#panes';
+  for (const n of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(n, stop, opt);
+  document.addEventListener('touchstart', (e) => { if (e.touches.length > 1 || (playing() && !e.target.closest?.(own))) stop(e); }, opt);
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || (e.scale && e.scale !== 1) || (playing() && !e.target.closest?.(own))) stop(e); }, opt);
+  const fit = () => { const b = document.body.style, z = zoomed(); if (!z && !b.transform) return; b.transformOrigin = '0 0'; b.transform = z ? `translate(${eye.pageLeft}px,${eye.pageTop}px) scale(${1 / eye.scale})` : ''; if (!z) resize(); }; for (const n of ['resize', 'scroll']) eye?.addEventListener(n, fit);
+}
 const inp = { throttle: 0, brake: 0, hand: false, steer: 0 };
 const held = new Set();
 const KEYS = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand', ShiftLeft: 'hand' };
@@ -1043,7 +1054,7 @@ function visuals(dt, t) {
     camPrev.ok = false;
   }
   if (camMode === 3 && running && !foot) cinema(dt); if (photo.on) photoCam(); else if (foot) { walk.cam(dt, camera, look); camPrev.ok = false; }
-  const W = innerWidth, Hh = innerHeight;
+  const W = viewW(), Hh = viewH();
   if (!running && !photo.on) {      // keep the car in the middle of what the menu leaves free
     if (menuBox.w !== W || menuBox.h !== Hh) { const r = document.querySelector('.menu').getBoundingClientRect(); menuBox.w = W; menuBox.h = Hh; menuBox.up = r.width > W * 0.9; menuBox.x = menuBox.up ? 0 : -r.width / 2; menuBox.y = menuBox.up ? r.height / 2 : 0; }
     camera.setViewOffset(W, Hh, menuBox.x, menuBox.y, W, Hh);
@@ -1582,15 +1593,17 @@ function pause() { radioBox(false);
   renderSettings(); openPanel(true, 'pause'); if (paused) audio?.ctx.suspend();
 }
 // ---- full screen: phones drop it when the screen goes off or another app comes up, so ask for it again on the way back
-const FS = { el: () => document.fullscreenElement || document.webkitFullscreenElement, req: document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen, app: matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || !!navigator.standalone, on: store.get('fd-full', true) !== false, want: false, seen: 0 };
+const FS = { el: () => document.fullscreenElement || document.webkitFullscreenElement, req: (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) === false ? null : document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen, app: matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || !!navigator.standalone, on: store.get('fd-full', true) !== false, want: false, seen: 0 };
 async function fullScreen() {
   if (!isTouch || !FS.on || !FS.req || FS.el() || FS.busy) return; FS.busy = true; try { await FS.req.call(document.documentElement, { navigationUI: 'hide' }); FS.want = true; await screen.orientation?.lock?.('landscape'); } catch {}  FS.busy = false;
 }
-function showFull() { const b = $('full'); b.hidden = !isTouch || FS.app; b.querySelector('small').textContent = FS.req ? (FS.el() ? 'On, tap to leave' : 'Off, tap to turn on') : 'Use Add to Home Screen in the Share menu'; }
+function showFull() { const b = $('full'); b.hidden = !isTouch || FS.app; b.querySelector('small').textContent = FS.req ? (FS.el() ? 'On, tap to leave' : 'Off, tap to turn on') : 'See how on this phone'; $('tip').hidden = !isTouch || FS.app || !!FS.req || store.get('fd-tip', false); }
+// (iPhones have it only for films; a page started from the Home Screen comes without the bars of the browser)
+$('tipok').addEventListener('click', () => { store.set('fd-tip', true); showFull(); });
 document.addEventListener('visibilitychange', () => { FS.seen = performance.now(); });
 for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, () => { showFull(); if (FS.el()) return; setTimeout(() => { if (!document.hidden && !FS.el() && performance.now() - FS.seen > 4000) FS.want = false; }, 1200); });   // left on purpose: leave it be
 addEventListener('pointerup', () => { if (running && !paused) tuner.poke(); if (FS.want && running && !paused && !FS.el()) fullScreen(); }, true);
-$('full').addEventListener('click', () => { if (!FS.req) return; if (FS.el()) { FS.on = FS.want = false; (document.exitFullscreen || document.webkitExitFullscreen).call(document); } else { FS.on = true; fullScreen(); } store.set('fd-full', FS.on); });
+$('full').addEventListener('click', () => { if (!FS.req) { $('fullwhy').hidden = !$('fullwhy').hidden; return; } if (FS.el()) { FS.on = FS.want = false; (document.exitFullscreen || document.webkitExitFullscreen).call(document); } else { FS.on = true; fullScreen(); } store.set('fd-full', FS.on); });
 showFull();
 function resume() { fullScreen(); paused = false; $('intro').hidden = true; $('hud').hidden = false; audio?.ctx.resume(); tuner.start(); acc = 0; last = performance.now(); gov.reset(); }
 function toMenu() { getIn(true); if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
