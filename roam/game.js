@@ -364,8 +364,10 @@ function applyQuality() {
   applyFog(); if (canyon.route && (quality === 'low') === !!extras.grass) setGrass();
   resize();
 }
+// The size of the screen, also while an iPhone has enlarged the page (then innerWidth is that of the piece one sees)
+const eye = window.visualViewport, page = document.documentElement, zoomed = () => !!eye && eye.scale > 1.01, viewW = () => (zoomed() ? page.clientWidth : innerWidth), viewH = () => (zoomed() ? page.clientHeight : innerHeight);
 function resize() {
-  const w = innerWidth, h = innerHeight;
+  const w = viewW(), h = viewH();
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(w, h, false);
   if (quality !== 'low') { composer._pixelRatio = renderer.getPixelRatio(); composer.setSize(w, h); }
@@ -377,6 +379,15 @@ addEventListener('resize', resize);
 let still = false;      // a paused picture that has to be drawn once more
 
 // ------------------------------------------------------------ input
+// iPhones do not keep to "no zoom" in the head of the page: two thumbs on the glass are a pinch to them, two quick taps on the gas a double tap. So no touch on
+// the picture and its buttons gets as far as that. Should the page be enlarged all the same, it is drawn smaller by as much, and nothing of it is lost
+{
+  const stop = (e) => { if (e.cancelable) e.preventDefault(); }, opt = { passive: false }, playing = () => running && $('intro').hidden, own = 'button:not(.btn),input,select,a,#rbox,#panes';
+  for (const n of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(n, stop, opt);
+  document.addEventListener('touchstart', (e) => { if (e.touches.length > 1 || (playing() && !e.target.closest?.(own))) stop(e); }, opt);
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || (e.scale && e.scale !== 1) || (playing() && !e.target.closest?.(own))) stop(e); }, opt);
+  const fit = () => { const b = document.body.style, z = zoomed(); if (!z && !b.transform) return; b.transformOrigin = '0 0'; b.transform = z ? `translate(${eye.pageLeft}px,${eye.pageTop}px) scale(${1 / eye.scale})` : ''; if (!z) resize(); }; for (const n of ['resize', 'scroll']) eye?.addEventListener(n, fit);
+}
 const inp = { throttle: 0, brake: 0, hand: false, steer: 0 };
 const held = new Set();
 const KEYS = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand', ShiftLeft: 'hand' };
@@ -693,7 +704,7 @@ const drift = { active: false, pts: 0, time: 0, cool: 0, near: 0, mult: 1 };
 const nearCD = new Map();
 let fresh = true;
 // at: [x, z, heading, height] of a place that has been looked for already
-function resetCar(inPlace = false, at = null) { journey.P = null; getIn(true); if (at) { canyon.yRef = at[3]; canyon.cars?.clear(at[0], at[1]); canyon.flow?.clear(at[0], at[1]); }
+function resetCar(inPlace = false, at = null) { journey.P = null; getIn(true); if (at) { canyon.yRef = at[3]; canyon.cars?.clear(at[0], at[1]); (canyon.flow || (canyon.row?.link ? canyon.row : null))?.clear(at[0], at[1]); }
   camPrev.ok = false;
   const START = at?.slice(0, 3) || (inPlace && loc === 'canyon' && canyon.respawn(sim.x, sim.z, sim.psi)) || startPos(); fresh = loc === 'canyon' && canyon.yRef === undefined; if (loc === 'canyon' && !fresh) carY = canyon.yRef;      // (known where: then not the ground under a road on a bank)
   sim.reset(...START);
@@ -998,7 +1009,7 @@ function visuals(dt, t) {
     camPrev.ok = false;
   }
   if (camMode === 3 && running && !foot) cinema(dt); if (photo.on) photoCam(); else if (foot) { walk.cam(dt, camera, look); camPrev.ok = false; }
-  const W = innerWidth, Hh = innerHeight;
+  const W = viewW(), Hh = viewH();
   if (!running && !photo.on) {      // keep the car in the middle of what the menu leaves free
     if (menuBox.w !== W || menuBox.h !== Hh) { const r = document.querySelector('.menu').getBoundingClientRect(); menuBox.w = W; menuBox.h = Hh; menuBox.up = r.width > W * 0.9; menuBox.x = menuBox.up ? 0 : -r.width / 2; menuBox.y = menuBox.up ? r.height / 2 : 0; }
     camera.setViewOffset(W, Hh, menuBox.x, menuBox.y, W, Hh);
@@ -1389,7 +1400,7 @@ function renderGarage() {
   }).join('');
   $('livs').innerHTML = segHTML(LIVERIES, livery);
   for (const b of document.querySelectorAll('.place')) { const on = b.dataset.l === (roamOpen ? 'roam' : routeOpen ? 'route' : place()); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.disabled = !!net.room; }
-  const MP = roamOpen || (place() === 'roam' && !routeOpen), RP = !MP && (routeOpen || place() === 'route'); $('route').hidden = !RP; $('roam').hidden = !MP && !formOn; $('placewhy').textContent = PLACEWHY[MP ? 'roam' : RP ? 'route' : loc] || ''; $('placewhy').hidden = RP && !!canyon.route; showRouteMap();
+  const MP = roamOpen || (place() === 'roam' && !routeOpen), RP = !MP && (routeOpen || place() === 'route'); $('route').hidden = !RP && formOn !== 'route'; $('roam').hidden = !MP && formOn !== 'roam'; $('placewhy').textContent = PLACEWHY[MP ? 'roam' : RP ? 'route' : loc] || ''; $('placewhy').hidden = RP && !!canyon.route; showRouteMap();
   $('todRow').innerHTML = segHTML(Object.entries(TODNAME), atm.time); $('wxRow').innerHTML = segHTML(Object.entries(WXNAME), atm.pick); $('wxwhy').textContent = atm.pick === 'canli' ? 'Uses the weather right now at the place you are driving through.' : atm.pick === 'degisken' ? 'Clears, clouds over and rains by itself along the way.' : atm.time === 'flow' ? 'A day in the game takes about an hour.' : ''; $('neon').innerHTML = [['', 'None'], ...NEON.map(([k, n]) => [k, n + (journey.j.neon.includes(k) ? '' : ', ' + fmt(NEONTL) + ' cr')])].map(([k, n]) => `<button class="opt${neon === k ? ' sel' : ''}" data-v="${k}">${n}</button>`).join('')
   $('physRow').innerHTML = segHTML([['drift', 'Drift'], ['real', 'Realistic']], physMode);
   $('optwhy').textContent = physMode === 'real' ? 'The car behaves as it would in real life. Traction control is in Settings.' : 'Easy to slide. Hold the angle with the throttle.';
@@ -1516,7 +1527,7 @@ const renderJobs = () => { const id = journey.j.pick || 'gez'; $('jobRow').inner
 const trip = new Trip({
   busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.room,
   go: async (r, s) => {
-    if (!canyon.warmed) canyon.warm(); canyon.setRoute(r, s ? Math.min(s, r.len - 200) : 24); makeExtras(r); journey.begin(r, s, (q) => canyon.paceAt(q)); { const m = r.toMap(...r.pos(s || 0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = false; tripT = performance.now(); lastZone = null; routeOpen = true; landNow = null; landAt(r, s || 0);
+    if (!canyon.warmed) canyon.warm(); canyon.setRoute(r, s ? Math.min(s, r.len - 200) : 24); linkFlow(true); makeExtras(r); journey.begin(r, s, (q) => canyon.paceAt(q)); { const m = r.toMap(...r.pos(s || 0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = false; tripT = performance.now(); lastZone = null; routeOpen = true; landNow = null; landAt(r, s || 0);
     roam.world = null; roamOpen = false; roam.show(); document.body.classList.remove('roammode', 'offroute'); offOn = false; document.body.classList.add('routemode'); mood.sea = r.seaAt(canyon.startS); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
   },
 });
@@ -1525,7 +1536,7 @@ const trip = new Trip({
 const roam = new RoamTrip({
   busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.room,
   go: async (w) => {
-    if (!canyon.warmed) canyon.warm(); canyon.setRoute(w); linkFlow(); trip.route = null; dropExtras(); extras.far = new FarLand(scene, w, w.horizon.mid, w.horizon.far); setGrass(); journey.done = true; atm.lon = w.start.at[0]; atm.lat = w.start.at[1]; if (atm.pick === 'canli') atm.ask(true); arrived = true; tripT = performance.now(); lastZone = null; roamOpen = true; routeOpen = false; landNow = null; landAt(w, 0); offOn = false;
+    if (!canyon.warmed) canyon.warm(); canyon.setRoute(w); linkFlow(true); trip.route = null; dropExtras(); extras.far = new FarLand(scene, w, w.horizon.mid, w.horizon.far); setGrass(); journey.done = true; atm.lon = w.start.at[0]; atm.lat = w.start.at[1]; if (atm.pick === 'canli') atm.ask(true); arrived = true; tripT = performance.now(); lastZone = null; roamOpen = true; routeOpen = false; landNow = null; landAt(w, 0); offOn = false;
     document.body.classList.remove('offroute'); document.body.classList.add('routemode', 'roammode'); mood.sea = w.seaAt(); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
   },
 });
@@ -1539,15 +1550,17 @@ function pause() { radioBox(false); beam(false);
   const w = net.room ? 'Menu' : 'Paused'; $('ptitle').textContent = $('ptab').textContent = w; $('gsub').textContent = net.room ? 'You leave the server' : 'Change car or place'; renderSettings(); openPanel(true, 'pause'); if (paused) audio?.ctx.suspend();
 }
 // ---- full screen: phones drop it when the screen goes off or another app comes up, so ask for it again on the way back
-const FS = { el: () => document.fullscreenElement || document.webkitFullscreenElement, req: document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen, app: matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || !!navigator.standalone, on: store.get('fd-full', true) !== false, want: false, seen: 0 };
+const FS = { el: () => document.fullscreenElement || document.webkitFullscreenElement, req: (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) === false ? null : document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen, app: matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || !!navigator.standalone, on: store.get('fd-full', true) !== false, want: false, seen: 0 };
 async function fullScreen() {
   if (!isTouch || !FS.on || !FS.req || FS.el() || FS.busy) return; FS.busy = true; try { await FS.req.call(document.documentElement, { navigationUI: 'hide' }); FS.want = true; await screen.orientation?.lock?.('landscape'); } catch {}  FS.busy = false;
 }
-function showFull() { const b = $('full'); b.hidden = !isTouch || FS.app; b.querySelector('small').textContent = FS.req ? (FS.el() ? 'On, tap to leave' : 'Off, tap to turn on') : 'Use Add to Home Screen in the Share menu'; }
+function showFull() { const b = $('full'); b.hidden = !isTouch || FS.app; b.querySelector('small').textContent = FS.req ? (FS.el() ? 'On, tap to leave' : 'Off, tap to turn on') : 'See how on this phone'; $('tip').hidden = !isTouch || FS.app || !!FS.req || store.get('fd-tip', false); }
+// (iPhones have it only for films; a page started from the Home Screen comes without the bars of the browser)
+$('tipok').addEventListener('click', () => { store.set('fd-tip', true); showFull(); });
 document.addEventListener('visibilitychange', () => { FS.seen = performance.now(); });
 for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, () => { showFull(); if (FS.el()) return; setTimeout(() => { if (!document.hidden && !FS.el() && performance.now() - FS.seen > 4000) FS.want = false; }, 1200); });   // left on purpose: leave it be
 addEventListener('pointerup', () => { if (running && !paused) tuner.poke(); if (FS.want && running && !paused && !FS.el()) fullScreen(); }, true);
-$('full').addEventListener('click', () => { if (!FS.req) return; if (FS.el()) { FS.on = FS.want = false; (document.exitFullscreen || document.webkitExitFullscreen).call(document); } else { FS.on = true; fullScreen(); } store.set('fd-full', FS.on); });
+$('full').addEventListener('click', () => { if (!FS.req) { $('fullwhy').hidden = !$('fullwhy').hidden; return; } if (FS.el()) { FS.on = FS.want = false; (document.exitFullscreen || document.webkitExitFullscreen).call(document); } else { FS.on = true; fullScreen(); } store.set('fd-full', FS.on); });
 showFull();
 function resume() { fullScreen(); paused = false; $('intro').hidden = true; $('hud').hidden = false; audio?.ctx.resume(); tuner.start(); acc = 0; last = performance.now(); gov.reset(); }
 function toMenu() { if (net.room) online.leave(); getIn(true); if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
@@ -1591,21 +1604,22 @@ $('restart').addEventListener('click', async () => { if (canyon.route?.roam && l
 applyControls();
 
 // ------------------------------------------------------------ online
-let mySlip = 0, myBrake = false, myPc = 0, boardT = 0, remoteObs = [], formOn = false;
+let mySlip = 0, myBrake = false, myPc = 0, boardT = 0, remoteObs = [], formOn = '';
 let nick = clean(store.get('sd-nick', ''), 16), spare = store.get('fd-spare', 0); if (!spare) store.set('fd-spare', spare = 10 + Math.floor(Math.random() * 90));
 const myNick = () => nick || 'Driver ' + spare; $('nick').placeholder = myNick();
 const testRelays = new URLSearchParams(location.search).get('relay');
 const net = new Net(testRelays ? [testRelays] : null), crew = new Crew(net);
 const iam = () => net.who({ n: myNick(), c: carIdx, k: colorIdx, l: livery, s: stageOf() });
 // the traffic and the lights here run together with those of the others, once this is the world of the room
-function linkFlow() { const F = canyon.flow; crew.flow = null; if (!F || !net.room) return; F.link = crew; F.hold = F.fresh ? 2 : 0; F.made = Math.floor(Math.random() * 200); crew.flow = F; canyon.route.city.signals.sync = () => (net.room ? net.clock : null); }
-const linked = () => !!crew.flow && canyon.flow === crew.flow;
+// (fresh: a world that has just been loaded, in which somebody else may be driving already)
+function linkFlow(fresh) { const F = canyon.flow || canyon.row; crew.flow = null; if (!F || !net.room) return; if (F === canyon.row) F.join(crew, fresh); else { F.link = crew; F.hold = F.fresh ? 2 : 0; F.made = Math.floor(Math.random() * 200); } crew.flow = F; if (canyon.route.city) canyon.route.city.signals.sync = () => (net.room ? net.clock : null); }
+const linked = () => !!crew.flow && (canyon.flow || canyon.row) === crew.flow;
 // how high the road is under somebody else, near the height he says he is at
-function levelAt(X, Z, y) { const rt = canyon.route; if (!rt?.roam) return y; const x = X - rt.ox, z = Z - rt.oz; if (Math.hypot(x - sim.x, z - sim.z) > 700) return y; const s = rt.city.street(x, z, y, 1); if (s && Math.abs(s.y - y) < 2.5) return s.y; const h = canyon.height(x, z); return Math.abs(h - y) < 2.5 ? h : y; }
-const meNow = () => { const rt = canyon.route, o = rt?.roam ? rt : { ox: 0, oz: 0 }; return { X: sim.x + o.ox, Z: sim.z + o.oz, y: carY, psi: sim.psi, vx: sim.vx, vz: sim.vz, w: sim.r || 0, delta: sim.delta || 0, slip: mySlip, brake: myBrake, lights: lightsOn, beam: high, away: !running || !linked() || online.busy, pc: myPc, score: total, tp: tiltP, tr: tiltR }; };
+function levelAt(X, Z, y, P) { const rt = canyon.route; if (!rt) return y; const x = X - rt.ox, z = Z - rt.oz; if (Math.hypot(x - sim.x, z - sim.z) > 700) return y; if (!rt.roam) { const L = canyon.row?.loc(x, z, P); if (L && Math.abs(L.d) < 15) { const h = canyon.yAt(L.s); if (Math.abs(h - y) < 2.5) return h; } const s = rt.city?.street(x, z, y, 1); return s && Math.abs(s.y - y) < 2.5 ? s.y : y; } const s = rt.city.street(x, z, y, 1); if (s && Math.abs(s.y - y) < 2.5) return s.y; const h = canyon.height(x, z); return Math.abs(h - y) < 2.5 ? h : y; }
+const meNow = () => { const rt = canyon.route, o = rt || { ox: 0, oz: 0 }; return { X: sim.x + o.ox, Z: sim.z + o.oz, y: carY, psi: sim.psi, vx: sim.vx, vz: sim.vz, w: sim.r || 0, delta: sim.delta || 0, slip: mySlip, brake: myBrake, lights: lightsOn, beam: high, away: !running || !linked() || online.busy, pc: myPc, score: total, tp: tiltP, tr: tiltR }; };
 // what the host has set comes into force; null: out of the room, and back to one's own
 function applyRoom(I, lead) {
-  document.body.classList.toggle('inroom', !!I); if (!I) { if (!roomI) return; roomI = null; atm.guest = false; atm.sync = null; if (canyon.flow?.link) canyon.flow.part(); crew.flow = null; const w = store.get('fd-weather', 'acik'), t = store.get('fd-time', todMode); if (w !== atm.pick) setSky(WXNAME[w] ? w : 'acik'); if (t !== atm.time) setClock(TODNAME[t] ? t : 'dusk'); canyonTraffic(); syncRemotes(); renderBoard(); renderGarage(); return; }
+  document.body.classList.toggle('inroom', !!I); if (!I) { if (!roomI) return; roomI = null; atm.guest = false; atm.sync = null; crew.flow = null; for (const F of [canyon.flow, canyon.row]) if (F?.link) F.part(); const w = store.get('fd-weather', 'acik'), t = store.get('fd-time', todMode); if (w !== atm.pick) setSky(WXNAME[w] ? w : 'acik'); if (t !== atm.time) setClock(TODNAME[t] ? t : 'dusk'); canyonTraffic(); syncRemotes(); renderBoard(); renderGarage(); return; }
   const was = roomI; roomI = { ...I }; atm.guest = !lead; if (lead) atm.sync = null; if (was ? was.wx !== I.wx : I.wx !== atm.pick) setSky(WXNAME[I.wx] ? I.wx : 'acik'); if (was ? was.tod !== I.tod : I.tod !== atm.time) setClock(TODNAME[I.tod] ? I.tod : 'day'); if (!was || was.traf !== I.traf) canyonTraffic(); renderSettings();
 }
 net.on('beat', (m) => { if (!net.lead) return; m.h = Math.round(atm.hour * 1e4) / 1e4; if (atm.pick === 'canli' || atm.pick === 'degisken') { const g = atm.goal; m.g = [g.cloud, g.gloom, g.rain, g.snow, g.fog, g.storm].map((v) => Math.round((v || 0) * 100) / 100); m.w = g.ad; } });
@@ -1655,15 +1669,15 @@ function renderBoard() {
 // behind somebody in his lane, where there is room
 function putBy(P) {
   const rt = canyon.route, p = P && crew.where(P); if (!p) return resetCar(); const x = p[0] - rt.ox, z = p[1] - rt.oz, h = p[2], all = [...net.players.values()].map((q) => crew.where(q)).filter(Boolean).map((q) => [q[0] - rt.ox, q[1] - rt.oz]); let b = null;
-  for (const e of [15, 23, 31, 40, 52, 66]) { const q = rt.stand(x - Math.sin(h) * e, z - Math.cos(h) * e, h, 45); if (q && Math.abs(q[3] - P.s.y) < 6 && all.every((a) => Math.hypot(a[0] - q[0], a[1] - q[1]) > 7)) { b = q; break; } } b ||= rt.stand(x, z, h); if (b) resetCar(false, b); else resetCar();
+  for (const e of [15, 23, 31, 40, 52, 66]) { const q = rt.roam ? rt.stand(x - Math.sin(h) * e, z - Math.cos(h) * e, h, 45) : canyon.standBy(x, z, h, e); if (q && (!rt.roam || Math.abs(q[3] - P.s.y) < 6) && all.every((a) => Math.hypot(a[0] - q[0], a[1] - q[1]) > 7)) { b = q; break; } } b ||= rt.roam ? rt.stand(x, z, h) : canyon.standBy(x, z, h, 90); if (b) resetCar(false, b); else resetCar();
 }
 const trafName = (k) => (TRAF[k] ? (k === 0 || k === TRAF.length - 1 ? TRAF[k][0].split(':')[0] : TRAF[k][0] + ' traffic') : ''), rowNow = {};
 const online = new Online(net, crew, {
-  say, roam, segHTML, seg: onSeg, world: () => (canyon.route?.roam ? canyon.route : null), needPlace: () => place() !== 'roam' || (!running && roam.other), nick: myNick, setNick: (v) => { nick = clean(v, 16); store.set('sd-nick', nick); iam(); }, start: startGame, put: putBy, room: applyRoom, traf: trafName,
+  say, roam, trip, segHTML, seg: onSeg, app: FS.app, world: () => canyon.route, running: () => running, kind: () => (place() === 'route' || (!running && routeOpen) ? 'route' : 'roam'), needPlace: (k) => place() !== k || (!running && (k === 'roam' ? roam : trip).other), nick: myNick, setNick: (v) => { nick = clean(v, 16); store.set('sd-nick', nick); iam(); }, start: startGame, put: putBy, room: applyRoom, traf: trafName,
   wait: (t, p) => { $('splash').classList.add('over'); busy(t, p); }, mine: () => { iam(); return { traf: trafNow(), tod: atm.time, wx: atm.pick }; }, open: () => { if (running) pause(); if ($('intro').hidden) openPanel(running, 'online'); else showTab('online'); },
-  near: (P) => { const rt = canyon.route, p = crew.where(P); if (!rt?.roam || !p) return false; const d = Math.hypot(p[0] - rt.ox - sim.x, p[1] - rt.oz - sim.z); return d < 120 || d < rt.clear - 80; }, names: (I) => [TODNAME[I.tod] || 'Day', WXNAME[I.wx] || 'Clear', trafName(I.traf)],
+  near: (P) => { const rt = canyon.route, p = crew.where(P); if (!rt || !p) return false; if (!rt.roam) return linked(); const d = Math.hypot(p[0] - rt.ox - sim.x, p[1] - rt.oz - sim.z); return d < 120 || d < rt.clear - 80; }, names: (I) => [TODNAME[I.tod] || 'Day', WXNAME[I.wx] || 'Clear', trafName(I.traf)],
   // the form for a place to start from is the one of free roam: it moves over here while this page is up
-  form: (on) => { on &&= !document.body.classList.contains('inplay'); if (on === formOn) return; formOn = on; const f = $('roam'); if (on) { $('owhere').append(f); f.hidden = false; } else { $('route').before(f); renderGarage(); } },
+  form: (k) => { if (document.body.classList.contains('inplay')) k = ''; if (k === formOn) return; if (formOn) document.querySelector('[data-pane=drive] .sec').append($('roam'), $('route')); formOn = k; if (k) { $('owhere').append($(k)); $(k).hidden = false; } renderGarage(); },
   worldRows: () => { const I = net.room.info; for (const [id, rows, v] of [['otod', Object.entries(TODNAME), I.tod], ['owx', Object.entries(WXNAME), I.wx], ['otraf', TRAF.map((q, i) => [String(i), q[0].split(':')[0]]), String(I.traf)]]) if (rowNow[id] !== v) { rowNow[id] = v; $(id).innerHTML = segHTML(rows, v); } },
 }); crew.link = linkFlow;
 onSeg('otod', (v) => net.set({ tod: v })); onSeg('owx', (v) => net.set({ wx: v })); onSeg('otraf', (v) => net.set({ traf: +v }));

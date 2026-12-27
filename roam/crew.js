@@ -16,12 +16,12 @@ export class Crew {
   gone(id, since) { const P = this.net.players.get(id); return !P || (P.gone && P.gone >= since - 50) || P.quit >= since - 50 || now() - P.at > 1300 || !P.on; }
   quiet(id) { const P = this.net.players.get(id); return P ? now() - P.traf : 1e9; }
 
-  // where they are at this moment. level(X, Z, y): how high the road is there
+  // where they are at this moment. level(X, Z, y, P): how high the road is there
   step(dt, me, level) {
     const net = this.net, t = now(); if (!net.room) return;
     for (const P of net.players.values()) {
       const s = P.s, was = P.on; P.on = !!s && !s.away && !P.gone && t - s.at < 2500; if (!P.on) continue; if (!was) { P.first = true; P.ex = P.ez = P.ep = 0; P.y = s.y; }
-      const [x, z, h] = this._now(P, t), k = Math.exp(-dt * 9); P.ex *= k; P.ez *= k; P.ep *= k; P.X = x + P.ex; P.Z = z + P.ez; P.psi = wrap(h + P.ep); const y = level(P.X, P.Z, s.y); P.y += (y - P.y) * (Math.abs(y - P.y) > 3 ? 1 : Math.min(1, dt * 12)); P.d = Math.hypot(P.X - me.X, P.Z - me.Z);
+      const [x, z, h] = this._now(P, t), k = Math.exp(-dt * 9); P.ex *= k; P.ez *= k; P.ep *= k; P.X = x + P.ex; P.Z = z + P.ez; P.psi = wrap(h + P.ep); const y = level(P.X, P.Z, s.y, P); P.y += (y - P.y) * (Math.abs(y - P.y) > 3 ? 1 : Math.min(1, dt * 12)); P.d = Math.hypot(P.X - me.X, P.Z - me.Z);
     }
   }
   // my own car, to everyone, once it has been moved for this picture: often to who is near. me: { X, Z, y, psi, vx, vz, w, delta, slip, brake, lights, beam, away, pc, score, tp, tr }

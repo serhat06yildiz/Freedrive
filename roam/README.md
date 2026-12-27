@@ -49,12 +49,17 @@ Settings > Show frame rate açıkken sol üstte yüklü kare sayısı ve inen ve
 Sunucu yok: her oda oyuncuların kendi telefonlarında yaşar. En çok 8 kişi (`MAX_PLAYERS`).
 - `net.js`: açık odaların listesi, odaya giriş, davet bağlantısının odası, kim kurucu. Oyuncular birbirini herkese açık aktarıcılardan (Nostr) bulur, sonra doğrudan bağlanır (WebRTC, `trystero.js`). Bayat kalması önemsiz veriler (konumlar) için kayıpta takılmayan ikinci bir hat açılır.
 - **Kurucu devri**: kurucu 0,4 saniyede bir herkese sıradakini söyler (puan: ekran açık mı, kare hızı, gecikme, Wi-Fi, pil). Çıkarken ya da telefonu cebe koyarken görevi hemen devreder; 1,4 saniye susarsa sıradaki kendiliğinden devralır. Geri dönen telefon aynı odaya normal oyuncu olarak girer.
-- **Davet**: `#room=<8 harf>@enlem,boylam,yer`. Oda boşalmışsa bağlantıya ilk basan aynı odayı aynı yerde yeniden açar.
+- **Davet**: `#room=<8 harf>@enlem,boylam,yer`, rotada arkasında bir de varış: `@enlem,boylam,yer`. Ana ekrandan açılan oyunda bağlantı Online sayfasına yapıştırılır. Oda boşalmışsa bağlantıya ilk basan aynı odayı aynı yerde yeniden açar.
 - `crew.js`: öteki oyuncular. Konum saniyede 20 kez gelir, hız ve ivmeyle şu ana taşınır; aradaki fark yumuşatılır. Herkes kendi arabasını kendisi sürer, o yüzden direksiyonda gecikme olmaz.
-- **Ortak trafik** (`roamtraffic.js`, "online"): her aracı tek telefon sürer: oyuncusu en yakın olan ya da araca az önce çarpan. Ötekiler onu yalnız ilerletir (`_ride`). Araç başına 21 bayt; yakındakiler saniyede 10, uzaktakiler 2,5-5 kez gider. Araç el değiştirirken sıra numarası artar, büyük olan geçerlidir. Sahibi giden araçları en yakındaki oyuncu devralır. Sürücüler bütün oyunculara yol verir, hepsini görür.
-- **Aynı dünya**: herkes odanın ilk başlangıç noktasını dünyanın sıfırı sayar (`Roam.open(start, …, at)`), böylece yollar, yükseklikler ve trafik ışığı saatleri birebir aynıdır. Trafik yoğunluğu, saat ve havayı kurucu belirler; herkesin kendi ayarı saklı kalır.
+- **Ortak trafik** (`share.js`; yola göre ayrılan kısmı serbest dolaşımda `roamtraffic.js`, rotada `roadtraffic.js` ile `canyon.js` `_traffic`): her aracı tek telefon sürer: oyuncusu en yakın olan ya da araca az önce çarpan. Ötekiler onu yalnız ilerletir (`_ride`). Araç başına 21 bayt; yakındakiler saniyede 10, uzaktakiler 2,5-5 kez gider. Araç el değiştirirken sıra numarası artar, büyük olan geçerlidir. Sahibi giden araçları en yakındaki oyuncu devralır. Sürücüler bütün oyunculara yol verir, hepsini görür.
+- **Rota odası**: yeni gelen, yolun çizgisini, sayılmış şeritleri ve durakları odadaki birinden alır (`recipe.js`, sıkıştırılmış; 600 km için yaklaşık 0,8 MB), haritayla araziyi kendisi indirir. Böylece yol iki telefonda aynı çıkar; sonunda noktalar karşılaştırılır (`offBy`), fark varsa oyuncuya söylenir. Rotada araç sayısı herkes için aynı kurala bağlıdır (`Row.want`), telefonun grafik ayarına göre değişmez. Yan sokaklardaki park etmiş ve gezen süs araçları her telefonda ayrıdır.
+- **Aynı dünya**: serbest dolaşımda herkes odanın ilk başlangıç noktasını dünyanın sıfırı sayar (`Roam.open(start, …, at)`), böylece yollar, yükseklikler ve trafik ışığı saatleri birebir aynıdır. Trafik yoğunluğu, saat ve havayı kurucu belirler; herkesin kendi ayarı saklı kalır.
 - `online.js`: menüdeki Online sayfası. Odadayken menü oyunu durdurmaz.
 - Deneme için başka aktarıcı: `?relay=wss://…`
+
+## iPhone
+- Yakınlaştırma: Safari sayfa başındaki "yakınlaştırma yok" ayarını dinlemez. Oyundaki dokunuşlar bu yüzden sayfaya hiç ulaşmaz (game.js, "input" başı). Sayfa yine de büyürse resim aynı oranda küçültülür, yani ekranda bir şey değişmez. Yazı alanları 16 pikselden küçük olmamalı, yoksa Safari dokununca büyütür.
+- Tam ekran: iPhone bunu yalnız videolara verir. Oyun, Ana Ekrana Ekle ile açılınca çubuksuz çalışır; düğme ve ilk açılıştaki kutu bunu anlatır. Ana ekrandaki oyunun ayarları Safari'dekinden ayrıdır.
 
 ## Çıkarılanlar
 - Liman pisti (`track.js`, tur süresi, seyirciler) bu sürümde yok.

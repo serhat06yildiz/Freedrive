@@ -28,32 +28,32 @@ const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeou
 const WHY = { http: 'The map service could not work out this route. Try again in a moment or pick another place.', offline: 'You are offline.', network: 'The map service could not be reached.', timeout: 'The map service did not answer.', limit: 'The map service is busy. Try again in a few minutes.' };
 const seaAway = (a, b) => { const R = Math.PI / 180, c = Math.sin(a[1] * R) * Math.sin(b[1] * R) + Math.cos(a[1] * R) * Math.cos(b[1] * R) * Math.cos((a[0] - b[0]) * R); return Math.acos(Math.min(1, c)) * 6371; };
 
-// download and build; onStep(text, 0..1)
-export async function makeRoute(from, to, onStep) {
+// download and build; onStep(text, 0..1). given: what another player made this route from (recipe.js), so that it becomes the same road here
+export async function makeRoute(from, to, onStep, given = null) {
   if (seaAway(from.at, to.at) < 1) throw new RouteError('near', 'Start and destination are the same place. Pick two different ones.');
   if (seaAway(from.at, to.at) > MAXKM) throw new RouteError('far', `That is too far. A route can be up to about ${MAXKM} km.`);
-  onStep('Finding the road…', 0.03); let shape = await fetchShape(from.at, to.at), km = shape.dist / 1000;
+  onStep('Finding the road…', 0.03); let shape = given ? given.shape : await fetchShape(from.at, to.at), km = shape.dist / 1000;
   if (km > MAXKM) throw new RouteError('far', `This route is ${Math.round(km)} km. The longest possible is ${MAXKM} km.`);
   if (km < 1.5) throw new RouteError('near', 'These two places are too close together.');
   let a = 0, b = 0; const show = () => onStep(`Loading mountains, sea and towns… ${Math.round((a + b) * 50)}%`, 0.08 + (a + b) * 0.36);
   const n = tilesAlong(shape.coords, 12, 1500).length; void n;
   const [land, map] = await Promise.all([fetchLand(shape.coords, (p) => { a = p; show(); }, { pad: 1500 }), fetchMap(shape.coords, (p) => { b = p; show(); }, { areas: false, mainOnly: true }).catch((e) => { console.warn('map', e); b = 1; return null; })]);
-  if (map) shape = await keepToMain(from.at, to.at, shape, map.side); const lands = countriesAlong(shape.coords, from.cc, to.cc);
+  if (map && !given) shape = await keepToMain(from.at, to.at, shape, map.side); const lands = countriesAlong(shape.coords, from.cc, to.cc);
   // the towns on the way in full, street by street; without them it stays the road alone
   // (one question after the other: the service answers only so many of one phone at a time)
-  let tell = false; const rough = fetchStops(shape.coords, (p) => tell && onStep(`Looking for tolls, rest areas and fuel… ${Math.round(p * 100)}%`, 0.82 + 0.03 * p)).catch((e) => { console.warn('stops', e); return null; }), lanes = rough.then(() => fetchLanes(shape.coords)).catch(() => null);
+  let tell = false; const rough = given ? Promise.resolve(given.stops) : fetchStops(shape.coords, (p) => tell && onStep(`Looking for tolls, rest areas and fuel… ${Math.round(p * 100)}%`, 0.82 + 0.03 * p)).catch((e) => { console.warn('stops', e); return null; }), lanes = given ? Promise.resolve(shape.osm) : rough.then(() => fetchLanes(shape.coords)).catch(() => null);
   if (map) { map.city = await fetchCity(shape.coords, map, (p) => onStep(`Loading streets and buildings… ${Math.round(p * 100)}%`, 0.8 + 0.02 * p)).catch((e) => { console.warn('streets', e); return null; }); map.city = await fetchRoadside(shape.coords, map.city, (p) => onStep(`Loading places along the road… ${Math.round(p * 100)}%`, 0.815)).catch((e) => { console.warn('roadside', e); return map.city; }); if (map.city) { map.side = outsideCity(map.side, map.city); let on = true;
     // both ways to tell heights at once: they err in different places, so together they are nearer the truth than either (city.js, kind)
     const up = Promise.race([fetchSurface(map.city), new Promise((ok) => setTimeout(ok, 15000, null))]).catch((e) => { console.warn('surface', e); return null; });
     await fetchOpen(map.city, (p) => on && onStep(`Loading more buildings, heights and lights… ${Math.round(p * 100)}%`, 0.82)); map.city.up = await up; on = false; } }
   onStep('Looking for tolls, rest areas and fuel…', 0.82); tell = true; const stops = await rough;
   // what the detailed tiles of the towns know besides
-  if (stops && map?.city) for (const f of map.city.fuel) if (!stops.some((q) => q.kind === 'fuel' && seaAway(q.at, f.at) < 0.12)) stops.push(f);
+  if (stops && map?.city && !given) for (const f of map.city.fuel) if (!stops.some((q) => q.kind === 'fuel' && seaAway(q.at, f.at) < 0.12)) stops.push(f);
   onStep('Counting lanes…', 0.855); shape.osm = await Promise.race([lanes, new Promise((ok) => setTimeout(ok, stops ? 6000 : 2500, null))]);      // (busy servers are not waited for: the class of the road decides then)
   onStep('Loading the horizon…', 0.86); let mid = null, far = null; try { [mid, far] = await Promise.all([fetchLand(shape.coords, null, { z: 9, pad: 28000, q: 4 }), fetchLand(shape.coords, null, { z: 7, pad: 66000, q: 4 })]); } catch (e) { console.warn('horizon', e); }
   onStep('Building the road…', 0.9); await nextPaint(); tidyStore();
-  let seed = 7; for (const c of from.name + to.name) seed = (seed * 31 + c.charCodeAt(0)) % 9973;
-  const r = new Route({ from, to, shape, land, map, stops, seed: seed / 100 }); r.noMap = !map; r.lands = (await lands).map(([t, cc]) => [t * r.len, cc]); if (mid && far) r.horizon = { mid, far }; try { r.lim = new Limits(r, shape); } catch (e) { console.warn('limits', e); } return r;
+  let seed = 7; for (const c of from.name + to.name) seed = (seed * 31 + c.charCodeAt(0)) % 9973; seed = given ? given.seed : seed / 100;
+  const recipe = { shape, stops: stops && stops.slice(), seed }, r = new Route({ from, to, shape, land, map, stops, seed }); r.recipe = recipe; r.noMap = !map; r.lands = (await lands).map(([t, cc]) => [t * r.len, cc]); if (mid && far) r.horizon = { mid, far }; try { r.lim = new Limits(r, shape); } catch (e) { console.warn('limits', e); } return r;
 }
 export const reason = (e) => WHY[e.kind] || (e instanceof RouteError && (e.kind === 'far' || e.kind === 'near') ? e.message : e instanceof RouteError ? 'There is no road between these places. Try another one.' : 'The route could not be built. Try again.');
 
@@ -94,15 +94,16 @@ export class Trip {
   }
   count(r) { const n = (k) => r.stops.filter((q) => q.kind === k).length, L = [[n('toll'), 'toll'], [n('rest'), 'rest area'], [n('fuel'), 'petrol station'], [n('view'), 'viewpoint']].filter((q) => q[0]).map((q) => q.join(' ') + (q[0] > 1 ? 's' : '')); return L.length ? L.join(', ') + (r.stopsKnown ? '.' : ' (their real places did not load, so they are spread out).') : ''; }
   info(r) { let bends = 0, on = false; for (let s = 0; s < r.len; s += 10) { const k = Math.abs(r.curvature(s)) > 1 / 90; if (k && !on) bends++; on = k; } return `${Math.round(r.len / 1000)} km, ${bends} bends, highest point ${Math.round(r.top)} m. ${this.count(r)}${r.noMap ? ' Towns and woods did not load, so the road is without them.' : ''}`; }
-  async build(s = 0) {
-    if (this.working || this.guest()) return false; let made = false; this.working = true; this.show(); this.msg(''); document.activeElement?.blur?.();
+  // o: { from, to, given } in a room: the route of the room
+  async build(s = 0, o = null) {
+    if (this.working || (!o && this.guest())) return false; let made = false; this.working = true; this.show(); this.msg(''); document.activeElement?.blur?.();
     try {
-      for (const k of ['from', 'to']) if (!this.pick[k]) {      // a typed name that was not picked from the list: the best match
+      if (o) { this.pick = { from: o.from, to: o.to }; $('rfrom').value = o.from.name; $('rto').value = o.to.name; } for (const k of ['from', 'to']) if (!this.pick[k]) {      // a typed name that was not picked from the list: the best match
         const q = $('r' + k).value.trim(); this.busy(`Looking for ${q}…`, 0.01); const R = await findPlace(q); if (!R.length) throw Object.assign(new Error(q), { say: `"${q}" was not found. Check the name or pick it from the list.` }); this.pick[k] = R[0]; $('r' + k).value = R[0].name;
       }
-      const { from, to } = this.pick, r = await makeRoute(from, to, this.busy);
+      const { from, to } = this.pick, r = await makeRoute(from, to, this.busy, o?.given); if (typeof s === 'function') s = s(r);
       this.route = r; this.save(s); await this.go(r, s); this.msg(this.info(r)); made = true;
-    } catch (e) { console.warn('route', e); this.busy(null); this.msg(e.say || reason(e), true); }
+    } catch (e) { console.warn('route', e); this.busy(null); this.msg(e.say || reason(e), true); this.why = e.say || reason(e); }
     this.working = false; this.show(); return made;
   }
   save(s) { const r = this.route; if (r) write('fd-route', { from: r.from, to: r.to, s: Math.round(Math.max(0, s)) }); }
