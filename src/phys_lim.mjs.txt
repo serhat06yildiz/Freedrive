@@ -1,0 +1,8 @@
+import {CARS,tune} from './cars.mjs'; import {Car} from './physics.mjs';
+const DT=1/120, only=process.argv[2];
+function run(def,stage,mode,sc){ const t=tune(def,stage), c=new Car(t.phys); c.setParams(t.phys); c.mode=mode; c.tc=1; c.reset(0,0,0); c.mode=mode;
+  c.manual=true; const inp={steer:0,throttle:1,brake:0,hand:0}; if(sc==='gear2'){ c.gear=1; const v=t.phys.rpmLimit*.7/(60/(2*Math.PI*t.phys.R))/(t.phys.gears[1]*t.phys.final); c.vz=v; c.rpm=t.phys.rpmLimit*.7; }
+  if(sc==='free'){ inp.brake=1; } if(sc==='gear1'){ }
+  let ev=[], lo=1e9, hi=0, T=0, cutT=0, n=0; const N=Math.round((sc==='gear2'?9:6)/DT); for(let i=0;i<N;i++){ c.step(DT,inp); if(i>N*0.6){ for(const e of c.ecuEv) ev.push(e); lo=Math.min(lo,c.tach??c.rpm); hi=Math.max(hi,c.tach??c.rpm); n++; if(c.cutting) cutT++; } c.ecuEv.length=0; }
+  const cuts=ev.filter(e=>!e[1]).length; return `${(cuts/(N*0.4*DT)).toFixed(1).padStart(5)}Hz ${(100*cutT/n).toFixed(0).padStart(3)}% ${Math.round(hi-lo).toString().padStart(4)}rpm`; }
+for(const d of CARS){ if(only&&d.id!==only) continue; for(const st of [0,1,2,3]) console.log(d.name.padEnd(14),st, ['free','gear1','gear2'].map(sc=>sc+' D '+run(d,st,'drift',sc)+' | R '+run(d,st,'real',sc)).join('   ')); }

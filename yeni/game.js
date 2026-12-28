@@ -918,7 +918,7 @@ function skids() {
     tmpV.set(lx, 0.1, front ? car.axF : car.axR).applyMatrix4(car.root.matrixWorld); marks.add(k, tmpV.x, tmpV.z, Math.min(0.85, a), car.tyre * (0.72 + 0.28 * Math.cos(Math.min(1.5, sa))), loc === 'canyon' ? groundH(tmpV.x, tmpV.z) + 0.05 : 0.015);
   }
 }
-let roll = 0, pitch = 0, fov = 62, emitAcc = [0, 0], accF = 0, accL = 0;
+let roll = 0, rollV = 0, pitch = 0, fov = 62, emitAcc = [0, 0], accF = 0, accL = 0;
 const prevV = [0, 0];
 const lerpAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 function visuals(dt, t) {
@@ -938,7 +938,8 @@ function visuals(dt, t) {
   const sp = Math.sin(sim.psi), cp = Math.cos(sim.psi);
   accF += ((awx * sp + awz * cp) - accF) * Math.min(1, dt * 8);
   accL += ((awx * cp - awz * sp) - accL) * Math.min(1, dt * 8);
-  roll += (Math.max(-0.075, Math.min(0.075, accL * 0.008)) - roll) * Math.min(1, dt * 7);
+  // the body hangs on springs: it leans into a change of sides a moment late and settles with one small swing
+  { const h = Math.min(0.05, dt), want = Math.max(-0.085, Math.min(0.085, accL * 0.0088)); rollV += ((want - roll) * 85 - rollV * 10.5) * h; roll = Math.max(-0.11, Math.min(0.11, roll + rollV * h)); }
   pitch += (Math.max(-0.03, Math.min(0.022, -accF * 0.0028)) - pitch) * Math.min(1, dt * 6);
   car.detail(!running);
   car.body.rotation.set(pitch, 0, roll);
@@ -956,6 +957,8 @@ function visuals(dt, t) {
   // tyre smoke + marks
   // (a tyre that pulls hard always turns a few per cent faster than the road: that is grip, not wheelspin, and neither smokes nor squeals)
   const slip = Math.max(0, Math.min(1, (Math.abs(sim.slipR) - 0.1) * 2.4), Math.min(1, sim.spin / 7) * ramp(0.07, 0.17, sim.spin / Math.max(sim.speed, 3)), inp.hand && sim.speed > 3 ? 0.6 : 0);
+  // the front tyres past their best angle: no smoke, but a low scrub that says the car is turning as hard as it can
+  const scrub = sim.speed > 5 && sim.u > 0 ? Math.max(0, Math.min(0.34, (Math.abs(sim.slipF) - (physMode === 'real' ? 0.128 : 0.215)) * 3.4)) : 0;
   mySlip = slip; myBrake = braking;
   const rate = (quality === 'high' ? 85 : 50) * slip * (loc === 'canyon' ? 1 - 0.72 * Math.min(1, atm.wet) - 0.5 * atm.white : 1);   // wet tyres hardly smoke
   // four-wheel drive: under power the front tyres smoke too (every other puff, so the total stays the same)
@@ -979,7 +982,7 @@ function visuals(dt, t) {
   flashV *= Math.exp(-dt * 22);
   car.flash.intensity = Math.max(fk, flashV) * 22;
   cheer *= Math.exp(-dt * 0.6);
-  audio?.send({ p: { speed: sim.speed, rpm: sim.tach, thr: sim.reverse ? inp.brake * 0.6 : (sim.clutch > 0 ? (sim.shiftDir < 0 ? 0.75 : 0) : inp.throttle), slip: sim.speed > 1.5 || sim.spin > 2 ? slip : 0, ext: 1, als: sim.alsOn ? 1 : 0, cut: sim.cutting ? 1 : 0 }, ecu: sim.ecuEv.length ? sim.ecuEv.map(([t, f]) => [t - sim.tSim, f]) : undefined });
+  audio?.send({ p: { speed: sim.speed, rpm: sim.tach, thr: sim.reverse ? inp.brake * 0.6 : (sim.clutch > 0 ? (sim.shiftDir < 0 ? 0.75 : 0) : inp.throttle), slip: sim.speed > 1.5 || sim.spin > 2 ? Math.max(slip, scrub) : 0, ext: 1, als: sim.alsOn ? 1 : 0, cut: sim.cutting ? 1 : 0 }, ecu: sim.ecuEv.length ? sim.ecuEv.map(([t, f]) => [t - sim.tSim, f]) : undefined });
   sim.ecuEv.length = 0;
 
   // camera
@@ -987,7 +990,7 @@ function visuals(dt, t) {
   if (cockpit) { cockpit.active = !!inCar; if (inCar) cockpit.update(dt, sim, wheelRange, dashInfo()); }
   if (hudCache.incar !== !!inCar) { hudCache.incar = !!inCar; document.body.classList.toggle('incar', !!inCar); }
   const velAng = Math.atan2(sim.vx, sim.vz);
-  const target = sim.speed > 3 && sim.u > 0 ? lerpAng(sim.psi, velAng, 0.55) : sim.psi;
+  const target = sim.speed > 3 && sim.u > 0 ? lerpAng(sim.psi, velAng, 0.55 + 0.13 * (sim.driftAmt || 0)) : sim.psi;      // in a slide it looks along the way the car goes, and the car turns in front of it
   if (running) camYaw = lerpAng(camYaw, target, 1 - Math.exp(-dt * 3.5)); else camYaw += dt * 0.22;
   const dist = running ? (camMode ? 8.8 : 6.1) : menuBox.up ? 11 : innerHeight < 520 ? 7.6 : 6.4, hgt = running ? (camMode ? 3.5 : 2.2) : 1.35;
   camBase += (carY - camBase) * (Math.abs(carY - camBase) > 4 ? 1 : Math.min(1, dt * 6));
