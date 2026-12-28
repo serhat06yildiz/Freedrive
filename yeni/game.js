@@ -452,7 +452,7 @@ function readInput(dt = 1 / 60) {
 }
 
 // ------------------------------------------------------------ audio
-let audio = null, muted = store.get('sd-muted', false), volume = store.get('sd-vol', 0.8); if (!(volume > 0 && volume <= 1)) volume = 0.8;
+let cabinAir = false, shifting = false, echoT = 0, audio = null, muted = store.get('sd-muted', false), volume = store.get('sd-vol', 0.8); if (!(volume > 0 && volume <= 1)) volume = 0.8;
 async function startAudio() {
   if (audio) { audio.ctx.resume(); return; }
   const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
@@ -982,7 +982,10 @@ function visuals(dt, t) {
   flashV *= Math.exp(-dt * 22);
   car.flash.intensity = Math.max(fk, flashV) * 22;
   cheer *= Math.exp(-dt * 0.6);
-  audio?.send({ p: { speed: sim.speed, rpm: sim.tach, thr: sim.reverse ? inp.brake * 0.6 : (sim.clutch > 0 ? (sim.shiftDir < 0 ? 0.75 : 0) : inp.throttle), slip: sim.speed > 1.5 || sim.spin > 2 ? Math.max(slip, scrub) : 0, ext: 1, als: sim.alsOn ? 1 : 0, cut: sim.cutting ? 1 : 0 }, ecu: sim.ecuEv.length ? sim.ecuEv.map(([t, f]) => [t - sim.tSim, f]) : undefined });
+  // a car with a cabin sound of its own is heard from the driver's seat; the next gear going in gives a small nudge
+  cabinAir = running && camMode === 2 && !!cockpit && !photo.on && !walk.on && !!tuned.sound.cabin;
+  const bite = shifting && !(sim.clutch > 0) && sim.speed > 3; shifting = sim.clutch > 0;
+  audio?.send({ p: { speed: sim.speed, rpm: sim.tach, thr: sim.reverse ? inp.brake * 0.6 : (sim.clutch > 0 ? (sim.shiftDir < 0 ? 0.75 : 0) : inp.throttle), slip: sim.speed > 1.5 || sim.spin > 2 ? Math.max(slip, scrub) : 0, ext: 1, als: sim.alsOn ? 1 : 0, cut: sim.cutting ? 1 : 0, cab: cabinAir ? 1 : 0 }, clunk: bite ? Math.min(1, 0.4 + inp.throttle * 0.6) : undefined, ecu: sim.ecuEv.length ? sim.ecuEv.map(([t, f]) => [t - sim.tSim, f]) : undefined });
   sim.ecuEv.length = 0;
 
   // camera
@@ -1043,11 +1046,12 @@ function visuals(dt, t) {
   sun.intensity = baseLight.sun * (1 - 0.94 * tunF);
   for (const [m, k] of carEnvMats) m.envMapIntensity = k * (1 - 0.75 * tunF);
   if (audio) {
-    const T = audio.ctx.currentTime, street = 1;
-    audio.wet.gain.setTargetAtTime(0.9 - 0.15 * street + 1.3 * tunF, T, 0.08);
-    audio.slap.gain.setTargetAtTime(0.06 + 0.12 * street + 0.5 * tunF, T, 0.08);
-    audio.fb.gain.setTargetAtTime(0.3 + 0.25 * tunF, T, 0.1);
-    audio.dly.delayTime.setTargetAtTime(0.034 - 0.012 * tunF, T, 0.1);
+    const T = audio.ctx.currentTime;
+    const shut = cabinAir ? 0.3 : 1; echoT += 0.016; const sway = 0.004 * Math.sin(echoT * 0.31) + 0.003 * Math.sin(echoT * 0.83 + 1);       // what is around the car never stands at one distance: a still echo rings like a pipe
+    audio.wet.gain.setTargetAtTime((0.6 + 1.45 * tunF) * shut, T, 0.08);
+    audio.slap.gain.setTargetAtTime((0.09 + 0.55 * tunF) * shut, T, 0.08);
+    audio.fb.gain.setTargetAtTime(0.18 + 0.37 * tunF, T, 0.1);
+    audio.dly.delayTime.setTargetAtTime(0.03 - 0.01 * tunF + sway, T, 0.4);
   }
   if (grade) { const g = grade.uniforms; g.t.value = (t * 7.31) % 100; g.asp.value = camera.aspect; g.drops.value = inCar ? Math.min(1, atm.now.rain) : 0; g.mblur.value = running && !photo.on && blurOn && fx.smear && camMode !== 3 ? Math.max(0, Math.min(1, (sim.speed - 17) / 45)) * 0.034 : 0; g.look.value = photo.on ? photo.look : 0; }
   around(dt, inCar);

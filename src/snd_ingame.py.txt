@@ -1,0 +1,13 @@
+from h import *
+serve()
+INIT='''(()=>{const O=window.AudioWorkletNode; window.__m=[]; window.AudioWorkletNode=function(c,n,o){const w=new O(c,n,o); window.__aw=w; const a=c.createAnalyser(); a.fftSize=2048; w.connect(a,0); window.__an=a; const q=w.port.postMessage.bind(w.port); w.port.postMessage=(d)=>{ if(d.p&&d.p.rpm!==undefined) window.__last=d.p; if(d.clunk) window.__cl=(window.__cl||0)+1; q(d); }; w.onprocessorerror=(e)=>{window.__err='processor error'}; return w; }; })()'''
+LV='''async()=>{const a=__an,b=new Float32Array(2048); let e=0,n=0,m=0,bad=0; for(let k=0;k<12;k++){ await new Promise(r=>setTimeout(r,60)); a.getFloatTimeDomainData(b); for(const v of b){ if(!isFinite(v)) bad++; e+=v*v; n++; m=Math.max(m,Math.abs(v)); } } return {rms:+Math.sqrt(e/n).toFixed(3),peak:+m.toFixed(2),bad,cab:__last.cab,rpm:__last.rpm|0,thr:+(+__last.thr).toFixed(2),v:__last.speed*3.6|0,cl:window.__cl||0,err:window.__err,ctx:__game.audioMode()}}'''
+with sync_playwright() as pw:
+    b,p=boot(pw,init=INIT) 
+    p.evaluate("()=>{__game.setClock('day')}"); p.evaluate("()=>document.querySelector('#start')?.click()"); p.wait_for_timeout(2500); print(p.evaluate("()=>[__game.audioMode(),__game.running]"))
+    for c in range(6):
+        p.evaluate("()=>document.querySelector('#garage')?.click()"); p.wait_for_timeout(300)
+        p.evaluate("(i)=>document.querySelector(`#cars [data-i=\"${i}\"]`).click()",c); p.wait_for_timeout(1800); p.evaluate("()=>__game.start()"); p.wait_for_timeout(700)
+        for cam in (0,2):
+            p.evaluate("(c)=>__game.cam(c)",cam); p.wait_for_timeout(300); idle=p.evaluate(LV); p.keyboard.down('KeyW'); p.wait_for_timeout(3500); run=p.evaluate(LV); p.keyboard.up('KeyW'); p.wait_for_timeout(300); off=p.evaluate(LV); print(c,'cam',cam,'\n   idle',idle,'\n   gas ',run,'\n   lift',off)
+    print([l for l in p.logs if 'ERROR' in l.upper()][:5]); b.close()

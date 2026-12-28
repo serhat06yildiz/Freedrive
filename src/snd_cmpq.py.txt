@@ -1,0 +1,23 @@
+from an import *
+import sys
+# quiet surroundings: only the engine (speed 0), short table
+sy=sys.argv[1]; sel=[int(c) for c in sys.argv[2]] if sys.argv[2].isdigit() else []; extra=sys.argv[3:]; NC=[6,6,4,6,4,4]; LIM=[7600,7000,8500,7400,8600,7800]
+import concurrent.futures as cf
+def one(a):
+    c,rpm,thr=a; o='w/q%d_%d_%g.wav'%(c,rpm,thr); r=subprocess.run(['node','ren.mjs',sy,str(c),'0',o,'%d:%g:3.5'%(rpm,thr),'speed=0','amb=0']+extra,capture_output=True,text=True)
+    if r.returncode: return (a,None,r.stderr[-600:])
+    X=load(o)[:,30000:]; x=X.mean(0); tot=x.std(); x=x/tot; n=NC[c]; row=[]
+    for lo,hi in BANDS:
+        y=S.sosfiltfilt(S.butter(3,[lo,hi],'bp',fs=SR,output='sos'),x)
+        # the renderer's crank runs at a known mean speed: fold on the tracked phase
+        cc,o_,ph=track_from(x,y,rpm,n); segs=[cc[i:i+8] for i in range(0,len(cc)-7,8)]; rr=np.mean([(s-s.mean(0)).var()*8/7/s.var() for s in segs]); L,R=[S.sosfiltfilt(S.butter(3,[lo,hi],'bp',fs=SR,output='sos'),z) for z in X]
+        row.append((10*np.log10(y.var()),100*rr,np.corrcoef(L,R)[0,1]))
+    return a,(20*np.log10(tot),row),r.stdout
+if __name__=='__main__':
+    for c in sel:
+        pts=[(c,2500,1),(c,3400,1),(c,5000,1),(c,LIM[c]-900,1),(c,LIM[c]-100,1),(c,3400,0.35),(c,3400,0),(c,6000,0),(c,950,0.03)]
+        print('car',c)
+        with cf.ThreadPoolExecutor(2) as ex:
+            for a,r,msg in ex.map(one,pts):
+                if r is None: print(msg); break
+                print('  %5d thr %.2f  %6.1f dB | '%(a[1],a[2],r[0])+'  '.join('%5.1f/%3d%%/%4.1f'%t for t in r[1]))

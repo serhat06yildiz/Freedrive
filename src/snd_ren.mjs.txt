@@ -1,0 +1,10 @@
+// render steady points or sweeps with a synth: node ren.mjs <synth.mjs> <car index> <stage> <out.wav> "rpm:thr:sec,rpm:thr:sec..." [key=val ...]
+import fs from 'fs';
+const [,, sy, ci, st, out, prog, ...kv] = process.argv; const { Synth } = await import(sy); const C = await import('./cars.mjs');
+const def = C.CARS[+ci], t = C.tune(def, +st), S = new Synth(48000); S.msg({ prof: t.sound, p: { on: 1, limit: t.phys.rpmLimit, ext: 1, cut: 0, speed: 30, ...Object.fromEntries(kv.map((k) => { const [a, b] = k.split('='); return [a, +b]; })) } });
+const steps = prog.split(',').map((s) => s.split(':').map(Number)), fr = 800, buf = []; let rpm = steps[0][0], thr = steps[0][1];
+const L = new Float32Array(128), R = new Float32Array(128), a = new Float32Array(128), b = new Float32Array(128); let n = 0; const t0 = process.hrtime.bigint(); let acc = 0;
+for (const [r1, h1, sec] of steps) { const N = Math.round(sec * 48000), r0 = rpm; for (let i = 0; i < N; i += 128) { rpm = r0 + (r1 - r0) * i / N; thr = h1; acc += 128; if (acc >= fr) { acc -= fr; S.msg({ p: { rpm, thr } }); } S.render(L, R, a, b, 128); for (let k = 0; k < 128; k++) buf.push(L[k], R[k]); n += 128; } rpm = r1; }
+const ms = Number(process.hrtime.bigint() - t0) / 1e6; const f = Float32Array.from(buf); let pk = 0, e = 0; for (const v of f) { pk = Math.max(pk, Math.abs(v)); e += v * v; }
+const h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + f.length * 4, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(3, 20); h.writeUInt16LE(2, 22); h.writeUInt32LE(48000, 24); h.writeUInt32LE(48000 * 8, 28); h.writeUInt16LE(8, 32); h.writeUInt16LE(32, 34); h.write('data', 36); h.writeUInt32LE(f.length * 4, 40);
+fs.writeFileSync(out, Buffer.concat([h, Buffer.from(f.buffer)])); console.log(out, 'peak', pk.toFixed(2), 'rms', Math.sqrt(e / f.length).toFixed(3), 'cpu', (ms / (n / 48) * 100).toFixed(1) + '%');

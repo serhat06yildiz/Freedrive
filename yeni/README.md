@@ -24,6 +24,20 @@ Realistik ayarın verileri (`cars.js`, `phys.ch`): ön/arka ağırlık payı, di
 
 Genel tutuş düzeyi modern spor lastiğe göredir, dönem testlerinin yaklaşık %14 üstünde. Tezgâh denemeleri: `src/phys_*.mjs.txt`.
 
+## Araç sesi
+
+Ses kaydı ya da döngü yoktur; `synth.js` motoru her ses örneğinde yeniden hesaplar. `Motor`: her silindirin kendi basıncı ve hacmi, supaplar bu basınçla borulardaki dalgalar arasında birer açıklık. Her yanış biraz farklıdır, güçlü darbe borunun içinde dikleşir, sıcak gazda dalga hızlanır. Ölçüler `cars.js` içinde `sound.eng`: ateşleme sırası, hacim, eksantrik açıları, manifold, egzoz ve emme boyları.
+
+Gerçek araç kayıtlarıyla karşılaştırma (sabit devir, tam gaz; 12 oyun ölçümü ve 10 kayıt, ortanca değerler):
+
+| | Eski ses | Yeni ses | Gerçek kayıtlar |
+|---|---|---|---|
+| 600–1500 Hz: bir çevrimden ötekine tekrarlamayan enerji | %5 | %49 | %43 |
+| 1,5–4 kHz: aynı | %21 | %95 | %77 |
+| 600–1500 Hz: iki kulağın benzerliği (1 = aynı) | 1,0 | 0,5 | 0,3 |
+
+`sound.cabin` olan araç (şimdilik yalnız Jolt Type K) kokpit kamerasında içeriden duyulur: emme sesi öndeki bölmeden, egzoz arkadan, kabin rezonanslarıyla. Kıyas için kullanılan kayıtlar depoda değildir. Tezgâh: `src/snd_*.txt`.
+
 ## Nordschleife
 Menüdeki dördüncü yer. Harita servislerine ihtiyaç duymaz; verisi `ring/` klasöründe durur (3,4 MB, ilk açılışta iner ve cihazda saklanır).
 

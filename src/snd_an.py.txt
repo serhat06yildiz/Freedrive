@@ -1,0 +1,58 @@
+import sys,numpy as np,subprocess
+from scipy import signal as S
+def load(p,sr=48000):
+    b=subprocess.run(['ffmpeg','-v','error','-i',p,'-f','f32le','-ac','2','-ar',str(sr),'-'],capture_output=True).stdout
+    return np.frombuffer(b,np.float32).reshape(-1,2).T.astype(float)
+SR=48000
+def cyc_f(x,lo,hi,ncyl):
+    # comb score over the cycle frequency (rpm/120)
+    n=1<<18; X=np.abs(np.fft.rfft(x[:n]*np.hanning(min(n,len(x))) if len(x)>=n else x*np.hanning(len(x)),n)); f=np.fft.rfftfreq(n,1/SR)
+    L=np.log(X+1e-3*X.max()); best=(-1e9,0)
+    for rpm in np.arange(lo,hi,2.0):
+        fc=rpm/120; k=np.arange(1,ncyl*6+1); w=np.where(k%ncyl==0,3.0,1.0)
+        fire=np.interp(k*fc,f,L); mid=np.interp((k+0.5)*fc,f,L)
+        s=(w*(fire-mid)).sum()/w.sum()
+        if s>best[0]: best=(s,rpm)
+    return best
+def track(x,rpm,ncyl):
+    # phase from a strong order: resample to 512 samples per cycle
+    fc=rpm/120; best=None
+    for o in [ncyl,ncyl*2,ncyl//2,ncyl*3]:
+        f0=o*fc
+        if f0<25: continue
+        sos=S.butter(2,[f0*0.94,f0*1.06],'bp',fs=SR,output='sos'); y=S.sosfiltfilt(sos,x); e=y.std()
+        if best is None or e>best[0]*1.5: best=(e,o,y)
+    e,o,y=best; ph=np.unwrap(np.angle(S.hilbert(y)))/(2*np.pi*o)
+    n0,n1=int(ph[2000])+1,int(ph[-2000]); M=2048
+    g=np.arange(n0,n1,1/M); t=np.interp(g,ph,np.arange(len(x))); 
+    from numpy import interp
+    z=S.resample_poly(x,2,1); c=np.interp(t*2,np.arange(len(z)),z); c=c[:len(c)//M*M].reshape(-1,M)
+    return c,o,ph
+BANDS=[(60,250),(250,600),(600,1500),(1500,4000),(4000,9000)]
+def report(name,X,ncyl,lo,hi,rpm=None):
+    x=X.mean(0); x=x-x.mean(); 
+    sc=0
+    if rpm is None: sc,rpm=cyc_f(x,lo,hi,ncyl)
+    x=x/x.std()
+    f,P=S.welch(x,SR,nperseg=8192); out=[]
+    res=[]
+    for a,b in BANDS:
+        sos=S.butter(3,[a,b],'bp',fs=SR,output='sos'); y=S.sosfiltfilt(sos,x)
+        c,o,ph=track_from(x,y,rpm,ncyl); m=c.mean(0); 
+        k=min(8,len(c)); segs=[c[i:i+8] for i in range(0,len(c)-7,8)]
+        r=np.mean([ (s-s.mean(0)).var()*8/7 / s.var() for s in segs])
+        lvl=10*np.log10(y.var()); out.append('%5.1f/%2d%%'%(lvl,round(100*r)))
+        L,R=[S.sosfiltfilt(sos,z) for z in X]; res.append(np.corrcoef(L,R)[0,1])
+    c,o,ph=track(x,rpm,ncyl); 
+    C=np.abs(np.fft.rfft(c.mean(0))); 
+    od=20*np.log10(C[1:ncyl*4+1]/C.max()+1e-6)
+    d=np.diff(np.interp(np.arange(int(ph[3000])+1,int(ph[-3000])),ph,np.arange(len(ph)))); d=d[2:-2]; j=np.std(np.diff(d))/d.mean()*100/np.sqrt(2)
+    cr=np.abs(x).max()
+    print('%-26s %5d rpm(%4.1f) | '%(name[:26],rpm,sc)+' '.join(out)+' | LR '+' '.join('%.1f'%r for r in res)+' | jit %.2f%% crest %.1f'%(j,cr))
+    print('     orders/2: '+' '.join('%d'%v for v in od))
+_c={}
+def track_from(x,y,rpm,ncyl):
+    key=(id(x),rpm)
+    if key not in _c:
+        c,o,ph=track(x,rpm,ncyl); n0,n1=int(ph[2000])+1,int(ph[-2000]); M=2048; g=np.arange(n0,n1,1/M); _c.clear(); _c[key]=(np.interp(g,ph,np.arange(len(x))),M,o,ph)
+    t,M,o,ph=_c[key]; z=S.resample_poly(y,2,1); c=np.interp(t*2,np.arange(len(z)),z); return c[:len(c)//M*M].reshape(-1,M),o,ph

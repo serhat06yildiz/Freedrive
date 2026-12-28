@@ -21,8 +21,9 @@ export const CARS = [
     exhaust: [[-0.475, 0.255, -2.2]],
     phys: { lim: { type: 'fuel', hyst: 250, Ie: 0.21, vd: 2.5, soft: 0, ncyl: 6 }, m: 1250, a: 1.12, b: 1.37, Iz: 1880, mu: 1.04, R: 0.31, gears: [3.3, 2.15, 1.55, 1.18, 0.95], final: 3.9, rpmIdle: 950, rpmLimit: 7600, maxSteer: 0.63, hcg: 0.54, ch: { rollF: 0.57, wF: 205, wR: 215, saF: 0.15, saR: 0.165, w: 9.5, lsdR: 0.4, pre: 80, coast: 0.6 },
       torque: [[1000, 200], [2000, 260], [3000, 340], [4500, 425], [5500, 436], [6500, 400], [7600, 350]], turbo: { spool: 3000, tau: 0.35, base: 0.62 } },
-    sound: { wg: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], cyc: 720, runner: [0.62, 0.66, 0.6, 0.64, 0.67, 0.61], rr: 0.45, coll: 0.35, pipe: [2.6, 0.35], helm: [110, 1.4], helmMix: 0.35, mufLP: 1800, hiss: 0.08, intake: [260, 2.5], intakeAmt: 0.06, mech: 0.05, knock: 0.04, width: 22, gain: 1, vol: 4.6 }, fireDiv: 20, ncyc: 3, ncyl: 6, harm: [1, 0.7, 0.55, 0.38, 0.3, 0.22, 0.16, 0.12], sub: [0.45, 0.3], pulse: 0.55, ptau: 0.22, f1: 170, q1: 3, f2: 900, q2: 2.5,
-      rasp: 3.0, drive: 1.5, lp: [1800, 4200], turbo: 1.0, whistle: [2300, 0.3], bov: 1.0, flutter: 0.6, intake: 0, lope: 0, cylVar: 0.06, gain: 1.0, popRate: 1.0 },
+    sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 2.5, cr: 9.5, heat: 15, boost: 0.8, cam: { ex: [136, 374], in: [346, 584], ae: 5.4, ai: 6.6 }, run: [0.3, 0.24, 0.28, 0.27, 0.23, 0.31], runD: 41, coll: [0.18, 0.21], collD: 50, turbine: 9, turbLP: 0.42,
+      pipe: [[1.7, 76, 0.7, 0.03], [0.45, 112, 0.4, 0.14], [1.2, 72, 0.7, 0.03], [0.5, 126, 0.38, 0.18], [0.35, 72, 0.8, 0.01]], irun: [0.38, 0.36, 0.35, 0.35, 0.36, 0.38], irunD: 44, plen: 4, throttle: 66, tract: [2.2, 66], mix: { ex: 22, in: 0.35, bl: 0.5, tick: 0.4, bright: 1, body: [165, 1.0, 4], air: [300, 1.2, 4] } },
+      drive: 1.5, turbo: 1.0, whistle: [2300, 0.3], bov: 1.0, flutter: 0.6, gain: 1.0, popRate: 1.0 },
   },
   {
     metal: 0.45, id: 'kuzgun', name: 'Raven GT', engine: '3.0 straight-six, twin-turbo', hp: 420, kg: 1510, color: 0x1d4fa8,
@@ -34,8 +35,9 @@ export const CARS = [
     exhaust: [[-0.375, 0.305, -2.25], [0.375, 0.305, -2.25]],
     phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.23, vd: 3.0, soft: 0, ncyl: 6 }, m: 1510, a: 1.2, b: 1.35, Iz: 2400, mu: 1.12, R: 0.335, gears: [3.83, 2.36, 1.69, 1.31, 1.0, 0.79], final: 3.27, rpmIdle: 800, rpmLimit: 7000, maxSteer: 0.62, hcg: 0.49, ch: { rollF: 0.54, wF: 235, wR: 255, saF: 0.128, saR: 0.133, w: 11.5, lsdR: 0.45, pre: 20, coast: 0.6 },
       torque: [[1000, 230], [2000, 300], [3000, 400], [4000, 560], [5000, 585], [6000, 545], [7000, 470]], turbo: { spool: 3600, tau: 0.6, base: 0.5 } },
-    sound: { wg: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], cyc: 720, runner: [0.7, 0.72, 0.69, 0.71, 0.73, 0.7], rr: 0.42, coll: 0.42, pipe: [3.0, 0.3], helm: [95, 1.3], helmMix: 0.38, mufLP: 1600, hiss: 0.07, intake: [240, 2.5], intakeAmt: 0.05, mech: 0.04, knock: 0.035, width: 23, gain: 1, vol: 4.6 }, fireDiv: 20, ncyc: 3, ncyl: 6, harm: [1, 0.62, 0.42, 0.3, 0.2, 0.15, 0.1, 0.07], sub: [0.22, 0.14], pulse: 0.5, ptau: 0.2, f1: 130, q1: 3.5, f2: 720, q2: 2.2,
-      rasp: 1.9, drive: 1.3, lp: [1300, 3000], turbo: 1.7, whistle: [1850, 0.24], bov: 1.35, flutter: 0.85, intake: 0.15, lope: 0, cylVar: 0.025, gain: 1.15, popRate: 0.7 },
+    sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 3, cr: 8.5, heat: 15, boost: 0.9, cam: { ex: [138, 372], in: [348, 582], ae: 5.8, ai: 7 }, run: [0.34, 0.27, 0.31, 0.3, 0.26, 0.33], runD: 44, coll: [0.22, 0.24], collD: 54, turbine: 11, turbLP: 0.36,
+      pipe: [[2, 80, 0.65, 0.03], [0.55, 125, 0.36, 0.16], [1.4, 76, 0.65, 0.03], [0.6, 140, 0.34, 0.2], [0.3, 80, 0.8, 0.01]], irun: [0.42, 0.4, 0.39, 0.39, 0.4, 0.42], irunD: 46, plen: 5, throttle: 74, tract: [2.6, 70], mix: { ex: 21, in: 0.3, bl: 0.4, tick: 0.3, bright: 0.86, body: [125, 1.0, 4], air: [260, 1.2, 4] } },
+      drive: 1.3, turbo: 1.7, whistle: [1850, 0.24], bov: 1.35, flutter: 0.85, gain: 1.15, popRate: 0.7 },
   },
   {
     id: 'ruzgar', name: 'Buzzsaw R2', engine: '1.3 twin-rotor Wankel, twin-turbo', hp: 300, kg: 1290, color: 0xe8b510,
@@ -47,8 +49,9 @@ export const CARS = [
     exhaust: [[0, 0.3, -2.14]],
     phys: { lim: { type: 'fuel', hyst: 300, Ie: 0.15, vd: 2.6, soft: 0, ncyl: 2 }, m: 1290, a: 1.24, b: 1.19, Iz: 1760, mu: 1.12, R: 0.32, gears: [3.48, 2.02, 1.39, 1.0, 0.72], final: 4.1, rpmIdle: 1000, rpmLimit: 8500, maxSteer: 0.63, hcg: 0.45, ch: { rollF: 0.51, wF: 225, wR: 225, saF: 0.118, saR: 0.123, w: 13, lsdR: 0.45, pre: 20, coast: 1 },
       torque: [[1000, 150], [2500, 220], [4000, 300], [5000, 330], [6500, 325], [8000, 295], [8500, 275]], turbo: { spool: 3200, tau: 0.4, base: 0.6 } },
-    sound: { wg: { fire: [0, 180], bank: [0, 0], cyc: 360, runner: [0.3, 0.33], rr: 0.5, coll: 0.2, pipe: [2.4, 0.4], helm: [140, 1.2], helmMix: 0.25, mufLP: 2200, hiss: 0.15, intake: [420, 2], intakeAmt: 0.05, mech: 0.015, knock: 0.02, width: 46, lope: 0.3, gain: 1, vol: 2.7 }, fireDiv: 30, ncyc: 2, ncyl: 2, harm: [1, 0.85, 0.75, 0.62, 0.55, 0.48, 0.42, 0.36], sub: [0.08, 0.0], pulse: 0.95, ptau: 0.42, f1: 260, q1: 2.5, f2: 1500, q2: 2.0,
-      rasp: 4.0, drive: 2.2, lp: [2500, 5600], turbo: 1.0, whistle: [2600, 0.27], bov: 1.0, flutter: 0.25, intake: 0, lope: 0.6, cylVar: 0.1, gain: 0.85, popRate: 1.5 },
+    sound: { eng: { rot: true, cyc: 1080, fire: [0, 360, 720, 180, 540, 900], eOf: [0, 0, 0, 1, 1, 1], bank: [0, 0], disp: 3.92, cr: 9, heat: 13.5, boost: 0.7, sharp: 2.4, cov: 0.07, skip: 0.35, rough: 0.5, cam: { ex: [196, 586], in: [574, 862], ae: 8, ai: 8.5 }, run: [0.3, 0.34], runD: 50, coll: [0.2], collD: 62, turbine: 11, turbLP: 0.5,
+      pipe: [[1.6, 80, 0.75, 0.03], [0.4, 105, 0.5, 0.1], [1.2, 76, 0.75, 0.03], [0.45, 118, 0.45, 0.14], [0.3, 80, 0.85, 0.01]], irun: [0.4, 0.42, 0.41], irunD: 46, plen: 3, throttle: 70, tract: [2, 70], hiss: 0.03, mix: { ex: 5.5, in: 0.3, bl: 0.2, tick: 0.1, bright: 1.15, body: [240, 1.0, 3], air: [420, 1.2, 4] } },
+      drive: 2.2, turbo: 1.0, whistle: [2600, 0.27], bov: 1.0, flutter: 0.25, gain: 0.85, popRate: 1.5 },
   },
   {
     metal: 0.55, id: 'kartal', name: 'Outlaw GTS', engine: '3.2 straight-six, naturally aspirated', hp: 321, kg: 1460, color: 0x2b3a33,
@@ -60,8 +63,9 @@ export const CARS = [
     exhaust: [[0.5, 0.262, -2.25], [0.4, 0.262, -2.25]],
     phys: { lim: { type: 'fuel', hyst: 150, Ie: 0.2, vd: 3.0, soft: 150, ncyl: 6 }, m: 1460, a: 1.36, b: 1.34, Iz: 2600, mu: 1.08, R: 0.32, gears: [4.2, 2.49, 1.66, 1.24, 1.0], final: 3.15, rpmIdle: 850, rpmLimit: 7400, maxSteer: 0.62, hcg: 0.49, ch: { rollF: 0.52, wF: 225, wR: 245, saF: 0.13, saR: 0.138, w: 11.5, lsdR: 0.25, pre: 70, coast: 0.6 },
       torque: [[1000, 230], [2500, 290], [3250, 330], [4500, 355], [5500, 350], [6500, 335], [7400, 305]], turbo: null },
-    sound: { wg: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], cyc: 720, runner: [0.76, 0.78, 0.75, 0.77, 0.79, 0.76], rr: 0.4, coll: 0.38, pipe: [2.8, 0.32], helm: [120, 1.5], helmMix: 0.3, mufLP: 2000, hiss: 0.09, intake: [300, 3], intakeAmt: 0.16, mech: 0.05, knock: 0.03, width: 20, gain: 1, vol: 2.7 }, fireDiv: 20, ncyc: 3, ncyl: 6, harm: [1, 0.55, 0.6, 0.35, 0.45, 0.28, 0.32, 0.16], sub: [0.28, 0.18], pulse: 0.5, ptau: 0.18, f1: 210, q1: 3, f2: 1150, q2: 2.8,
-      rasp: 2.4, drive: 1.65, lp: [2100, 5800], turbo: 0, whistle: [2000, 0], bov: 0, flutter: 0, intake: 0.9, lope: 0, cylVar: 0.03, gain: 1.05, popRate: 0.45 },
+    sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 3.2, cr: 11.3, heat: 15, cam: { ex: [120, 384], in: [336, 598], ae: 7, ai: 8.6 }, run: [0.43, 0.47, 0.42, 0.42, 0.46, 0.44], runD: 45, coll: [0.6, 0.63], collD: 52,
+      pipe: [[1.3, 78, 0.75, 0.03], [0.5, 118, 0.42, 0.12], [1.3, 74, 0.7, 0.03], [0.55, 135, 0.36, 0.17], [0.3, 78, 0.8, 0.01]], irun: [0.33, 0.33, 0.33, 0.33, 0.33, 0.33], irunD: 50, plen: 6, throttle: 84, tract: [0.7, 90], mix: { ex: 14, in: 2.2, bl: 0.5, tick: 0.4, bright: 1.05, body: [190, 1.0, 3], air: [380, 1.1, 5] } },
+      drive: 1.65, turbo: 0, whistle: [2000, 0], bov: 0, flutter: 0, gain: 1.05, popRate: 0.45 },
   },
   {
     id: 'atmaca', name: 'Jolt Type K', engine: '2.0 four-cylinder, naturally aspirated, two-stage cams', hp: 215, kg: 1190, color: 0xe9e9e6,
@@ -74,9 +78,12 @@ export const CARS = [
     // front-drive: 61% of the weight on the nose, six close ratios, revs to 8600 with the cam change at 5500
     phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.12, vd: 2.0, soft: 0, ncyl: 4 }, m: 1190, a: 0.99, b: 1.58, Iz: 1840, mu: 1.0, R: 0.31, gears: [3.27, 2.13, 1.52, 1.15, 0.92, 0.74], final: 4.76, rpmIdle: 900, rpmLimit: 8600, maxSteer: 0.6, hcg: 0.52, ch: { rollF: 0.3, wF: 205, wR: 205, saF: 0.13, saR: 0.165, w: 12, lsdF: 0.05, pre: 25, coast: 0.6 }, fwd: true,
       torque: [[1000, 128], [3000, 162], [4800, 170], [5400, 167], [5600, 196], [7000, 207], [8000, 200], [8600, 187]], turbo: null },
-    sound: { wg: { fire: [0, 540, 180, 360], bank: [0, 1, 1, 0], cyc: 720, runner: [0.45, 0.48, 0.48, 0.45], rr: 0.46, coll: 0.5, pipe: [2.2, 0.34], helm: [150, 1.4], helmMix: 0.14, mufLP: 3000, hiss: 0.17, intake: [520, 3], intakeAmt: 0.12, vtecAmt: 0.12, mech: 0.06, knock: 0.03, width: 16, gain: 1, vol: 1.7 }, fireDiv: 30, ncyc: 2, ncyl: 4, harm: [1, 0.78, 0.5, 0.46, 0.34, 0.28, 0.2, 0.14], sub: [0.1, 0.05], pulse: 0.6, ptau: 0.16, f1: 320, q1: 2.6, f2: 1600, q2: 2.4,
-      rasp: 2.8, drive: 2.05, lp: [2600, 6200], turbo: 0, whistle: [2000, 0], bov: 0, flutter: 0, intake: 0.45, lope: 0, cylVar: 0.03, gain: 1.0, popRate: 0.3,
-      vtec: 5500, vtecIntake: 1.8, vtecHowl: 0.4, vtecDrive: 0.45, limHardMin: 1 },
+    // two-litre with a 4-2-1 manifold, short-runner intake and an open cone filter
+    sound: { eng: { fire: [0, 540, 180, 360], bank: [0, 1, 1, 0], disp: 2, cr: 11.5, heat: 15, cam: { ex: [150, 366], in: [350, 572], ae: 5.6, ai: 7 }, cam1: { ex: [118, 390], in: [332, 604], ae: 8.6, ai: 11 }, run: [0.36, 0.38, 0.37, 0.35], runD: 45, coll: [0.5, 0.52], collD: 51,
+      pipe: [[1.5, 63, 0.75, 0.05], [0.42, 92, 0.42, 0.14], [0.9, 63, 0.7, 0.03], [0.4, 100, 0.4, 0.14], [0.35, 63, 0.8, 0.01]], irun: [0.27, 0.275, 0.27, 0.265], irunD: 46, plen: 3.2, throttle: 64, tract: [0.75, 74], mix: { ex: 10, in: 1.9, bl: 0.5, tick: 0.4, bright: 1.1, body: [260, 1.0, 3], air: [520, 1.1, 5] } },
+      cabin: { ex: 1, in: 1, bl: 1, hash: 0.02, gain: 0.38 },
+      drive: 2.05, turbo: 0, whistle: [2000, 0], bov: 0, flutter: 0, gain: 1.0, popRate: 0.3,
+      vtec: 5500, limHardMin: 1 },
   },
   {
     metal: 0.6, id: 'poyraz', name: 'Hailstorm R4', engine: '2.0 flat-four, turbo', hp: 280, kg: 1390, color: 0x7d868f,
@@ -90,8 +97,9 @@ export const CARS = [
     // flat four, firing order 1-3-2-4. The headers are unequal: one bank breathes through long pipes that cross under the
     // engine, the other through short ones, so the four pulses of a cycle arrive bunched and at different strength.
     // That puts energy at the half orders below the firing note: the boxer rumble.
-    sound: { wg: { fire: [0, 360, 180, 540], bank: [0, 1, 0, 1], cyc: 720, runner: [1.42, 0.46, 1.12, 0.58], amp: [1.12, 0.62, 0.92, 0.74], skew: [16, -10, 10, -4], rr: 0.34, coll: 0.55, pipe: [2.9, 0.38], helm: [92, 1.5], helmMix: 0.36, mufLP: 1500, hiss: 0.07, intake: [230, 2.4], intakeAmt: 0.07, mech: 0.06, knock: 0.06, width: 27, gain: 1, vol: 4.0 }, fireDiv: 30, ncyc: 2, ncyl: 4, harm: [1, 0.7, 0.5, 0.36, 0.26, 0.18, 0.12, 0.08], sub: [0.4, 0.35], pulse: 0.6, ptau: 0.3, f1: 140, q1: 3, f2: 620, q2: 2.2,
-      rasp: 1.9, drive: 1.55, lp: [1500, 3600], turbo: 1.25, whistle: [2150, 0.3], bov: 1.2, flutter: 0.75, intake: 0.1, lope: 0.12, cylVar: 0.06, gain: 1.0, popRate: 1.15 },
+    sound: { eng: { fire: [0, 360, 180, 540], bank: [0, 0, 0, 0], own: [1.1, 0.8, 0.98, 0.88], disp: 2, cr: 8.5, heat: 15, boost: 0.9, cam: { ex: [138, 372], in: [348, 582], ae: 5.2, ai: 6.4 }, run: [1.3, 0.45, 1.02, 0.56], runD: 42, coll: [0.3], collD: 55, turbine: 9, turbLP: 0.4,
+      pipe: [[1.9, 76, 0.65, 0.03], [0.5, 118, 0.38, 0.15], [1.3, 72, 0.65, 0.03], [0.55, 132, 0.36, 0.18], [0.3, 76, 0.8, 0.01]], irun: [0.4, 0.41, 0.4, 0.41], irunD: 44, plen: 3.5, throttle: 66, tract: [2.3, 64], mix: { ex: 16, in: 0.35, bl: 0.6, tick: 0.4, bright: 0.95, body: [110, 1.0, 4], air: [260, 1.2, 4] } },
+      drive: 1.55, turbo: 1.25, whistle: [2150, 0.3], bov: 1.2, flutter: 0.75, gain: 1.0, popRate: 1.15 },
   },
 ];
 export const STAGES = [['Stock', 'factory'], ['Stage 1', 'Remap and exhaust'], ['Stage 2', 'Intercooler, downpipe and more boost'], ['Stage 3', 'Big turbo and fuel system']];
@@ -110,15 +118,14 @@ export function tune(def, stage) {
   if (stage === 3) P.lim.Ie *= 0.8;          // lightened flywheel
   if (na && stage === 3) { P.turbo = { spool: 3800, tau: 0.55, base: 0.55 }; P.torque = P.torque.map(([r, t]) => [r, t]); }
   if (P.turbo && stage >= 2) { P.turbo.spool += 300 * (stage - 1); P.turbo.tau *= 1 + 0.3 * (stage - 1); if (stage === 3) P.turbo.base *= 0.85; }
-  if (na && stage === 3) Object.assign(S, { turbo: 1.6, whistle: [1650, 0.21], bov: 1.4, flutter: 0.8 });
+  if (na && stage === 3) { Object.assign(S, { turbo: 1.6, whistle: [1650, 0.21], bov: 1.4, flutter: 0.8 }); Object.assign(S.eng, { turbine: 11, turbLP: 0.5, boost: 0.6 }); }
   else S.turbo *= [1, 1.3, 1.7, 2.4][stage];
   if (stage === 3) S.whistle = [S.whistle[0] * 0.82, S.whistle[1] * 0.85];
   S.bov *= [1, 1.2, 1.4, 1.7][stage];
   S.flutter = Math.min(1, S.flutter + 0.1 * stage);
-  S.drive += 0.15 * stage; S.lp = [S.lp[0] + 150 * stage, S.lp[1] + 600 * stage];
+  S.drive += 0.15 * stage; S.open = [0, 0.35, 0.7, 1][stage]; if (S.eng.turbine) S.eng.turbine *= 1 + 0.12 * stage;
   // stock = factory muffler, soft-cut limiter, recirculating BOV, rare muffled pops; stage 3 = straight pipe, hard cut, dog box
-  S.rasp *= [0.72, 0.95, 1.12, 1.3][stage]; S.gain *= [0.86, 0.96, 1.03, 1.08][stage];
-  S.lp = [S.lp[0] * [0.82, 0.95, 1, 1][stage], S.lp[1] * [0.72, 0.9, 1.02, 1.1][stage]];
+  S.gain *= [0.86, 0.96, 1.03, 1.08][stage];
   S.popRate *= [0.22, 0.6, 1.2, 2.0][stage];
   S.popGain = [0.45, 0.7, 0.9, 1.0][stage]; S.crack = [0.2, 0.5, 0.8, 1.0][stage];
   S.limPop = [0.02, 0.08, 0.22, 0.42][stage]; S.limHard = [0.35, 0.6, 0.85, 1.0][stage];
