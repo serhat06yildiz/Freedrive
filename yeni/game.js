@@ -830,14 +830,14 @@ function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).text
 // on a phone: the speed, the gear and a thin line for the revs along the lower edge, nothing behind them, so that the car stays in sight
 function drawStrip(dpr, W, H) {
   if (tach.width !== Math.round(W * dpr) || tach.height !== Math.round(H * dpr)) { tach.width = Math.round(W * dpr); tach.height = Math.round(H * dpr); }
-  const g = tg, L = sim.P.rpmLimit, top = L + 300, x0 = 10, x1 = W - 10, X = (r) => x0 + (x1 - x0) * Math.max(0, Math.min(1, r / top)), y = H - 7, cx = W / 2, hot = sim.rpm > L - 600, blink = (performance.now() / 70 | 0) % 2;
+  const g = tg, L = sim.P.rpmLimit, top = L + 300, x0 = 10, x1 = W - 10, X = (r) => x0 + (x1 - x0) * Math.max(0, Math.min(1, r / top)), y = H - 7, cx = W / 2, hot = sim.tach > L - 600, blink = (performance.now() / 70 | 0) % 2;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.shadowColor = 'rgba(6,16,26,.8)'; g.shadowBlur = 5 * dpr; g.shadowOffsetY = 1; g.lineCap = 'round';
   g.fillStyle = loc === 'canyon' && journey.over ? '#ffb45a' : '#fff'; g.font = '900 36px Overpass, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const v = String(Math.round(sim.speed * (mph ? 2.236936 : 3.6))), tw = 7 + g.measureText(v).width / 2; g.fillText(v, cx, H - 16);
   g.font = '700 12px Overpass, sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.textAlign = 'left'; g.fillText(mph ? 'mph' : 'km/h', cx + tw, H - 17);
-  g.font = '900 24px Overpass, sans-serif'; g.textAlign = 'right'; g.fillStyle = sim.cutting ? '#ff4a3c' : sim.manual && sim.rpm > L - 550 && !sim.reverse && sim.gear < sim.P.gears.length - 1 && blink ? '#4dd2ff' : '#ffd35c'; g.fillText(sim.reverse ? 'R' : String(sim.gear + 1), cx - tw - 5, H - 17);
+  g.font = '900 24px Overpass, sans-serif'; g.textAlign = 'right'; g.fillStyle = sim.cutting ? '#ff4a3c' : sim.manual && sim.tach > L - 550 && !sim.reverse && sim.gear < sim.P.gears.length - 1 && blink ? '#4dd2ff' : '#ffd35c'; g.fillText(sim.reverse ? 'R' : String(sim.gear + 1), cx - tw - 5, H - 17);
   if (physMode === 'real' && tcLevel && sim.tcOn && (performance.now() / 90 | 0) % 2) { g.font = '800 12px Overpass, sans-serif'; g.textAlign = 'left'; g.fillStyle = '#ffb020'; g.fillText('TC', cx + 74, H - 17); }
   const line = (a, b, c, w) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke(); };
-  line(x0, x1, 'rgba(255,255,255,.26)', 3); g.shadowColor = 'transparent'; line(X(L - 600), x1, 'rgba(255,74,60,.75)', 3); line(x0, X(sim.rpm), hot ? '#ff4a3c' : '#fff', 3.5);
+  line(x0, x1, 'rgba(255,255,255,.26)', 3); g.shadowColor = 'transparent'; line(X(L - 600), x1, 'rgba(255,74,60,.75)', 3); line(x0, X(sim.tach), hot ? '#ff4a3c' : '#fff', 3.5);
 }
 function drawTach() {
   const dpr = Math.min(2, devicePixelRatio), S = hudSize.t; if (hudSize.th && hudSize.th < S * 0.6) return drawStrip(dpr, S, hudSize.th);
@@ -849,7 +849,7 @@ function drawTach() {
   g.lineWidth = S * 0.05; g.lineCap = 'butt';
   g.strokeStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.arc(cx, cy, R, a0, a1); g.stroke();
   g.strokeStyle = 'rgba(255,74,60,0.6)'; g.beginPath(); g.arc(cx, cy, R, ang(L - 600), a1); g.stroke();
-  const rpm = sim.rpm;
+  const rpm = sim.tach;
   g.strokeStyle = rpm > L - 600 ? '#ff4a3c' : '#ffc21c'; g.beginPath(); g.arc(cx, cy, R, a0, ang(rpm)); g.stroke();
   g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = `700 ${S * 0.07}px Overpass, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let i = 0; i <= top; i++) { const a = ang(i * 1000); g.fillText(i, cx + Math.cos(a) * R * 0.76, cy + Math.sin(a) * R * 0.76); }
@@ -942,7 +942,7 @@ function visuals(dt, t) {
   pitch += (Math.max(-0.03, Math.min(0.022, -accF * 0.0028)) - pitch) * Math.min(1, dt * 6);
   car.detail(!running);
   car.body.rotation.set(pitch, 0, roll);
-  car.body.position.y = Math.sin(t * 31) * 0.004 * Math.min(1, sim.rpm / 7000) + ride.off;
+  car.body.position.y = Math.sin(t * 31) * 0.004 * Math.min(1, sim.tach / 7000) + ride.off;
   for (const w of car.wheels) {
     if (w.front) w.pivot.rotation.y = sim.delta;
     w.spin.rotation.x = w.front ? sim.wheelRot : sim.rearRot;
@@ -979,7 +979,7 @@ function visuals(dt, t) {
   flashV *= Math.exp(-dt * 22);
   car.flash.intensity = Math.max(fk, flashV) * 22;
   cheer *= Math.exp(-dt * 0.6);
-  audio?.send({ p: { speed: sim.speed, rpm: sim.rpm, thr: sim.reverse ? inp.brake * 0.6 : (sim.clutch > 0 ? (sim.shiftDir < 0 ? 0.75 : 0) : inp.throttle), slip: sim.speed > 1.5 || sim.spin > 2 ? slip : 0, ext: 1, als: sim.alsOn ? 1 : 0, cut: sim.cutting ? 1 : 0 }, ecu: sim.ecuEv.length ? sim.ecuEv.map(([t, f]) => [t - sim.tSim, f]) : undefined });
+  audio?.send({ p: { speed: sim.speed, rpm: sim.tach, thr: sim.reverse ? inp.brake * 0.6 : (sim.clutch > 0 ? (sim.shiftDir < 0 ? 0.75 : 0) : inp.throttle), slip: sim.speed > 1.5 || sim.spin > 2 ? slip : 0, ext: 1, als: sim.alsOn ? 1 : 0, cut: sim.cutting ? 1 : 0 }, ecu: sim.ecuEv.length ? sim.ecuEv.map(([t, f]) => [t - sim.tSim, f]) : undefined });
   sim.ecuEv.length = 0;
 
   // camera
@@ -1279,7 +1279,7 @@ function update(dt) {
     lightFlash(dt);
     acc += dt;
     const near = remoteObs.length ? canyon.obs.concat(remoteObs) : canyon.obs;
-    while (acc >= DT) {
+    sim.calm = auto.on; while (acc >= DT) {
       sim.step(DT, inp);
       slopePush(DT); if (verge > 0) { const k = 1 - DT * verge * (0.35 + sim.speed * 0.012); sim.vx *= k; sim.vz *= k; } if (canyon.off && canyon.off.edge > 2.6 && loc === 'canyon') { const k = 1 - DT * (0.9 + sim.speed * 0.06); sim.vx *= k; sim.vz *= k; }      // grass and earth
       hit = Math.max(hit, sim.collide(near, null, canyonWall));

@@ -62,9 +62,26 @@ function steerCap(steer, v, r, a, u, speed, ap, maxLock) {
   return steer >= 0 ? steer * capHi : -steer * capLo;
 }
 
+// The limiter bounces the same way in every mode and every gear, as it does with the wheels spinning: the revs swing down
+// a few hundred rpm and climb back, three to five times a second. With the tyres gripping, the weight of the whole car
+// hangs on the crank and would hold the revs nearly still (a flat buzz, or a stutter once a second), so there the swing
+// is made here: 'tach' is what the needle, the ear and the ECU see; the road speed keeps its own revs in 'rpm'.
+const LOOSE = { on: 3, r: 0.36, f: 0.5, spin: 5, a0: 0.4, a1: 0.35, opp: 0.6, stop: 9, keep: 0.45, back: 1.1, ctr: 0.9, damp: 5 };
+const ND_DOWN = 9500, ND_UP = 11500;
 export class Car {
+  // -> the revs the ECU works with. grip: the tyres hold the crank
+  needle(h, P, grip, thr) {
+    const lim = P.rpmLimit;
+    if (!grip || this.clutch > 0) { this.ndOn = false; return this.tach = this.rpm; }
+    if (!this.ndOn) { if (this.cmd > 0 && this.rpm >= lim - 2) { this.ndOn = true; this.nd = this.rpm; this.ndV = 1500; } else return this.tach = this.rpm; }
+    if (thr < 0.12) { this.nd += (this.rpm - this.nd) * Math.min(1, h / 0.05); if (Math.abs(this.rpm - this.nd) < 40) this.ndOn = false; return this.tach = this.nd; }      // off the gas: back to the road speed
+    this.ndV += ((this.comb > 0.5 ? ND_UP : -ND_DOWN) - this.ndV) * Math.min(1, h / (P.lim && P.lim.type !== 'fuel' ? 0.075 : 0.045)); this.nd += this.ndV * h;
+    if (this.cmd > 0 && this.ndV > 0 && this.nd >= this.rpm && this.rpm < lim) this.ndOn = false;      // off the limiter again
+    this.nd = Math.max(lim - 1400, Math.min(lim + 480, this.nd)); return this.tach = this.ndOn ? this.nd : this.rpm;
+  }
+
   constructor(P = CAR) { this.P = P; this.reset(0, 0, 0); }
-  setParams(P) { this.P = P; this.gear = 0; this.rpm = P.rpmIdle; this.w = null; }
+  setParams(P) { this.P = P; this.gear = 0; this.rpm = P.rpmIdle; this.w = null; this.ndOn = false; this.tach = this.rpm; }
 
   reset(x, z, psi) {
     Object.assign(this, {
@@ -72,6 +89,7 @@ export class Car {
       spin: 0, cut: 0, cutting: false, shiftT: 0, u: 0, v: 0, beta: 0, speed: 0,
       slipR: 0, slipF: 0, tcF: 1, tcOn: false, delta: 0, wheelRot: 0, rearRot: 0, reverse: false,
       w: null, throttleEff: 0, comb: 1, cmd: 1, cmdBuf: new Float32Array(64), cmdW: 0, wet: 1, man: 0, freeRev: false, ecuEv: [], tSim: 0, boostLift: 0, driftAmt: 0, prevVelAng: undefined, inDrift: false, clutch: 0, shiftDir: 0, shiftEvent: 0, req: 0, boost: 0, limT: 0, lcOn: false, lcRpm: 0, alsOn: false, alsT: 0, lift: 0, drag: 1,
+      nd: 0, ndV: 0, ndOn: false, tach: (this.P || CAR).rpmIdle, loose: 0, looseT: 0,
     });
   }
 
@@ -99,6 +117,13 @@ export class Car {
     if (!this.inDrift && !footBrake && Math.abs(beta) > 0.12 && speed > 4.5 && u > 0 && beta * this.r < -0.02) this.inDrift = true;
     if (this.inDrift && (Math.abs(beta) < 0.05 || speed < 3.5 || u <= 0)) this.inDrift = false;
     const drifting = this.inDrift;
+    // how willing the tail is (0..1). Full steering with the gas down works it loose within a second; the handbrake does it
+    // at once and leaves it loose for a moment; and while the car slides the gas alone keeps it so, whatever the gear or
+    // the power. Half a turn of the wheel, or the autopilot (calm), leaves the tyres their whole grip.
+    const gasK = clamp((throttle - 0.35) / 0.4, 0, 1), turnK = clamp((Math.abs(this.steer) - 0.55) / 0.35, 0, 1) * clamp((speed - 3) / 4, 0, 1);
+    this.looseT = inp.hand && speed > 5 ? 1.1 : Math.max(0, this.looseT - dt);
+    const wantL = this.calm || this.reverse || footBrake || speed < 3 ? 0 : inp.hand ? 1 : (P.fwd && this.looseT > 0 ? 1 : gasK) * Math.max(this.looseT > 0 ? 1 : 0, drifting ? clamp(LOOSE.keep - this.steer * sgn(beta) * 0.8, 0, 1) : 0, turnK * (P.fwd ? 0.3 : 1) * (1 - 0.8 * clamp((speed - 26) / 12, 0, 1)));
+    this.loose += (wantL - this.loose) * Math.min(1, dt * (wantL < this.loose ? 4 : inp.hand ? 9 : LOOSE.on));
     let lock = P.maxSteer * (1 - 0.5 * clamp((speed - 8) / 40, 0, 1));
     // drift-style lock: steering toward the slide (countersteer) gets the full angle, more the bigger the slide
     if (this.steer * beta > 0) lock += (0.95 - lock) * clamp(Math.abs(beta) / 0.45, 0, 1);
@@ -164,12 +189,12 @@ export class Car {
     let combSum = 0, TfSum = 0;
     for (let i = 0; i < NS; i++) {
       this.tSim += h;
-      const rpm = Math.max(300, this.rpm), cyc = 120 / rpm;                 // seconds per 4-stroke cycle
+      const rpm = Math.max(300, this.needle(h, P, !free && this.spin < (this.ndOn ? 10 : 7), throttle)), cyc = 120 / rpm;                 // seconds per 4-stroke cycle
       const lc = this.lcOn, lim = lc ? this.lcRpm : P.rpmLimit, spark = lc || LIM.type !== 'fuel';
       if (this.cmd > 0 && rpm >= lim) { this.cmd = 0; }
       else if (this.cmd === 0 && rpm <= lim - (lc ? 160 : LIM.hyst)) { this.cmd = 1; if (!spark) this.wet = 0.6; }
       let lvl = this.cmd;
-      if (LIM.soft > 0 && lvl > 0) lvl *= clamp((lim - rpm) / LIM.soft, 0.15, 1);  // OEM soft cut: drop cylinders progressively
+      if (LIM.soft > 0 && lvl > 0 && free) lvl *= clamp((lim - rpm) / LIM.soft, 0.15, 1);  // OEM soft cut: drop cylinders progressively (in gear it would hang there without a bounce)
       // transport delay: ring buffer of the command, read 'delay' seconds back
       this.cmdW = (this.cmdW + 1) & 63; this.cmdBuf[this.cmdW] = lvl;
       const delay = spark ? cyc / LIM.ncyl : 0.9 * cyc;
@@ -208,7 +233,7 @@ export class Car {
     if (this.reverse) drive = -inp.brake * 3800;
     else if (fire) {
       // fuel on: the usual net torque; fuel off with the throttle open: friction drags the car (engine braking)
-      const net = throttle * engTq * comb - (1 - comb) * TfAvg * Math.min(1, throttle * 2);
+      const net = throttle * engTq * comb * (this.ndOn ? clamp((P.rpmLimit + 90 - this.rpm) / 180, 0, 1) : 1) - (1 - comb) * TfAvg * Math.min(1, throttle * 2);
       drive = net * ratio() * 0.86 / P.R * (this.shiftT > 0.42 ? 0.6 + 0.4 * (0.65 - this.shiftT) / 0.23 : 1);
     }
     this.throttleEff = fire ? throttle * comb : 0;
@@ -216,7 +241,7 @@ export class Car {
     // wheelspin settles to a level set by how much the drive exceeds traction (no runaway)
     const ar0 = Math.atan2(v - this.r * P.b, Math.max(Math.abs(u), 3));
     const excess = drive / Tmax - 0.85;
-    let spinT = clamp(excess * 14, 0, 22) + (fire ? throttle * comb * Math.min(1, Math.abs(ar0)) * 4 : 0);
+    let spinT = clamp(excess * 14, 0, 22) + (fire ? throttle * comb * (Math.min(1, Math.abs(ar0)) * 4 + (drifting && !fwd ? LOOSE.spin * this.loose : 0)) : 0);
     if (free) { spinT = 0; this.spin = 0; }
     if (spinT > this.spin) this.spin += (spinT - this.spin) * Math.min(1, dt * 4.5);
     else {
@@ -228,7 +253,7 @@ export class Car {
       this.spin -= Math.max(expo, Math.min(this.spin - spinT, aDec * dt * (1 - comb)));
     }
     Fx = Math.min(drive, Tmax * 0.95);
-    this.rpm = Math.min(this.rpm, P.rpmLimit + 700);
+    this.rpm = Math.min(this.rpm, P.rpmLimit + 700); if (!this.ndOn) this.tach = this.rpm;
 
     // brakes
     let Fb = 0;
@@ -250,7 +275,9 @@ export class Car {
       this.spin = 0;
     }
     const Df = (awd ? P.mu * NfL * Math.sqrt(1 - 0.35 * utF * utF) * (1 - 0.14 * spS) : fwd ? P.mu * NfL * Math.sqrt(1 - 0.45 * util * util) * (1 - 0.3 * spinF) : P.mu * NfL) * bk * ARC_F;
-    Dr *= ARC_R;
+    // past a good angle the rear finds its grip again, sooner still against opposite lock: it slides, it does not spin round
+    const deep = clamp((Math.abs(beta) - LOOSE.a0) / LOOSE.a1, 0, 1), opp = clamp(this.steer * beta * 4, 0, 1);
+    Dr *= ARC_R * (1 - (fwd ? LOOSE.f : LOOSE.r) * this.loose * (1 - deep) * (1 - LOOSE.opp * opp));
 
     // tyre slip angles in tyre frames
     const vfl = v + this.r * P.a;
@@ -293,6 +320,11 @@ export class Car {
       tq += P.Iz * 2.5 * (clamp(pathRate, -3, 3) - this.r) * this.driftAmt;
       const ab = Math.abs(beta);
       if (ab > 1.25) tq += sd2 * (ab - 1.25) * P.Iz * 6;
+      // gas on, wheel straight or turned against the slide: the nose swings back into line at its own pace and stays there,
+      // instead of snapping over to the other side
+      if (throttle >= 0.12 && !inp.hand && !this.calm) { const back = clamp(1 - into * 2.5, 0, 1); tq += (clamp(pathRate, -2.5, 2.5) + clamp(beta * (LOOSE.back + LOOSE.ctr * clamp(-into, 0, 1)), -1.6, 1.6) - this.r) * P.Iz * LOOSE.damp * back * this.driftAmt * (fwd ? 3.2 : awd ? 1.3 : 1); }
+      // hung out far and still turning further: hold it back
+      if (ab > 0.55 && throttle > 0.2 && this.r * -sd2 > pathRate * -sd2) tq += (pathRate - this.r) * P.Iz * LOOSE.stop * clamp((ab - 0.55) / 0.35, 0, 1) * this.driftAmt;
       // keep momentum: soften force component that opposes velocity
       if (speed > 1) {
         const ex = this.vx / speed, ez = this.vz / speed;
@@ -375,13 +407,13 @@ export class Car {
     this.lcRpm = P.launch || Math.round(P.turbo ? Math.min(P.rpmLimit - 1500, Math.max(4300, P.turbo.spool * 1.4)) : P.rpmLimit * 0.66);
     return this.lcOn;
   }
-  ecuSub(h, P, LIM) {
+  ecuSub(h, P, LIM, free) {
     this.tSim += h;
-    const rpm = Math.max(300, this.rpm), cyc = 120 / rpm, lc = this.lcOn, lim = lc ? this.lcRpm : P.rpmLimit, spark = lc || LIM.type !== 'fuel';
+    const rpm = Math.max(300, this.needle(h, P, !free, this.thr)), cyc = 120 / rpm, lc = this.lcOn, lim = lc ? this.lcRpm : P.rpmLimit, spark = lc || LIM.type !== 'fuel';
     if (this.cmd > 0 && rpm >= lim) this.cmd = 0;
     else if (this.cmd === 0 && rpm <= lim - (lc ? 160 : LIM.hyst)) { this.cmd = 1; if (!spark) this.wet = 0.6; }
     let lvl = this.cmd;
-    if (LIM.soft > 0 && lvl > 0) lvl *= clamp((lim - rpm) / LIM.soft, 0.15, 1);
+    if (LIM.soft > 0 && lvl > 0 && free) lvl *= clamp((lim - rpm) / LIM.soft, 0.15, 1);
     this.cmdW = (this.cmdW + 1) & 63; this.cmdBuf[this.cmdW] = lvl;
     const back = Math.min(63, Math.round((spark ? cyc / LIM.ncyl : 0.9 * cyc) / h));
     const cmdD = this.cmdBuf[(this.cmdW - back + 64) & 63];
@@ -494,12 +526,12 @@ export class Car {
       N[0] = Math.max(60, Nst[0] - dLon - dLat * 0.6); N[1] = Math.max(60, Nst[1] - dLon + dLat * 0.6);
       N[2] = Math.max(60, Nst[2] + dLon - dLat * 0.4); N[3] = Math.max(60, Nst[3] + dLon + dLat * 0.4);
       // engine
-      const comb = this.ecuSub(h, P, LIM); combSum += comb;
+      const comb = this.ecuSub(h, P, LIM, free); combSum += comb;
       this.man += ((free ? throttle : throttle * this.tcF) - this.man) * Math.min(1, h / 0.05);
       const rpm = this.rpm, Tf = frictionTq(LIM.vd, rpm);
       // engine drag control: when the drag of a closed throttle starts to slip the driven tyres, the ECU holds it open a crack
       if (throttle < 0.1) { let kn = 0; for (const i of DR) kn = Math.min(kn, this.kap[i]); const w = inp.hand ? 1 : clamp(1 + (kn + 0.025) / 0.04, 0.1, 1); this.drag += (w - this.drag) * Math.min(1, h * (w < this.drag ? 40 : 6)); } else this.drag = 1;
-      let Te = torqueAt(P.torque, rpm) * boostF * this.man * comb - Tf * (1 - this.man * comb) * 0.9 * this.drag;
+      let Te = torqueAt(P.torque, rpm) * boostF * this.man * comb * (this.ndOn ? clamp((P.rpmLimit + 90 - rpm) / 180, 0, 1) : 1) - Tf * (1 - this.man * comb) * 0.9 * this.drag;
       if (rpm < P.rpmIdle + 60) Te += Math.min(90, (P.rpmIdle + 60 - rpm) * 0.2);       // idle control
       const rt = ratio();
       const we = this.rpm / toRpm;
@@ -579,7 +611,7 @@ export class Car {
     }
     if (speed < 0.3 && throttle < 0.05 && this.w.every((q) => Math.abs(q) * R < 0.3)) { this.vx *= 0.9; this.vz *= 0.9; this.r *= 0.9; }
     this.combAvg = combSum / NS;
-    this.rpm = Math.min(this.rpm, P.rpmLimit + 900);
+    this.rpm = Math.min(this.rpm, P.rpmLimit + 900); if (!this.ndOn) this.tach = this.rpm;
     this.throttleEff = throttle * this.combAvg * (this.clutch > 0 ? 0 : 1);
     this.freeRev = free;
     const s2 = Math.sin(this.psi), c2 = Math.cos(this.psi);
