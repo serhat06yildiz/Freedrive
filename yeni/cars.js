@@ -63,7 +63,7 @@ export const CARS = [
     exhaust: [[0.5, 0.262, -2.25], [0.4, 0.262, -2.25]],
     phys: { lim: { type: 'fuel', hyst: 150, Ie: 0.2, vd: 3.0, soft: 150, ncyl: 6 }, m: 1460, a: 1.36, b: 1.34, Iz: 2600, mu: 1.08, R: 0.32, gears: [4.2, 2.49, 1.66, 1.24, 1.0], final: 3.15, rpmIdle: 850, rpmLimit: 7400, maxSteer: 0.62, hcg: 0.49, ch: { rollF: 0.52, wF: 225, wR: 245, saF: 0.13, saR: 0.138, w: 11.5, lsdR: 0.25, pre: 70, coast: 0.6 },
       torque: [[1000, 230], [2500, 290], [3250, 330], [4500, 355], [5500, 350], [6500, 335], [7400, 305]], turbo: null },
-    sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 3.2, cr: 11.3, heat: 15, cam: { ex: [120, 384], in: [336, 598], ae: 7, ai: 8.6 }, run: [0.43, 0.47, 0.42, 0.42, 0.46, 0.44], runD: 45, coll: [0.6, 0.63], collD: 52,
+    sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 3.2, cr: 11.3, uneven: 0.08, heat: 15, cam: { ex: [120, 384], in: [336, 598], ae: 7, ai: 8.6 }, run: [0.43, 0.47, 0.42, 0.42, 0.46, 0.44], runD: 45, coll: [0.6, 0.63], collD: 52,
       pipe: [[1.3, 78, 0.75, 0.03], [0.5, 118, 0.42, 0.12], [1.3, 74, 0.7, 0.03], [0.55, 135, 0.36, 0.17], [0.3, 78, 0.8, 0.01]], irun: [0.33, 0.33, 0.33, 0.33, 0.33, 0.33], irunD: 50, plen: 6, throttle: 84, tract: [0.7, 90], mix: { ex: 14, in: 2.2, bl: 0.5, tick: 0.4, bright: 1.05, body: [190, 1.0, 3], air: [380, 1.1, 5] } },
       drive: 1.65, turbo: 0, whistle: [2000, 0], bov: 0, flutter: 0, gain: 1.05, popRate: 0.45 },
   },
@@ -79,7 +79,7 @@ export const CARS = [
     phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.12, vd: 2.0, soft: 0, ncyl: 4 }, m: 1190, a: 0.99, b: 1.58, Iz: 1840, mu: 1.0, R: 0.31, gears: [3.27, 2.13, 1.52, 1.15, 0.92, 0.74], final: 4.76, rpmIdle: 900, rpmLimit: 8600, maxSteer: 0.6, hcg: 0.52, ch: { rollF: 0.3, wF: 205, wR: 205, saF: 0.13, saR: 0.165, w: 12, lsdF: 0.05, pre: 25, coast: 0.6 }, fwd: true,
       torque: [[1000, 128], [3000, 162], [4800, 170], [5400, 167], [5600, 196], [7000, 207], [8000, 200], [8600, 187]], turbo: null },
     // two-litre with a 4-2-1 manifold, short-runner intake and an open cone filter
-    sound: { eng: { fire: [0, 540, 180, 360], bank: [0, 1, 1, 0], disp: 2, cr: 11.5, heat: 15, cam: { ex: [150, 366], in: [350, 572], ae: 5.6, ai: 7 }, cam1: { ex: [118, 390], in: [332, 604], ae: 8.6, ai: 11 }, run: [0.36, 0.38, 0.37, 0.35], runD: 45, coll: [0.5, 0.52], collD: 51,
+    sound: { eng: { fire: [0, 540, 180, 360], bank: [0, 1, 1, 0], disp: 2, cr: 11.5, turb: 0.06, heat: 15, cam: { ex: [150, 366], in: [350, 572], ae: 5.6, ai: 7 }, cam1: { ex: [118, 390], in: [332, 604], ae: 8.6, ai: 11 }, run: [0.36, 0.38, 0.37, 0.35], runD: 45, coll: [0.5, 0.52], collD: 51,
       pipe: [[1.5, 63, 0.75, 0.05], [0.42, 92, 0.42, 0.14], [0.9, 63, 0.7, 0.03], [0.4, 100, 0.4, 0.14], [0.35, 63, 0.8, 0.01]], irun: [0.27, 0.275, 0.27, 0.265], irunD: 46, plen: 3.2, throttle: 64, tract: [0.75, 74], mix: { ex: 10, in: 1.9, bl: 0.5, tick: 0.4, bright: 1.1, body: [260, 1.0, 3], air: [520, 1.1, 5] } },
       cabin: { ex: 1, in: 1, bl: 1, hash: 0.02, gain: 0.38 },
       drive: 2.05, turbo: 0, whistle: [2000, 0], bov: 0, flutter: 0, gain: 1.0, popRate: 0.3,

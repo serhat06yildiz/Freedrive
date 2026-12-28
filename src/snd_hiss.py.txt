@@ -1,0 +1,13 @@
+from ref2 import *
+def hiss(z):
+    n=min(16384,len(z)//2); f,P=S.welch(z,SR,nperseg=n,window='blackmanharris'); L=10*np.log10(P+1e-15); i=(f>2000)&(f<9000); l=L[i]; k=int(300/f[1])|1; bed=S.order_filter(l,np.ones(k),k//5); return 10*np.log10((10**(bed/10)).sum())-10*np.log10(P[f>50].sum())
+if __name__=='__main__':
+    L=[('BAC '+k,B+'BAC_Mono_%s.wav'%k) for k in ('onlow','onmid','onhigh','offmid','offhigh')]+[('procar '+k,glob.glob(B+'procar/'+k+' *')[0]) for k in ('on_low','on_midhigh','on_high','off_midhigh')]+[('458 '+k,glob.glob(B+'458/'+k+'*')[0]) for k in ('on_high ','on_higher','off_higher')]+[('behind %dk'%k,V+'M7/sounds/%dkbehind.wav'%k) for k in (2,4,6,7)]+[('XS',V+'XS/engine.wav'),('impreza',D+'impreza2002_engine.wav')]
+    print(' | '.join('%s %.0f'%(n.strip(),hiss(load(f).mean(0))) for n,f in L))
+    import sys; NN=['Havoc','Raven','Buzzsaw','Outlaw','Jolt','Hailst']
+    for sy in sys.argv[1:]:
+        for c,cab in ((0,0),(1,0),(2,0),(3,0),(4,0),(4,1),(5,0)):
+            r=[]
+            for rpm,thr in ((900,0),(2500,1),(4000,1),(6800,1),(4500,0)):
+                subprocess.run(['node','ren.mjs',sy,str(c),'0','w/h.wav','%d:%g:2.5'%(rpm,thr),'speed=0','amb=0','cab=%d'%cab],check=True,capture_output=True); r.append('%.0f'%hiss(load('w/h.wav')[:,30000:].mean(0)))
+            print(sy,NN[c],'cabin' if cab else '','idle/2500/4000/6800/lift',' '.join(r))

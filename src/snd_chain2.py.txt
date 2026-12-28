@@ -1,0 +1,14 @@
+import chain, sys, numpy as np
+def NEW(hp, post):
+    return '''const comp=c.createDynamicsCompressor(); comp.threshold.value=-16; comp.knee.value=14; comp.ratio.value=2.5; comp.attack.value=0.02; comp.release.value=0.25;
+    const h1=c.createBiquadFilter(), h2=c.createBiquadFilter(); h1.type=h2.type='highpass'; h1.frequency.value=h2.frequency.value=%g; h1.Q.value=-2.3; h2.Q.value=2.3; const post=c.createGain(); post.gain.value=%g;
+    const clip=c.createWaveShaper(), cv=new Float32Array(4097), k=0.7; for(let i=0;i<4097;i++){const x=(i/2048-1)*1, a=Math.abs(x); cv[i]=Math.sign(x)*(a<k?a:k+(0.97-k)*Math.tanh((a-k)/(0.97-k)));} clip.curve=cv; clip.oversample='4x';
+    master.connect(h1); h1.connect(h2); h2.connect(comp); comp.connect(post); post.connect(clip); clip.connect(c.destination);'''%(hp,post)
+def rep(f,y,tag):
+    out=[]
+    for t0,t1 in [(3.2,4.6),(9,12),(14,16.8),(17.3,18),(22,24)]:
+        z=y[:,int(t0*48000):int(t1*48000)]; out.append('%.2f/%.2f/%4.1f%%'%(z.std(),abs(z).max(),100*np.mean(abs(z)>0.7)))
+    print('%-14s %-10s'%(f[2:],tag),'  '.join(out),' (rms/peak/over the straight part)')
+if __name__=='__main__':
+    for f in sys.argv[1:]:
+        rep(f,chain.run('/'+f),'old stage'); rep(f,chain.run('/'+f,NEW(32,0.85),wetG=0.22),'headphone'); rep(f,chain.run('/'+f,NEW(150,0.95),wetG=0.22),'phone')

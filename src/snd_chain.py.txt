@@ -1,0 +1,24 @@
+# the game's own output stage (master, compressor, clip, reverb, echo) run offline in Chrome on a rendered drive
+import sys, http.server, threading, functools, re, numpy as np
+from playwright.sync_api import sync_playwright
+sys.path.insert(0,'/home/claude/test')
+class H(http.server.SimpleHTTPRequestHandler):
+    def log_message(self,*a): pass
+s=http.server.ThreadingHTTPServer(('127.0.0.1',8199),functools.partial(H,directory='/home/claude/test/snd')); threading.Thread(target=s.serve_forever,daemon=True).start()
+OLD='''const comp=c.createDynamicsCompressor(); comp.threshold.value=-12; comp.knee.value=8; comp.ratio.value=4; comp.attack.value=0.012; comp.release.value=0.15; const clip=c.createWaveShaper(); const cv=new Float32Array(2048); for(let i=0;i<2048;i++){const x=(i/1023.5-1)*1.6; cv[i]=Math.tanh(x)/Math.tanh(1.6);} clip.curve=cv; clip.oversample='2x'; master.connect(comp); comp.connect(clip); clip.connect(c.destination);'''
+def run(f, stage=OLD, vol=0.8, wetG=0.6, slapG=0.09):
+    js='''async ([f,vol,wetG,slapG])=>{ const d=new Float32Array(await (await fetch(f)).arrayBuffer()), n=d.length/4, c=new OfflineAudioContext(2,n,48000); const mk=(o)=>{const b=c.createBuffer(2,n,48000); for(let k=0;k<2;k++){const x=b.getChannelData(k); for(let i=0;i<n;i++) x[i]=d[4*i+o+k];} const s=c.createBufferSource(); s.buffer=b; s.start(); return s;}; const a=mk(0), w=mk(2), master=c.createGain(); master.gain.value=vol; a.connect(master);
+    const conv=c.createConvolver(); const len=Math.floor(48000*1.8), ib=c.createBuffer(2,len,48000); for(let ch=0;ch<2;ch++){const q=ib.getChannelData(ch); let lp=0; for(let i=0;i<len;i++){const t=i/48000,k=0.15+0.85*Math.exp(-t/0.5); lp+=((Math.random()*2-1)-lp)*k; q[i]=t<0.012?0:lp*Math.exp(-t/0.42)*0.6;}} conv.buffer=ib; const wet=c.createGain(); wet.gain.value=wetG; w.connect(conv); conv.connect(wet); wet.connect(master);
+    %s
+    const r=await c.startRendering(); const L=r.getChannelData(0), R=r.getChannelData(1), o=new Float32Array(2*n); for(let i=0;i<n;i++){o[2*i]=L[i];o[2*i+1]=R[i];} let s=''; const u=new Uint8Array(o.buffer); for(let i=0;i<u.length;i+=32768) s+=String.fromCharCode.apply(null,u.subarray(i,i+32768)); return btoa(s); }'''%stage
+    import base64
+    with sync_playwright() as pw:
+        b=pw.chromium.launch(executable_path='/usr/bin/google-chrome'); p=b.new_page(); p.goto('http://127.0.0.1:8199/an.py'); r=p.evaluate(js,[f,vol,wetG,slapG]); b.close()
+    return np.frombuffer(base64.b64decode(r),np.float32).reshape(-1,2).T.astype(float)
+if __name__=='__main__':
+    for f in sys.argv[1:]:
+        y=run('/'+f); d=np.fromfile(f,np.float32).reshape(-1,4)[:,:2].T.astype(float)
+        out=[]
+        for t0,t1 in [(3.2,4.6),(9,12),(14,16.8),(17.3,18),(22,24)]:
+            a,b=int(t0*48000),int(t1*48000); x=d[:,a:b]; z=y[:,a:b]; out.append('%4.1fs in rms %.2f pk %.2f -> out rms %.2f pk %.2f over.9 %4.1f%%'%(t0,x.std(),abs(x).max(),z.std(),abs(z).max(),100*np.mean(abs(z)>0.9)))
+        print(f,'\n  '+'\n  '.join(out))

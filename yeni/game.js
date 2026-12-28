@@ -457,12 +457,14 @@ async function startAudio() {
   if (audio) { audio.ctx.resume(); return; }
   const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
   const master = ctx.createGain(); master.gain.value = muted ? 0 : volume;
-  const comp = ctx.createDynamicsCompressor();
-  Object.assign(comp, {}); comp.threshold.value = -12; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.012; comp.release.value = 0.15;
-  const clip = ctx.createWaveShaper(); const cv = new Float32Array(2048);
-  for (let i = 0; i < 2048; i++) { const x = (i / 1023.5 - 1) * 1.6; cv[i] = Math.tanh(x) / Math.tanh(1.6); }
-  clip.curve = cv; clip.oversample = '2x';
-  master.connect(comp); comp.connect(clip); clip.connect(ctx.destination);
+  // The last stage stays out of the way: a light, slow squeeze and a curve that is straight up to 0.7. Peaks of the engine
+  // stay below that, so nothing breaks up. A phone's speaker cannot play the lowest notes and rattles when it is made to.
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 2.5; comp.attack.value = 0.02; comp.release.value = 0.25;
+  const hp = [-2.3, 2.3].map((q) => { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.Q.value = q; return f; }), post = ctx.createGain();
+  const clip = ctx.createWaveShaper(), cv = new Float32Array(4097);
+  for (let i = 0; i < 4097; i++) { const x = i / 2048 - 1, m = Math.abs(x); cv[i] = Math.sign(x) * (m < 0.7 ? m : 0.7 + 0.27 * Math.tanh((m - 0.7) / 0.27)); }
+  clip.curve = cv; clip.oversample = '4x';
+  master.connect(hp[0]); hp[0].connect(hp[1]); hp[1].connect(comp); comp.connect(post); post.connect(clip); clip.connect(ctx.destination);
   const conv = ctx.createConvolver(); conv.buffer = makeIR(ctx);
   const wet = ctx.createGain(); wet.gain.value = 0.9; conv.connect(wet); wet.connect(master);
   // slapback from nearby walls: short feedback delay, its level follows the surroundings (street canyon, tunnel)
@@ -490,9 +492,12 @@ async function startAudio() {
     send = (m) => s.msg(m);
   }
   await ctx.resume();
-  audio = { ctx, master, send, mode, wet, slap, fb, dly };
+  audio = { ctx, master, send, mode, wet, slap, fb, dly, hp, post }; setSpk(spk);
   send({ prof: def().sound, p: { on: 1, limit: def().phys.rpmLimit } });
 }
+// what the sound comes out of: the phone's own small speaker, or headphones and anything bigger
+let spk = store.get('sd-spk', isTouch ? 'phone' : 'big');
+function setSpk(v) { spk = v; store.set('sd-spk', v); if (!audio) return; const small = v === 'phone'; for (const f of audio.hp) f.frequency.value = small ? 150 : 32; audio.post.gain.value = small ? 0.95 : 0.85; audio.send({ p: { small: small ? 1 : 0 } }); }
 function makeIR(ctx) {
   const len = Math.floor(ctx.sampleRate * 1.8), b = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
@@ -985,7 +990,9 @@ function visuals(dt, t) {
   // a car with a cabin sound of its own is heard from the driver's seat; the next gear going in gives a small nudge
   cabinAir = running && camMode === 2 && !!cockpit && !photo.on && !walk.on && !!tuned.sound.cabin;
   const bite = shifting && !(sim.clutch > 0) && sim.speed > 3; shifting = sim.clutch > 0;
-  audio?.send({ p: { speed: sim.speed, rpm: sim.tach, thr: sim.reverse ? inp.brake * 0.6 : (sim.clutch > 0 ? (sim.shiftDir < 0 ? 0.75 : 0) : inp.throttle), slip: sim.speed > 1.5 || sim.spin > 2 ? Math.max(slip, scrub) : 0, ext: 1, als: sim.alsOn ? 1 : 0, cut: sim.cutting ? 1 : 0, cab: cabinAir ? 1 : 0 }, clunk: bite ? Math.min(1, 0.4 + inp.throttle * 0.6) : undefined, ecu: sim.ecuEv.length ? sim.ecuEv.map(([t, f]) => [t - sim.tSim, f]) : undefined });
+  // tyres that merely lean into a bend are quiet; they are heard once they are past their best angle
+  const loose = Math.max(0, Math.min(1, (Math.abs(sim.slipR) - Math.atan(sim.S?.saR || 0.15) * 0.95) * 2.4), Math.min(1, sim.spin / 7) * ramp(0.07, 0.17, sim.spin / Math.max(sim.speed, 3)), inp.hand && sim.speed > 3 ? 0.6 : 0);
+  audio?.send({ p: { speed: sim.speed, rpm: sim.tach, thr: sim.reverse ? inp.brake * 0.6 : (sim.clutch > 0 ? (sim.shiftDir < 0 ? 0.75 : 0) : inp.throttle), slip: sim.speed > 1.5 || sim.spin > 2 ? Math.max(loose, scrub) : 0, ext: 1, als: sim.alsOn ? 1 : 0, cut: sim.cutting ? 1 : 0, cab: cabinAir ? 1 : 0 }, clunk: bite ? Math.min(1, 0.4 + inp.throttle * 0.6) : undefined, ecu: sim.ecuEv.length ? sim.ecuEv.map(([t, f]) => [t - sim.tSim, f]) : undefined });
   sim.ecuEv.length = 0;
 
   // camera
@@ -1048,7 +1055,7 @@ function visuals(dt, t) {
   if (audio) {
     const T = audio.ctx.currentTime;
     const shut = cabinAir ? 0.3 : 1; echoT += 0.016; const sway = 0.004 * Math.sin(echoT * 0.31) + 0.003 * Math.sin(echoT * 0.83 + 1);       // what is around the car never stands at one distance: a still echo rings like a pipe
-    audio.wet.gain.setTargetAtTime((0.6 + 1.45 * tunF) * shut, T, 0.08);
+    audio.wet.gain.setTargetAtTime((0.22 + 1.6 * tunF) * shut, T, 0.08);
     audio.slap.gain.setTargetAtTime((0.09 + 0.55 * tunF) * shut, T, 0.08);
     audio.fb.gain.setTargetAtTime(0.18 + 0.37 * tunF, T, 0.1);
     audio.dly.delayTime.setTargetAtTime(0.03 - 0.01 * tunF + sway, T, 0.4);
@@ -1434,6 +1441,7 @@ function renderSettings() {
   $('tcLine').hidden = physMode !== 'real';
   $('tcRow').innerHTML = segHTML([[0, 'Off'], [1, 'Sport'], [2, 'On']], tcLevel);
   $('tcwhy').textContent = ['You manage the throttle in bends', 'Lets the car slide a little, cuts power before it spins', 'Stops wheelspin and spins right away'][tcLevel];
+  $('spkRow').innerHTML = segHTML([['phone', isTouch ? 'Phone speaker' : 'Small speaker'], ['big', 'Headphones']], spk);
   $('wheelRow').innerHTML = segHTML([180, 360, 540, 900].map((v) => [v, v + '°']), wheelRange);
   $('vol').value = muted ? 0 : Math.round(volume * 100);
   $('traf').value = trafNow(); $('traf').disabled = !!roomI && !net.lead; $('trafwhy').textContent = TRAF[trafNow()][0] + (roomI && !net.lead ? '. The host sets this' : ''); $('lightsBtn').setAttribute('aria-checked', lightsOn); $('fpsBtn').setAttribute('aria-checked', fpsShow); $('fps').hidden = !fpsShow;
@@ -1524,6 +1532,7 @@ onSeg('steerRow', (v) => { steerKind = v; store.set('sd-steer', v); applyControl
 onSeg('sizeRow', (v) => { btnSize = +v; store.set('sd-bsize', btnSize); applyControls(); renderSettings(); });
 onSeg('gearRow', (v) => { setManual(v === '1'); renderSettings(); });
 onSeg('tcRow', (v) => { setTC(+v); renderSettings(); });
+onSeg('spkRow', (v) => { setSpk(v); renderSettings(); });
 onSeg('wheelRow', (v) => { wheelRange = +v; store.set('sd-wheel', wheelRange); renderSettings(); });
 $('vol').addEventListener('input', () => { const v = +$('vol').value / 100; muted = v === 0; if (v) { volume = v; store.set('sd-vol', v); } store.set('sd-muted', muted); tuner.level(); if (audio) audio.master.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.05); });
 $('traf').addEventListener('input', () => { const k = +$('traf').value; if (roomI) { if (net.lead) net.set({ traf: k }); renderSettings(); return; } trafK = k; store.set('fd-traffic', trafK); $('trafwhy').textContent = TRAF[trafK][0]; if (canyon.make) canyonTraffic(); });

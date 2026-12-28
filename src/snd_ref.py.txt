@@ -1,0 +1,23 @@
+from an import *
+import glob
+V='/home/claude/timo6/vdrift-data/cars/'; D='/home/claude/argos-research/speed-dreams/data/data/sound/'; B='/home/claude/markeasting/engine-audio/public/audio/'
+OCT=[(63,125),(125,250),(250,500),(500,1000),(1000,2000),(2000,4000),(4000,8000),(8000,14000)]
+def prof(x):
+    f,P=S.welch(x,SR,nperseg=min(8192,len(x)//2)); t=P[(f>50)&(f<16000)].sum(); return ' '.join('%4d'%round(10*np.log10(P[(f>=a)&(f<b)].sum()/t+1e-9)) for a,b in OCT)
+def tonal(x):
+    # how much of 1-6 kHz stands in sharp lines (harmonics) against the bed of noise between them
+    n=16384 if len(x)>40000 else 8192; f,P=S.welch(x,SR,nperseg=min(n,len(x)//2),window='blackmanharris'); L=10*np.log10(P+1e-15); o=[]
+    for a,b in [(500,1500),(1500,4000),(4000,8000)]:
+        i=(f>=a)&(f<b); l=L[i]; k=max(3,int(300/(f[1])))|1; bed=S.order_filter(l,np.ones(k),k//5); o.append(10*np.log10(np.mean(10**(l/10))/np.mean(10**(bed/10))))
+    return ' '.join('%4.1f'%v for v in o)
+def peakf(x):
+    f,P=S.welch(x,SR,nperseg=min(16384,len(x)//2)); i=(f>50)&(f<1500); return f[i][P[i].argmax()]
+if __name__=='__main__':
+    print('                                        63  125  250  500   1k   2k   4k   8k | lines over noise bed .5-1.5k 1.5-4k 4-8k | crest | strongest Hz')
+    L=[('civic-type 2.0 VTEC (XS)',V+'XS/engine.wav'),('impreza 2002',D+'impreza2002_engine.wav'),('evo7',D+'evo7_engine.wav'),('206',D+'206_engine.wav'),('nsx',D+'nsxnew.wav'),('944',D+'944.wav'),('corolla',D+'corolla1400hi2.wav'),('f355',D+'ferrarif355.wav')]
+    L+=[('behind %dk'%k,V+'M7/sounds/%dkbehind.wav'%k) for k in range(1,8)]+[('BAC '+k,B+'BAC_Mono_%s.wav'%k) for k in ('onlow','onmid','onhigh','offlow','offmid','offhigh')]+[('procar '+k,glob.glob(B+'procar/'+k+' *')[0]) for k in ('on_low','on_midhigh','on_high','off_lower','off_midhigh')]
+    for n,f in L:
+        x=load(f).mean(0); x=x-x.mean(); print('%-36s'%n,prof(x),'|',tonal(x),'| %.1f'%(abs(x).max()/x.std()),'| %d'%peakf(x))
+    import sys
+    for f in sys.argv[1:]:
+        pass

@@ -28,13 +28,16 @@ Genel tutuş düzeyi modern spor lastiğe göredir, dönem testlerinin yaklaşı
 
 Ses kaydı ya da döngü yoktur; `synth.js` motoru her ses örneğinde yeniden hesaplar. `Motor`: her silindirin kendi basıncı ve hacmi, supaplar bu basınçla borulardaki dalgalar arasında birer açıklık. Her yanış biraz farklıdır, güçlü darbe borunun içinde dikleşir, sıcak gazda dalga hızlanır. Ölçüler `cars.js` içinde `sound.eng`: ateşleme sırası, hacim, eksantrik açıları, manifold, egzoz ve emme boyları.
 
-Gerçek araç kayıtlarıyla karşılaştırma (sabit devir, tam gaz; 12 oyun ölçümü ve 10 kayıt, ortanca değerler):
+Gerçek kayıtlarla karşılaştırma (sabit devir). "Hışırtı": 2–9 kHz arasında, notaların arasında kalan gürültü yatağının bütün sese göre düzeyi.
 
-| | Eski ses | Yeni ses | Gerçek kayıtlar |
+| | İlk hesaplanan ses | Şimdiki | Gerçek kayıtlar |
 |---|---|---|---|
-| 600–1500 Hz: bir çevrimden ötekine tekrarlamayan enerji | %5 | %49 | %43 |
-| 1,5–4 kHz: aynı | %21 | %95 | %77 |
-| 600–1500 Hz: iki kulağın benzerliği (1 = aynı) | 1,0 | 0,5 | 0,3 |
+| Hışırtı, gazda 2500–6800 devir | -11 … -25 dB | -16 … -29 dB (kabin daha düşük) | -15 … -29 dB |
+| Çıkışta tepe değer / doğrusal bölgenin üstünde kalan süre, tam gaz | 0,94 / %6'ya kadar | 0,65 / %0 | |
+
+Kıyas kayıtları: BMW M88 altı silindir (Outlaw için), atmosferik dört silindir (Jolt), Impreza 2002 (Hailstorm), Ferrari V8 ve arkadan alınmış yedi devirlik bir dizi. Döner pistonlu ve turbo altı silindirli motor için serbest kayıt bulunamadı; Buzzsaw, Raven ve Havoc ölçülerden hesaplanır.
+
+Çıkış (`startAudio`): hafif sıkıştırma ve 0,7'ye kadar düz eğri; motor bu düzeyin altında kalır. "Sound through" ayarı telefon hoparlöründe 150 Hz altını keser ve o notaların üst seslerini ekler (`p.small`).
 
 `sound.cabin` olan araç (şimdilik yalnız Jolt Type K) kokpit kamerasında içeriden duyulur: emme sesi öndeki bölmeden, egzoz arkadan, kabin rezonanslarıyla. Kıyas için kullanılan kayıtlar depoda değildir. Tezgâh: `src/snd_*.txt`.
 

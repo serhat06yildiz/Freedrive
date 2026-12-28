@@ -76,7 +76,7 @@ export class Motor {
     this.wv += (gs() * 0.004 - this.wv) * 0.0006; this.wob += -this.wob * 0.0009;
     const dth = rpm * 6 * dt * (1 + this.wv * 1.2 + this.wob); let th = this.th + dth; if (th >= cyc) th -= cyc; this.th = th;
     this.heat += (0.25 + 0.75 * thr * (fire ? 1 : 0.2) - this.heat) * 0.00005; const hs = 1.07 - 0.12 * this.heat;     // colder gas: slower waves, lower notes
-    const n0 = nz(); this.tn += (n0 - this.tn) * 0.42; this.tn2 += (n0 - this.tn2) * 0.12; const turb = this.tn * (g.turb ?? 0.16);
+    const n0 = nz(); this.tn += (n0 - this.tn) * 0.16; this.tn2 += (n0 - this.tn2) * 0.12; const turb = this.tn * (g.turb ?? 0.1);
     const inF = this.inF, sE = this.sE, sup = 1 + (g.boost || 0) * boost; let bl = 0;
     for (let r = 0; r < this.nr; r++) { inF[r] = this.rB[r].get(this.dR[r] * hs); sE[r] = 0; }
     let sumI = 0; const rI = this.rI, kE = 580, kI = 414;
@@ -89,7 +89,7 @@ export class Motor {
             if (la < this.ivc && a >= this.ivc) {
         const ch = p * V / (this.Vd * 1.1), lean = Math.max(0, 0.62 - ch), cov = (g.cov ?? 0.06) + lean * (g.rough ?? 0.45);
         let b = this.own[i] * (1 + gs() * cov); if (lean > 0.1 && rnd() < lean * (g.skip ?? 0.12)) b *= 0.35 * rnd();       // light charge: some cycles burn badly
-        this.burn[i] = Math.max(0, b) * g.heat * ch * this.Vd * 1.1 * (G - 1); this.bt[i] = gs() * (2.2 + 5 * lean); this.clk += 0.6 + 0.4 * rnd();
+        this.burn[i] = Math.max(0, b) * g.heat * ch * this.Vd * 1.1 * (G - 1); this.bt[i] = gs() * (2.2 + 5 * lean); this.clk = 0.6 + 0.4 * rnd();
         this.wob += (b - 1) * 0.0022 * Math.min(1, 3000 / rpm);
       }
       let dp = 0;
@@ -111,10 +111,10 @@ export class Motor {
       p = this.p[i];
     }
     // ---- intake: plenum, throttle plate, tract, open mouth
-    const tb = this.tB.get(this.dT), kt = this.kTh * (g.leak ?? 0.0022) * (1 + rpm * rpm / 6e6) + this.kTh * Math.pow(thr, 1.6), uT = flow(kt, 2 * tb - this.pl, this.rT) * (1 + this.tn * 0.07);
+    const tb = this.tB.get(this.dT), kt = this.kTh * (g.leak ?? 0.0022) * (1 + rpm * rpm / 6e6) + this.kTh * Math.pow(thr, 1.6), uT = flow(kt, 2 * tb - this.pl, this.rT) * (1 + this.tn * 0.02);
     this.pl += 1.4 * dt / this.vPl * (uT - sumI); if (this.pl > 1) this.pl = 1; else if (this.pl < -0.92) this.pl = -0.92;
     this.tfl += (tb - this.rT * uT - this.tfl) * 0.55; this.tF.put(this.tfl); const mo = this.tF.get(this.dT); this.mLP += (mo - this.mLP) * 0.15; this.tB.put(-this.mLP * this.kT);
-    const uM = (mo + this.mLP * this.kT) / this.rT, dI = uM - this.oI; this.oI = uM; this.in = dI * 100 + this.tn2 * uM * uM * (g.suck ?? 0.25);
+    const uM = (mo + this.mLP * this.kT) / this.rT, dI = uM - this.oI; this.oI = uM; this.in = dI * 100 + this.tn2 * uM * uM * (g.suck ?? 0.06);
     // ---- exhaust: runners, collectors, pipe with silencers, tail
     const bn = this.bank, cf = this.cf, cb = this.cb, aR = this.aR, aC = this.aC;
     for (let b = 0; b < this.nb; b++) { cb[b] = this.cB[b].get(this.dC[b] * hs); cf[b] = cb[b] * aC; }
@@ -130,7 +130,7 @@ export class Motor {
     for (let b = 0; b < this.nb; b++) { this.cF[b].put(cf[b] - cb[b]); const L = this.cF[b]; let v = L.get(this.dC[b] * hs * (1 - Math.max(-0.2, Math.min(0.4, (g.steep ?? 0.45) * L.lp)))); L.lp += (v - L.lp) * 0.5; v /= 1 + 0.8 * v * v; inB[b] = v; sum += v; }
     const back = s0.B.get(s0.d * hs); let into;
     if (g.turbine) {                                                 // the turbine: a tight nozzle that swallows the sharp edges
-      const up = sum / this.nb, u = flow(g.turbine * 1e-4 * kE, 2 * up - 2 * back, this.rCt + this.rP) * (1 + this.tn * 0.07); for (let b = 0; b < this.nb; b++) { const L = this.cB[b], v = 2 * up - this.rCt * u - inB[b]; L.lp += (v - L.lp) * 0.6; L.put(L.lp * 0.95); } into = back + this.rP * u; this.tt = (this.tt || 0) + (into - (this.tt || 0)) * (g.turbLP ?? 0.35); into = this.tt;
+      const up = sum / this.nb, u = flow(g.turbine * 1e-4 * kE, 2 * up - 2 * back, this.rCt + this.rP) * (1 + this.tn * 0.03); for (let b = 0; b < this.nb; b++) { const L = this.cB[b], v = 2 * up - this.rCt * u - inB[b]; L.lp += (v - L.lp) * 0.6; L.put(L.lp * 0.95); } into = back + this.rP * u; this.tt = (this.tt || 0) + (into - (this.tt || 0)) * (g.turbLP ?? 0.35); into = this.tt;
     } else { pj = 2 * (sum * aC + back * s0.a) / (this.nb * aC + s0.a); for (let b = 0; b < this.nb; b++) { const L = this.cB[b], v = pj - inB[b]; L.lp += (v - L.lp) * 0.7; L.put(L.lp * 0.96); } into = (pj - back) * 0.97; }
     const sg = this.seg; let f = into;
     for (let j = 0; j < sg.length; j++) {
@@ -138,9 +138,9 @@ export class Motor {
       const nx = sg[j + 1];
       if (nx) { const b2 = nx.B.get(nx.d * hs), pp = 2 * (s.a * v + nx.a * b2) / (s.a + nx.a), w = pp - v; s.B.lp += (w - s.B.lp) * s.hf; s.B.put(s.B.lp * s.k); f = pp - b2; }
       else { this.tLP += (v - this.tLP) * 0.3; const w = -this.tLP * 0.92; s.B.lp += (w - s.B.lp) * s.hf; s.B.put(s.B.lp * s.k); const u = (v - w) * s.a / (250 / 101325); const sp = u / s.a * 0.01; this.jet = sp;
-        const d = u - this.oE * 0.975; this.oE = u; this.ex = d * 30 + n0 * (Math.min(2, sp * sp)) * (g.hiss ?? 0.02) + this.tn2 * Math.abs(sp) * (g.blow ?? 0.02); }
+        const d = u - this.oE * 0.975; this.oE = u; this.ex = d * 30 + n0 * (Math.min(2, sp * sp)) * (g.hiss ?? 0.006) + this.tn2 * Math.abs(sp) * (g.blow ?? 0.01); }
     }
-    this.bl = bl * 1e4; this.clk *= 0.985;
+    this.bl = bl * 1e4; this.clk = this.clk > 0 ? -this.clk * 0.6 - 1e-3 : 0;
   }
 }
 
@@ -165,18 +165,18 @@ class Drift { constructor(k) { this.k = k; this.v = 0; this.g = Math.sqrt(6 / k)
 export class Synth {
   constructor(sr) {
     this.sr = sr;
-    this.p = { rpm: 950, thr: 0, slip: 0, speed: 0, limit: 7600, on: 0, lim: 0, cab: 0 };
+    this.p = { rpm: 950, thr: 0, slip: 0, speed: 0, limit: 7600, on: 0, lim: 0, cab: 0, small: 0 };
     this.rpm = 950; this.rpmT = 950; this.rpmV = 0; this.rpmN = 0; this.gap = sr / 60; this.since = 0; this.load = 0; this.slip = 0; this.on = 0; this.cab = 0;
     this.t = 0; this.k = 0; this.vt = 0;
     const B = (t, f, q, db) => new Biquad(t, f, q, sr, db);
     this.exLP = B('lp', 4000, 0.6); this.exLP2 = B('lp', 6000, 0.6); this.exHP = B('hp', 34, 0.7); this.body = B('pk', 210, 1.1, 3); this.inLP = B('lp', 2600, 0.6); this.inBP = B('pk', 420, 1.2, 4);
-    this.bl1 = B('bp', 780, 1.6); this.bl2 = B('bp', 1750, 1.8); this.tick = B('bp', 4300, 1.4); this.ears = new Ears(sr, [[0.0021, 0.42], [0.0057, -0.36], [0.0119, 0.3], [0.0193, 0.22]], [[0.0029, -0.42], [0.0071, 0.38], [0.0143, 0.28], [0.0227, -0.2]], 0.5, 0.72);
-    this.dc = 0; this.lo = 0; this.kLo = 1 - Math.exp(-TAU * 190 / sr);
+    this.bl1 = B('bp', 780, 1.6); this.bl2 = B('bp', 1750, 1.8); this.tick = B('bp', 4300, 1.4); this.ears = new Ears(sr, [[0.0021, 0.42], [0.0057, -0.36], [0.0119, 0.3], [0.0193, 0.22]], [[0.0029, -0.42], [0.0071, 0.38], [0.0143, 0.28], [0.0227, -0.2]], 0.5, 0.86);
+    this.dc = 0; this.lo = 0; this.kLo = 1 - Math.exp(-TAU * 190 / sr); this.mid = 0; this.kMid = 1 - Math.exp(-TAU * 650 / sr); this.vb = B('hp', 170, 0.7); this.lv = 0.02; this.lift = 1;
     // inside: what the bulkhead, the floor and the air in the cabin let through
-    this.cEx = B('lp', 420, 0.7); this.cEx2 = B('lp', 900, 0.7); this.cIn = B('lp', 2700, 0.7); this.cHP = B('hp', 48, 0.7); this.cLP = B('lp', 6200, 0.6); this.cM = [B('pk', 74, 2.2, 5), B('pk', 128, 2.6, 4), B('pk', 208, 2.4, -3), B('pk', 335, 1.6, 4), B('pk', 760, 1.3, 5), B('pk', 1450, 1.5, 3)];
-    this.cBl = B('bp', 260, 0.9); this.cBl2 = B('bp', 1150, 1.3); this.room = new Ears(sr, [[0.0013, 0.5], [0.0031, -0.4], [0.0054, 0.36], [0.0088, -0.26]], [[0.0017, -0.48], [0.0038, 0.42], [0.0063, -0.34], [0.0099, 0.26]], 0.5, 0.6); this.agc = 0.3; this.cRoad = B('lp', 160, 0.8); this.cRoad2 = B('bp', 420, 0.8); this.hash = B('bp', 2300, 1.1);
+    this.cEx = B('lp', 420, 0.7); this.cEx2 = B('lp', 2600, 0.6); this.cIn = B('lp', 2700, 0.7); this.cHP = B('hp', 48, 0.7); this.cLP = B('lp', 8500, 0.6); this.cM = [B('pk', 74, 2.2, 5), B('pk', 128, 2.6, 4), B('pk', 208, 2.4, -3), B('pk', 335, 1.6, 4), B('pk', 760, 1.3, 5), B('pk', 1450, 1.5, 3)];
+    this.cBl = B('bp', 260, 0.9); this.cBl2 = B('bp', 1150, 1.3); this.room = new Ears(sr, [[0.0013, 0.5], [0.0031, -0.4], [0.0054, 0.36], [0.0088, -0.26]], [[0.0017, -0.48], [0.0038, 0.42], [0.0063, -0.34], [0.0099, 0.26]], 0.5, 0.6); this.agc = 0.3; this.cMid = 0; this.cRoad = B('lp', 160, 0.8); this.cRoad2 = B('bp', 420, 0.8); this.hash = B('bp', 2300, 1.1);
     // tyres
-    this.scrHP = B('hp', 700, 0.8); this.scrLP = B('lp', 3400, 0.8); this.scrubLP = B('lp', 320, 0.8); this.sq = [0, 1].map((i) => ({ ph: 0, a: 0, slow: new Drift(0.00004), fast: new Drift(0.006), amp: new Drift(0.0009), f: [980, 1290][i] }));
+    this.scrHP = B('hp', 700, 0.8); this.scrLP = B('lp', 2400, 0.7); this.scrubLP = B('lp', 320, 0.8); this.sq = [0, 1].map((i) => ({ ph: 0, a: 0, slow: new Drift(0.00004), fast: new Drift(0.006), amp: new Drift(0.0009), f: [980, 1290][i] }));
     // turbo, gearbox, road
     this.bovHP = B('hp', 1900, 0.7); this.bovBP = B('bp', 850, 0.9); this.srg = B('bp', 1500, 1.1); this.tbBP = B('bp', 3000, 6); this.tbAir = B('bp', 3000, 1.1); this.wj = new Drift(0.004); this.wj2 = new Drift(0.03); this.gj = new Drift(0.002);
     this.roadLP = B('lp', 220, 0.7); this.roadBP = B('bp', 620, 0.6); this.windBP = B('bp', 750, 0.55); this.gust = new Drift(0.00003);
@@ -286,13 +286,16 @@ export class Synth {
         if (eng.miss) { if (pr.limSpark && rnd() < pr.limPop * 0.18 * eng.miss) this.addPop(0.1 + rnd() * 0.22, (rnd() - 0.5) * 0.6); eng.miss = 0; }
         const top = Math.min(1.25, rpm / P.limit), swell = 0.8 + 0.5 * top * top, cl = load * (0.4 + 0.6 * this.gate);             // the closer to the red, the harder it sings
         if ((k & 63) === 0) { const f = (900 + 700 * pr.open + 2600 * cl * (0.45 + 0.75 * top) + 1700 * vt * cl + 2200 * this.bark * pr.limHard) * mx.bright * (1 + 0.05 * this.gust.v); this.exLP.set('lp', f, 0.62); this.exLP2.set('lp', f * 1.9, 0.6); this.inLP.set('lp', 1100 + 2300 * cl + 1200 * vt, 0.6); }
-        let ex = this.exHP.run(eng.ex) * mx.ex; this.lo += (ex - this.lo) * this.kLo; ex -= this.lo * 0.55; const inn = eng.in * mx.in, hit = eng.bl;
-        const hi = 1 + 0.45 * vt * cl, knock = (this.bl1.run(hit) + this.bl2.run(hit) * 0.6) * mx.bl * (0.7 + 0.6 * load), tk = this.tick.run(eng.clk * nz()) * mx.tick;
+        let ex = this.exHP.run(eng.ex) * mx.ex; this.lo += (ex - this.lo) * this.kLo; ex -= this.lo * 0.55; if (P.small) ex += this.vb.run(Math.abs(this.lo)) * 2.2;       // a phone cannot play the lowest notes: give the ear their overtones, it fills in the rest
+         this.mid += (ex - this.mid) * this.kMid; ex += (ex - this.mid) * (1.5 - 0.9 * top); const inn = eng.in * mx.in, hit = eng.bl;
+        const hi = 1 + 0.45 * vt * cl, knock = (this.bl1.run(hit) + this.bl2.run(hit) * 0.6) * mx.bl * (0.7 + 0.6 * load), tk = this.tick.run(eng.clk) * mx.tick * 2;
         if (cab < 0.999) {
           const x = this.body.run(this.exLP2.run(this.exLP.run(ex))) * (0.8 + 0.2 * this.gate) + this.inBP.run(this.inLP.run(inn)) * hi + knock + tk;
           const drive = (pr.drive ?? 1.3) * (1 + 0.25 * vt * cl) * (0.75 + 0.55 * cl * swell + this.bark * 1.2);
-          e0 = Math.tanh(x * drive * swell + 0.3) * pr.gain * (0.26 + 0.08 * cl) * (1 + Math.max(0, 0.9 - rpm / 2000)) * (0.35 + 0.65 * this.gate);
-          this.dc += (e0 - this.dc) * 0.002; e0 -= this.dc; this.ears.run(e0, 1.25); eL = this.ears.l * (1 - cab); eR = this.ears.r * (1 - cab); e0 *= 1 - cab;
+          const s = x * drive * swell * 0.42; this.lv += (s * s - this.lv) * 0.00006;                                  // even out the deepest holes and the tallest peaks over the rev range, about half way
+          if ((k & 63) === 0) { const want = 0.1 + (0.16 + 0.28 * top * top) * cl; this.lift += (Math.max(0.45, Math.min(2.4, (want / Math.sqrt(this.lv + 1e-5)) ** 0.75)) - this.lift) * 0.02; }
+          e0 = Math.tanh(s * this.lift + 0.12) * pr.gain * 0.5 * (1 + Math.max(0, 0.9 - rpm / 2000) * (P.small ? 2.6 : 1)) * (0.35 + 0.65 * this.gate);
+          this.dc += (e0 - this.dc) * 0.002; e0 -= this.dc; this.ears.run(e0, 1.05); eL = this.ears.l * (1 - cab); eR = this.ears.r * (1 - cab); e0 *= 1 - cab;
         }
         if (cab > 0.001) { this.inside(ex, inn * (0.85 + 0.75 * vt * cl), hit, tk, load, cl, vt, rpm, top); eL += this.cL * cab; eR += this.cR * cab; e0 += this.c0 * cab; }
       }
@@ -308,7 +311,7 @@ export class Synth {
         this.wph += TAU * wf * dt; if (this.wph > 1e4) this.wph -= TAU * 1000;
         if ((k & 63) === 0) { this.tbBP.set('bp', wf, 9); this.tbAir.set('bp', wf * 0.8, 1.1); }
         const sh = this.shaft * Math.sqrt(this.shaft) * pr.turbo * (0.45 + 0.55 * load);
-        turbo = sh * (0.026 * Math.sin(this.wph) * (1 + 0.4 * this.wj2.v) + 0.09 * this.tbBP.run(n1) + 0.05 * this.tbAir.run(n1) * (0.4 + 0.6 * this.boost));
+        turbo = sh * (0.013 * Math.sin(this.wph) * (1 + 0.4 * this.wj2.v) + 0.03 * this.tbBP.run(n1) + 0.01 * this.tbAir.run(n1) * (0.4 + 0.6 * this.boost));
       }
       if (this.bov > 0.001) {
         const vent = pr.bovType !== 0; this.bov *= Math.exp(-dt / (vent ? 0.2 : 0.11));
@@ -324,7 +327,7 @@ export class Synth {
       const wl = pr.whine * Math.min(1, sp / 6) * (0.35 + 0.65 * (1 - load)) * Math.min(1, rpm / 2500), sf = this.whph, ff = this.fph;
       const whine = wl * 0.011 * (Math.sin(23 * sf + 0.5 * Math.sin(sf) + 0.35 * gj) * (0.75 + 0.35 * Math.sin(sf + 1)) + 0.3 * Math.sin(46 * sf + gj)) + pr.whine * 0.005 * Math.min(1, sp / 20) * Math.sin(61 * ff + 0.6 * Math.sin(ff) + 0.5 * gj) * (0.7 + 0.4 * Math.sin(ff * 0.5));
       // road and wind
-      const gu = this.gust.run(), rn = nz(), road = this.roadLP.run(rn) * sp * 0.011 * (1 + 0.15 * gu) + this.roadBP.run(rn) * sp * 0.0016, wind = this.windBP.run(n1) * sp * sp * 0.00006 * (1 + 0.35 * gu);
+      const gu = this.gust.run(), rn = nz(), road = this.roadLP.run(rn) * sp * 0.011 * (1 + 0.15 * gu) + this.roadBP.run(rn) * sp * 0.0008, wind = this.windBP.run(n1) * sp * sp * 0.00004 * (1 + 0.35 * gu);
 
       // ---------- tyres: rubber grips and lets go at a pitch that wanders with load; harder sliding turns it to a roar
       let tone = 0; const sl = this.slip;
@@ -333,7 +336,7 @@ export class Synth {
         o.a += ((am > -0.5 ? 1 : 0.25) - o.a) * 0.0012; const z = Math.sin(o.ph + 0.7 * Math.sin(o.ph)); tone += (z + 0.3 * Math.sin(2 * o.ph + q)) * o.a * (0.75 + 0.25 * am);
       }
       const sn = this.scrLP.run(this.scrHP.run(rn)), scrub = this.scrubLP.run(n1) * Math.min(1, sp / 10);
-      const scr = ((0.15 - 0.04 * Math.min(1, sl)) * tone + (0.3 + 0.16 * sl) * sn * (1 + 0.25 * this.sq[0].amp.v) + 0.95 * scrub * (1 + 0.2 * this.sq[1].amp.v)) * sl;
+      const scr = ((0.14 - 0.04 * Math.min(1, sl)) * tone + (0.17 + 0.1 * sl) * sn * (1 + 0.25 * this.sq[0].amp.v) + 0.75 * scrub * (1 + 0.2 * this.sq[1].amp.v)) * sl;
 
       // ---------- backfire pops: gunshot-style N-wave crack + body + slap
       let pL = 0, pR = 0;
@@ -359,7 +362,7 @@ export class Synth {
         q.t++;
         if (tt > 0.35) this.pops.splice(k, 1);
       }
-      pL = Math.tanh(pL * 3.0) * 1.0; pR = Math.tanh(pR * 3.0) * 1.0;
+      pL = Math.tanh(pL * 2.4) * 0.62; pR = Math.tanh(pR * 2.4) * 0.62;
 
       // ---------- impacts
       let hv = 0;
@@ -376,13 +379,13 @@ export class Synth {
       this.brown = this.brown * 0.996 + nz() * 0.02;
       this.crowdMod += (rnd() - this.crowdMod) * 0.00008;
       this.cheer *= 0.99997;
-      const cr = (this.crowdBP.run(nz()) + 0.6 * this.crowdBP2.run(nz())) * (0.05 + this.cheer * 0.22 * (0.7 + 0.6 * this.crowdMod));
-      const amb = (this.brown * 0.35 + cr) * (P.amb ?? 1);
+      const cr = this.cheer > 0.004 ? (this.crowdBP.run(nz()) + 0.6 * this.crowdBP2.run(nz())) * this.cheer * 0.22 * (0.7 + 0.6 * this.crowdMod) : 0;
+      const amb = (this.brown * 0.16 + cr) * (P.amb ?? 1);
 
       const on = this.on, dull = 1 - 0.55 * cab;
       const mono = (turbo * (1 - 0.3 * cab) + (scr + whine * (1 + 1.2 * cab) + (road + wind) * (1 - 0.35 * cab))) * on * (cab > 0.5 ? 1 : 1) + hv * 0.7;
-      L[i] = mono + (eL + pL * dull) * on + amb * dull + sn * sl * 0.12 * on;
-      R[i] = mono + (eR + pR * dull) * on + amb * dull - sn * sl * 0.12 * on;
+      L[i] = mono + (eL + pL * dull) * on + amb * dull + sn * sl * 0.08 * on;
+      R[i] = mono + (eR + pR * dull) * on + amb * dull - sn * sl * 0.08 * on;
       SL[i] = (e0 * 0.14 + scr * 0.1 + hv * 0.2) * on + pL * 0.9 * on * dull;
       SR[i] = (e0 * 0.14 + scr * 0.1 + hv * 0.2) * on + pR * 0.9 * on * dull;
     }
@@ -391,8 +394,8 @@ export class Synth {
   // sitting in it: the intake shouts through the bulkhead, the exhaust is a push from behind, the shell hums along
   inside(ex, inn, hit, tk, load, cl, vt, rpm, top) {
     const c = this.pr.cabin || {}, k = this.k;
-    if ((k & 63) === 0) { this.cIn.set('lp', 1000 + 1700 * cl * (0.5 + 0.6 * top) + 1500 * vt * cl, 0.8); }
-    let x = (this.cEx.run(ex) * (c.ex ?? 1) + this.cEx2.run(ex) * 0.16) * (0.85 + 0.15 * this.gate) + this.cIn.run(inn) * (c.in ?? 1) * (0.5 + 0.7 * load);
+    if ((k & 63) === 0) { this.cIn.set('lp', 1500 + 2400 * cl * (0.5 + 0.6 * top) + 2200 * vt * cl, 0.8); }
+    this.cMid += (inn - this.cMid) * this.kMid; inn += (inn - this.cMid) * 1.6; let x = (this.cEx.run(ex) * (c.ex ?? 1) + this.cEx2.run(ex) * 0.3) * (0.85 + 0.15 * this.gate) + this.cIn.run(inn) * (c.in ?? 1) * (0.5 + 0.7 * load);
     x += (this.cBl.run(hit) * 0.9 + this.cBl2.run(hit) * 0.5) * (c.bl ?? 1) + this.hash.run(nz()) * (c.hash ?? 0.01) * Math.min(1.4, rpm / 6000) + tk * 0.25;
     for (const m of this.cM) x = m.run(x);
     x = this.cLP.run(this.cHP.run(x)) * (0.58 + 0.8 * top * top) * (1 + 0.35 * vt * cl);
