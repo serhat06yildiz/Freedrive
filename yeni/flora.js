@@ -106,6 +106,9 @@ const KIND = {
   ahlat: (v) => { const B = [[J(v, 0.4), 3.0, J(v + 1, 0.4), 1.1, 0.85, 1.1], [0.8, 2.4, 0.2, 0.85, 0.62, 0.85], [-0.7, 2.5, -0.4, 0.8, 0.6, 0.8]]; return { k: 3, blobs: B, core: 0.6, n: 34, size: 0.62, tint: v % 2 ? [1.06, 0.96, 0.8] : [0.9, 0.96, 0.86], trunk: [[0, -0.3, 0], [J(v + 4, 0.3), 1.1, J(v + 5, 0.3)], [0, 2.4, 0]], r0: 0.18, r1: 0.09 }; },
   sogut: (v) => { const B = [[0, 4.2, 0, 1.5, 1.2, 1.5]]; for (let i = 0; i < 5; i++) { const a = i * 1.26 + v; B.push([Math.cos(a) * 1.5, 2.8, Math.sin(a) * 1.5, 0.9, 1.4, 0.9]); } return { k: 2, blobs: B, core: 0.55, n: 48, size: 0.8, upright: 1, tall: 1.5, tint: [0.92, 1.1, 0.72], trunk: [[0, -0.4, 0], [0.15, 1.8, 0], [0, 3.8, 0]], r0: 0.32, r1: 0.14 }; },
   kavak: (v) => { const B = []; for (let i = 0; i < 5; i++) { const t = i / 4, r = 0.95 * Math.sin(Math.PI * (0.2 + 0.72 * t)) + 0.12; B.push([J(v + i, 0.12), 2.6 + t * 8.2, J(v + i + 5, 0.12), r, 1.35, r]); } return { k: 3, blobs: B, core: 0.68, n: 46, size: 0.72, upright: 1, tall: 1.25, trunk: [[0, -0.4, 0], [0, 5, 0], [0, 10.6, 0]], r0: 0.2, r1: 0.05, bark: [1.5, 1.48, 1.4] }; },
+  // spruce and beech of the German uplands, as tall as they stand there: bare stems, crowns that touch
+  ladin: (v) => { const B = [], y0 = v ? 2.2 : 5; for (let i = 0; i < 9; i++) { const t = i / 8, r = (v ? 3.5 : 3.0) * (1 - t) ** 0.82 + 0.24; B.push([J(v + i, 0.12), y0 + t * (23 - y0), J(v + i + 4, 0.12), r, 1.75, r]); } return { k: 5, blobs: B, core: 0.62, n: 150, size: 1.36, flat: -0.3, tint: v ? [0.84, 0.94, 0.9] : [0.92, 0.97, 0.88], trunk: [[0, -0.6, 0], [J(v, 0.1), 9, 0], [0, 23, 0]], r0: 0.27, r1: 0.04, bark: [0.86, 0.8, 0.78] }; },
+  kayin: (v) => { const B = [[J(v, 0.5), 18.8, J(v + 1, 0.5), 3.5, 4, 3.5]]; for (let i = 0; i < 6; i++) { const a = i * 1.18 + v * 1.7, r = 2.5 + 0.9 * hash(v * 3 + i); B.push([Math.cos(a) * r, (v === 2 ? 7 : 12.5) + 4.4 * hash(v + i * 2), Math.sin(a) * r, 2.5, 2.8, 2.5]); } return { k: 0, blobs: B, core: 0.66, n: 176, size: 1.42, tint: [[1, 1.02, 0.78], [0.9, 0.98, 0.74], [1.1, 1.06, 0.8]][v], trunk: [[0, -0.6, 0], [J(v, 0.3), 6, J(v + 2, 0.3)], [0, 13, 0], [J(v + 1, 0.4), 19, 0]], r0: 0.31, r1: 0.1, bark: [1.18, 1.22, 1.2] }; },
   servi: (v) => { const B = [], H = v % 2 ? 7.8 : 6.6; for (let i = 0; i < 5; i++) { const t = i / 4, r = 0.72 * Math.pow(Math.sin(Math.PI * (0.18 + 0.74 * t)), 0.8); B.push([0, 1.0 + t * (H - 1.4), 0, r, H * 0.16, r]); } return { k: 6, blobs: B, core: 0.8, n: 34, size: 0.56, upright: 1, tall: 1.9, trunk: [[0, -0.3, 0], [0, 1.4, 0]], r0: 0.16, r1: 0.12 }; },
 };
 const BUSH = { maki: { k: 7, n: 27 }, mavi: { k: 7, n: 25, tint: [0.86, 1.0, 1.06] }, katir: { k: 14, n: 22, k2: 7 }, zakkum: { k: 8, n: 28, high: 1.35 }, diken: { k: 9, n: 20, low: 0.7 }, kocayemis: { k: 0, n: 28, tint: [0.92, 0.94, 0.8] } };
@@ -139,6 +142,8 @@ function palm(v) {
 // From some way off a tree is a picture of itself on two crossed cards: four triangles. The pictures are taken here, once.
 const SHOTS = [['kizilcam', 0], ['kizilcam', 1], ['karacam', 0], ['karacam', 1], ['goknar', 0], ['goknar', 1], ['servi', 0], ['servi', 1], ['kavak', 0], ['kavak', 1], ['mese', 0], ['mese', 1], ['mese', 2], ['cinar', 0], ['cinar', 1], ['zeytin', 0], ['zeytin', 1], ['zeytin', 2], ['portakal', 0], ['ahlat', 0], ['ahlat', 1], ['sogut', 0], ['palmiye', 0], ['palmiye', 1], ['maki', 0], ['katir', 0], ['zakkum', 0], ['diken', 0], ['kocayemis', 1], ['kamis', 0], ['mavi', 1], ['ot', 0]];
 const BUSHES = 24;          // from this one on they are low things: kept in full only close by, gone sooner
+// how tall and how wide a plant is as it was made
+export const sizeOf = (id) => box(plant(...SHOTS[id]));
 export const ID = {}; SHOTS.forEach(([k, v], i) => { (ID[k] ??= []).push(i); });
 let FM = null, shoot = null; const uLod = { value: new THREE.Vector4(0, 0, 60, 26) };
 export function floraFar() { return FM; }
@@ -168,6 +173,9 @@ export function bakeFar(R) {
   shoot(); return FM;
 }
 export const reshoot = () => shoot && shoot();
+// The sheet of pictures is full. In the Eifel (ring.js) nobody misses olives and palms: spruce and beech take their places there, and give them back.
+const GUEST = { 15: ['kayin', 0], 16: ['kayin', 1], 17: ['kayin', 2], 22: ['ladin', 0], 23: ['ladin', 1] }, HOME = {}; let guests = false; export const EIFEL = { broad: [15, 16, 17], spruce: [22, 23] };
+export function eifel(on) { if (on === guests) return; guests = on; for (const i in GUEST) { HOME[i] ??= SHOTS[i]; SHOTS[i] = on ? GUEST[i] : HOME[i]; const p = FLORA?.pool[i]; if (p) { p.m.removeFromParent(); p.m.dispose(); FLORA.pool[i] = undefined; } } if (FLORA) FLORA.key = ''; reshoot(); }
 const box = (p) => { if (p.box) return p.box; const P = p.g.attributes.position; let w = 0, h = 0; for (let i = 0; i < P.count; i++) { w = Math.max(w, Math.abs(P.getX(i)), Math.abs(P.getZ(i))); h = Math.max(h, P.getY(i)); } return p.box = [w * 1.01, h * 1.01]; };
 let CARDS = null;
 function cards() {

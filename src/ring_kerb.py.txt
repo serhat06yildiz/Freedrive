@@ -1,0 +1,28 @@
+# Nordschleife data, step: kerb (order: load strip edges kerb kerb3 kerb2 rails rail2 pack1 pack2 pack3; see yeni/README.md)
+import numpy as np, cv2
+from scipy.ndimage import gaussian_filter1d, median_filter, binary_closing, binary_opening, uniform_filter1d
+Z=np.load('cache/base.npz'); C=Z['C']; w=C[:,5]; N=len(C); e=np.load('cache/edges.npy'); P=np.load('cache/photo.npy'); t=Z['t']; r=Z['r']
+# sampled afresh beside the edge, 0.5 m along, from the ground picture; 0.2 m along from the road picture where it reaches
+RS=np.load('cache/road_strip.npy')
+O=np.arange(-1.5,3.0,.15)+.075; S={}
+for k,sg in enumerate((-1,1)):
+    A=np.zeros((N*4,len(O),3),np.float32)
+    for q in range(4):
+        c=C[:,[0,2]]+t*(q*.25); pt=c[:,None]+r[:,None]*(e[k][:,None]+sg*O[None])[...,None]; mx=(pt[...,0]/7000*14336-.5).astype(np.float32); my=(pt[...,1]/5700*12288-.5).astype(np.float32); A[q::4]=np.stack([cv2.remap(P[...,ch],mx,my,cv2.INTER_CUBIC) for ch in range(3)],-1)
+        # the finer one
+        la=e[k][:,None]+sg*O[None]; ok=np.abs(la)<w[:,None]/2-.12; xi=np.round((la+6.4)*10-.5).astype(int).clip(0,127); row=(np.arange(N)*5+round(q*1.25)); f=RS[row[:,None],xi].astype(np.float32); A[q::4][ok]=f[ok]
+    S[sg]=A
+Yy={sg:S[sg].mean(-1) for sg in S}
+res={}
+for sg in (-1,1):
+    A=S[sg]; Y=A.mean(-1); asp=np.median(A[:,O<-.4],1); ay=asp.mean(-1)+6      # the asphalt of the same place: the light of the moment
+    red=(A[...,0]-.5*(A[...,1]+A[...,2]))/ay[:,None]-((asp[:,0]-.5*(asp[:,1]+asp[:,2]))/ay)[:,None]; y=Y/ay[:,None]
+    band=(O>.0)&(O<.8); R=red[:,band].mean(1); W=y[:,band].mean(1)
+    # stripes: what remains of it after a smooth part, along the road
+    hR=R-gaussian_filter1d(R,14); hW=W-gaussian_filter1d(W,14); en=np.sqrt(gaussian_filter1d(hR**2,20)); eW=np.sqrt(gaussian_filter1d(hW**2,20)); co=gaussian_filter1d(-hR*hW,20)
+    res[sg]=dict(R=R,W=W,en=en,eW=eW,co=co,red=red,y=y)
+    a=int(420*4); 
+    seg=hR[a:a+400] if sg==1 else hR[int(12330*4):int(12330*4)+400]
+    ac=np.correlate(seg,seg,'full')[399:]; ac/=ac[0]; pk=[i for i in range(4,60) if ac[i]>ac[i-1] and ac[i]>ac[i+1]]; print(sg,'stripe period (m)',[i/4 for i in pk[:4]],np.round([ac[i] for i in pk[:4]],2))
+    print(' red mean pct',np.percentile(gaussian_filter1d(R,20),[5,25,50,75,90,95,99]).round(3),' co',np.percentile(co,[50,75,90,95,99]).round(4))
+np.savez('cache/kerb.npz',**{f'{k}{sg}':v for sg in res for k,v in res[sg].items() if k in('R','W','en','eW','co')})

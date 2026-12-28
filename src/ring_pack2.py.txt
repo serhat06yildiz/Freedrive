@@ -1,0 +1,57 @@
+# Nordschleife data, step: pack2 (order: load strip edges kerb kerb3 kerb2 rails rail2 pack1 pack2 pack3; see yeni/README.md)
+import numpy as np, json, gzip, struct, cv2, io, re
+from PIL import Image
+from scipy.ndimage import map_coordinates, gaussian_filter, uniform_filter, median_filter
+from scipy.spatial import cKDTree
+OUT='/home/claude/freedrive/yeni/ring/'
+def box(path,meta,arrs):
+    head={'meta':meta,'a':{}}; body=b''
+    for k,v in arrs.items():
+        v=np.ascontiguousarray(v); body+=b'\0'*((-len(body))%4); head['a'][k]=[v.dtype.str[1:],len(body),int(v.size)]; body+=v.tobytes()
+    h=json.dumps(head,ensure_ascii=False,separators=(',',':')).encode(); h+=b' '*((-len(h))%4); z=gzip.compress(struct.pack('<I',len(h))+h+body,9,mtime=0); open(path,'wb').write(z); print(path.split('/')[-1],len(z)//1024,'kB of',(len(h)+len(body))//1024)
+planes=lambda a: np.concatenate([(a.astype(np.int16).view(np.uint16)&255).astype(np.uint8).ravel(),(a.astype(np.int16).view(np.uint16)>>8).astype(np.uint8).ravel()])      # low bytes, then high ones: packs better
+T=np.load('cache/track.npz'); M=json.load(open('cache/meta.json')); N=len(T['eL']); CX,CZ=3500.,2850.
+x=np.round(-(T['X'][:,0]-CX)*1000).astype(np.int64); z=np.round((T['X'][:,1]-CZ)*1000).astype(np.int64); y=np.round(T['H'][:,15]*1000).astype(np.int64); d=lambda a: np.r_[0,np.diff(a)].astype(np.int16)
+H=T['H'][:,::-1]; H=H-T['H'][:,15:16]      # columns from the driver's left: no, the game counts + to the left
+H=T['H']-T['H'][:,15:16]
+road=np.round(H[:,7:24]*500).astype(np.int32); verge=np.round(np.c_[H[:,:7],H[:,24:]]*100).clip(-3000,3000).astype(np.int32); dl=lambda a: np.diff(a,axis=0,prepend=np.zeros((1,a.shape[1]),a.dtype)).T
+# the concrete plates: [station, left edge, right edge] measured from the middle of the asphalt, to the left positive
+_o=np.load('cache/base.npz')['C']; _e=np.load('cache/edges.npy'); from scipy.ndimage import gaussian_filter1d as _g
+_mid=_g(_e.mean(0),5,mode='wrap'); _j=T['j']; _new=lambda i:int(np.argmin(np.abs(_j.astype(int)-i))); con=[]
+for S_,L_,R_ in (([12057,12070,12100,12130,12160,12209],[-4.45,-4.1,-4.1,-4.6,-4.9,-5.0],[-1.8,-.85,-1.0,-1.5,-1.55,-1.6]),([17023,17042,17060,17076.9,17077.1,17087],[-5.0,-4.25,-3.5,-3.25,-3.25,-3.1],[-1.9,-1.0,.1,.6,-1.1,-1.25])):
+    out=[]
+    for i in np.unique(np.r_[np.arange(np.ceil(S_[0]),S_[-1],3),S_]): out.append([round(float(np.interp(i,np.arange(len(_mid)),np.arange(len(_mid)))-0) if 0 else round(_new(int(i))+float(i%1),2),2),round(float(-(np.interp(i,S_,L_)-_mid[int(i)])),2),round(float(-(np.interp(i,S_,R_)-_mid[int(i)])),2)])
+    con.append(out)
+M['conc']=con
+M.update(n=N,step=float(T['LEN'])/N,x0=int(x[0]),z0=int(z[0]),y0=int(y[0]),low=296.93,cx=CX,cz=CZ,vo=[.35,1.,2.,3.5,5.5,8.,11.],credits='©GeoBasis-DE / LVermGeoRP (dl-de/by-2-0), © OpenStreetMap contributors (ODbL)')
+# from the map's metres to degrees: a quadratic fit
+from pyproj import Transformer
+tr=Transformer.from_crs(25832,4326,always_xy=True); gx,gy=np.meshgrid(np.linspace(-4500,11500,17),np.linspace(-4500,10200,15)); lo,la=tr.transform(gx.ravel()+351600,gy.ravel()+5577700); a=(gx.ravel()-CX)/1000; b=(gy.ravel()-CZ)/1000; A=np.c_[np.ones_like(a),a,b,a*a,a*b,b*b]; cl,_,_,_=np.linalg.lstsq(A,lo,rcond=None); cb,_,_,_=np.linalg.lstsq(A,la,rcond=None); print('fit error m',np.abs(A@cl-lo).max()*71000,np.abs(A@cb-la).max()*111000); M['lon']=[float(f'{v:.10g}') for v in cl]; M['lat']=[float(f'{v:.10g}') for v in cb]
+u8=lambda v,k: np.clip(np.round(v*k),0,255).astype(np.uint8)
+if __name__=="__main__": box(OUT+'track.bin',M,dict(dx=d(x),dz=d(z),dy=d(y),road=planes(dl(road)),verge=planes(dl(verge)),eL=u8(T['eL'],30),eR=u8(T['eR'],30),rL=u8(T['rL'],14),rR=u8(T['rR'],14),lim=u8(T['lim'].clip(0,16),14),kb=(T['kL'].astype(np.uint8)|(T['kR'].astype(np.uint8)<<1)),tone=u8(T['tone'][::2].T,128),col=np.round(T['V'][::2]).clip(0,255).astype(np.uint8).transpose(1,2,0),gf=u8(T['gf'][::4],700)))
+# ---------------------------------------------------------------- the land
+D=np.load('cache/dem.npy'); PH=np.load('cache/photo.npy'); G=5.; nx,nz=int(7000/G)+1,int(5700/G)+1
+gx=np.arange(nx)*G; gz=np.arange(nz)*G; Ds=gaussian_filter(D,2.0); h=map_coordinates(Ds,[np.repeat(gz[:,None],nx,1)/5700*6144,np.repeat(gx[None],nz,0)/7000*7168],order=1,mode='nearest'); q=np.round(h*10).astype(np.int32)
+pr=q.copy(); pr[:,1:]-=q[:,:-1]; pr[1:,1:]-=q[:-1,1:]-q[:-1,:-1]; pr[1:,0]=q[1:,0]-q[:-1,0]
+F=np.fromfile('/home/claude/linyinan11111-dotcom/nordschleife-unity/Project/Assets/Survey/Forest.bytes',np.float32).reshape(-1,5)
+# conifer or broadleaf: the crowns of spruce are darker and bluer in the photo than those of beech and oak
+sm=gaussian_filter(PH.astype(np.float32),(2.2,2.2,0)); iy=(F[:,2]/5700*12288).astype(int).clip(0,12287); ix=(F[:,0]/7000*14336).astype(int).clip(0,14335); c=sm[iy,ix]; Yc=c.mean(1); hue=(c[:,0]-c[:,2])/(Yc+8); v=.6*(Yc-np.median(Yc))/Yc.std()+1.0*(hue-np.median(hue))/hue.std(); from scipy.ndimage import gaussian_filter1d
+tk=cKDTree(F[:,[0,2]]); nb=tk.query(F[:,[0,2]],k=9)[1]; vs=v[nb].mean(1); con=(vs+.35*np.random.RandomState(1).randn(len(vs)))<-.12; print('conifers',con.mean().round(3),'heights',np.percentile(F[:,3],[5,50,95]))
+trk=cKDTree(T['X']); dt=trk.query(F[:,[0,2]])[0]; keep=(dt<760)|(np.random.RandomState(2).rand(len(F))<.12); print('trees kept',keep.sum(),'within 100 m',(dt<100).sum())
+F=F[keep]; con=con[keep]; cx=(F[:,0]//200).astype(int); cz=(F[:,2]//200).astype(int); W=36; cell=cz*W+cx; o=np.argsort(cell,kind='stable'); F=F[o]; con=con[o]; cell=cell[o]; cnt=np.bincount(cell,minlength=W*29).astype(np.uint16); print('cells',cnt.max(),cnt.mean())
+tx=np.floor((F[:,0]%200)*1.28).astype(np.uint8); tz=np.floor((F[:,2]%200)*1.28).astype(np.uint8); th=u8(F[:,3],5); th=((th>>1)<<1)|con.astype(np.uint8)
+# colour of the ground, 2 m: in the woods what lies under the trees, in the open without the shadows
+w2,h2=3500,2850; S=cv2.resize(PH,(w2,h2),interpolation=cv2.INTER_AREA).astype(np.float32); dens=np.zeros((h2,w2),np.float32); ff=np.fromfile('/home/claude/linyinan11111-dotcom/nordschleife-unity/Project/Assets/Survey/Forest.bytes',np.float32).reshape(-1,5); np.add.at(dens,((ff[:,2]/2).astype(int).clip(0,h2-1),(ff[:,0]/2).astype(int).clip(0,w2-1)),np.minimum(1,ff[:,3]/12)); wood=np.clip(gaussian_filter(dens,3.2)*4*28,0,1)
+Ys=S.mean(-1); sh=((Ys<52)|((S[...,2]>S[...,0]+3)&(Ys<72)))&(wood<.9); mask=(sh|(wood>.6)).astype(np.uint8); small=cv2.resize(S,(w2//2,h2//2),interpolation=cv2.INTER_AREA)
+# fill what is in the shade from the open ground around it
+num=S*(1-mask[...,None]); acc=np.zeros_like(S); wt=np.zeros((h2,w2),np.float32)
+for sg in (3,8,22,60):
+    a=np.stack([gaussian_filter(num[...,k],sg,truncate=2.5) for k in range(3)],-1); b_=gaussian_filter(1.-mask,sg,truncate=2.5); k_=np.clip(b_*12,0,1)*(1-wt); acc+=a/np.maximum(b_,1e-3)[...,None]*k_[...,None]; wt+=k_
+fill=acc/np.maximum(wt,1e-3)[...,None]; S2=np.where(mask[...,None]>0,fill,S); floor=np.array([58,60,40.])*(.85+.3*np.random.RandomState(3).rand(h2,w2,1)); k=np.clip((wood-.35)/.4,0,1)[...,None]*.85; S2=S2*(1-k)+floor*k; S2=S2.clip(0,255).astype(np.uint8); cv2.imwrite('ground.jpg',cv2.resize(S2[::-1,:,::-1],(1750,1425)))
+tiles=[]; blob=b''
+for j in range(0,h2,250):
+    for i in range(0,w2,250):
+        t_=S2[j:j+252,i:i+252]; t_=np.pad(t_,((0,252-t_.shape[0]),(0,252-t_.shape[1]),(0,0)),'edge'); b=io.BytesIO(); Image.fromarray(t_).save(b,'JPEG',quality=68,subsampling=2,optimize=True); tiles+= [len(blob),len(b.getvalue())]; blob+=b.getvalue()
+wq=cv2.resize(wood,(w2//5,h2//5),interpolation=cv2.INTER_AREA)
+if __name__=="__main__": box(OUT+'land.bin',dict(nx=nx,nz=nz,g=G,tw=14,tiles=tiles,cw=W,ww=w2//5),dict(h=planes(pr),cnt=cnt,tx=tx,tz=tz,th=th,wood=(wq*255).astype(np.uint8)))
+if __name__=="__main__": open(OUT+'photo.bin','wb').write(blob); print('photo',len(blob)//1024,'kB',len(tiles)//2)

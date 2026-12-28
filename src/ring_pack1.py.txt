@@ -1,0 +1,63 @@
+# Nordschleife data, step: pack1 (order: load strip edges kerb kerb3 kerb2 rails rail2 pack1 pack2 pack3; see yeni/README.md)
+# the track itself: line, cross-sections, edges, rails, kerbs, tone of the asphalt, colour of the verge -> yeni/ring/track.bin
+import numpy as np, cv2, json, gzip, os
+from scipy.ndimage import gaussian_filter1d, median_filter, map_coordinates, binary_closing, binary_opening, gaussian_filter
+from scipy.spatial import cKDTree
+OUT='/home/claude/freedrive/yeni/ring/'; os.makedirs(OUT,exist_ok=True)
+Z=np.load('cache/base.npz'); C=Z['C']; P=C[:,[0,2]]; t=Z['t']; r=Z['r']; w=C[:,5]; prof=Z['Y']; N0=len(P); e=np.load('cache/edges.npy'); Rl=np.load('cache/rails.npy'); D=np.load('cache/dem.npy'); PH=np.load('cache/photo.npy')
+g=lambda a,s: gaussian_filter1d(a,s,axis=0,mode='wrap')
+dem=lambda x,y: map_coordinates(D,[np.asarray(y)/5700*6144,np.asarray(x)/7000*7168],order=1,mode='nearest')
+# ---- the line runs down the middle of the real asphalt
+mid=g(e.mean(0),5); Q=P+r*mid[:,None]; Q=g(Q,2.0)
+s=np.r_[0,np.cumsum(np.hypot(*(np.roll(Q,-1,0)-Q).T))]; LEN=s[-1]; N=20800; u=np.arange(N)*LEN/N; Q2=np.c_[Q,]; Q2=np.r_[Q,Q[:1]]; X=np.c_[np.interp(u,s,Q2[:,0]),np.interp(u,s,Q2[:,1])]; print('lap',LEN,'step',LEN/N)
+T=np.roll(X,-1,0)-np.roll(X,1,0); T/=np.hypot(*T.T)[:,None]; Rr=np.c_[T[:,1],-T[:,0]]
+at=lambda A: np.interp(u,s,np.r_[A,A[:1]])
+eR=at(g(e[1]-mid,1.0)); eL=at(g(mid-e[0],1.0)); rR=at(Rl[1]-mid); rL=at(Rl[0]+mid)
+j=np.round(np.interp(u,s,np.arange(N0+1))).astype(int)%N0      # which of the old stations
+old=json.load(open('/home/claude/linyinan11111-dotcom/nordschleife-unity/Bake/World.json')); inv=np.interp(np.arange(N0),np.interp(np.arange(N),np.arange(N),np.interp(u,s,np.arange(N0+1))),np.arange(N))
+new=lambda i: int(round(float(np.interp(i,np.interp(u,s,np.arange(N0+1)),np.arange(N)))))%N
+# Karussell: the wall stands right at the edge
+a,b=new(12068),new(12216); rR[a:b]=np.minimum(rR[a:b],eR[a:b]+.75); rR=g(rR,1.5); rL=g(rL,1.5); rR=np.maximum(rR,eR+.7); rL=np.maximum(rL,eL+.7)
+# ---- heights
+tree=cKDTree(P); bridge=C[:,6]>0
+def height(q,deck=True):
+    f=q.reshape(-1,2); d,i=tree.query(f); lat=((f-P[i])*r[i]).sum(1); al=((f-P[i])*t[i]).sum(1); c=(lat/w[i]+.5)*16; h=map_coordinates(prof,[i+al,c.clip(0,16)],order=1,mode='grid-wrap'); o=np.abs(lat)-w[i]/2; k=np.clip(o/1.3,0,1); z=dem(f[:,0],f[:,1]); z=np.where(o<1.6,np.minimum(z,h+1.2),z); br=bridge[i]
+    return np.where(br,np.where(o<1.4,h,z),h*(1-k)+(z+np.where(o<4,.048,0))*k).reshape(q.shape[:-1])
+fr=np.linspace(0,1,17); VO=np.array([.35,1.,2.,3.5,5.5,8.,11.])
+latc=np.concatenate([-(eL[:,None]+VO[::-1][None]),-eL[:,None]+(eL+eR)[:,None]*fr[None],eR[:,None]+VO[None]],1); H=height(X[:,None]+Rr[:,None]*latc[...,None]); print(H.shape)
+# near another part of the track the verge ends half way
+T2=cKDTree(X); lim=np.full(N,99.)
+for i in range(N):
+    q=np.array(T2.query_ball_point(X[i],44)); o=np.abs(q-i); o=np.minimum(o,N-o); q=q[o>70]
+    if len(q): lim[i]=np.hypot(*(X[q]-X[i]).T).min()/2
+print('hairpins',(lim<16).sum(),lim.min())
+hc=H[:,15]; print('height',hc.min()+296.93,hc.max()+296.93); hp=H[:,7:24]-g(H[:,7:24],6); print('bumps rms cm',(hp.std()*100).round(2),'across the wheel tracks',(hp[:,[3,13]].std()*100).round(2)); gr=np.gradient(hc)/(LEN/N); print('grade',gr.min(),gr.max())
+# ---- kerbs
+K=np.load('cache/kerb_on.npy'); en=[np.load(f'cache/k_en{sg}.npy') for sg in(-1,1)]; Kn=[]
+for k in range(2):
+    on=binary_closing(np.r_[K[k]],np.ones(27)); weak=(en[k]>.1)&False; on=binary_opening(on|weak,np.ones(13)); Kn.append(on[j])
+print('kerb share',[float(x.mean().round(3)) for x in Kn])
+# ---- tone of the asphalt, without the shadows of the trees
+I=np.load('cache/strip1.npy'); L=np.arange(180)/10-8.95; F=(np.arange(8)+.5)/8; W8=np.zeros((N0,8,3))
+for k in range(8):
+    c=e[0]+(e[1]-e[0])*(.05+.9*F[k]); ci=np.clip(np.round((c+8.95)*10).astype(int),2,177); W8[:,k]=np.median(np.stack([I[np.arange(N0),ci+o] for o in(-3,-1,0,1,3)]),0)
+Y=W8.mean(-1); bl=W8[...,2]-W8[...,0]; hi=np.stack([np.array(median_filter(np.maximum.reduce([np.roll(Y[:,k],o) for o in range(-60,61,6)]),31,mode='wrap')) for k in range(8)],1); sh=(Y<hi*.66)|((bl>12)&(Y<78))|(Y<52); print('in the shade',sh.mean().round(3))
+tone=np.zeros((N0,8))
+for k in range(8):
+    ok=~sh[:,k]; tone[:,k]=np.interp(np.arange(N0),np.flatnonzero(ok),median_filter(Y[ok,k],5),period=N0)
+tone=gaussian_filter1d(tone,1.2,axis=0,mode='wrap'); base=np.median(tone); print('tone',np.percentile(tone/base,[1,10,50,90,99]).round(2)); tn=np.clip(tone[j]/base,.55,1.5)
+# painted words: many light specks on the asphalt
+in_=np.zeros(N0)
+Yf=I.mean(-1); hpw=Yf-cv2.GaussianBlur(Yf,(0,0),sigmaX=8,sigmaY=6)
+for i in range(N0):
+    m=(L>e[0][i]+1)&(L<e[1][i]-1); in_[i]=(hpw[i,m]>14).mean()
+gf=gaussian_filter1d(in_,6,mode='wrap')[j]; print('graffiti',np.percentile(gf,[50,80,90,97]).round(3))
+# ---- colour of the verge, 1 m along, 7 columns each side; shade of trees taken out
+vl=np.concatenate([-(eL[:,None]+VO[::-1][None]),eR[:,None]+VO[None]],1); q=X[:,None]+Rr[:,None]*vl[...,None]; PB=cv2.GaussianBlur(PH,(0,0),.7); V=np.stack([map_coordinates(PB[...,c],[q[...,1]/5700*12288-.5,q[...,0]/7000*14336-.5],order=1,mode='nearest') for c in range(3)],-1).astype(float)
+Yv=V.mean(-1); dark=(Yv<58)|((V[...,2]>V[...,0]+4)&(Yv<85))
+for c in range(14):
+    ok=~dark[:,c]
+    for ch in range(3): V[:,c,ch]=np.interp(np.arange(N),np.flatnonzero(ok),V[ok,c,ch],period=N)
+V=gaussian_filter1d(V,1.0,axis=0,mode='wrap'); print('verge dark',dark.mean(0).round(2))
+np.savez('cache/track.npz',X=X,T=T,Rr=Rr,eL=eL,eR=eR,rL=rL,rR=rR,H=H,lim=lim,tone=tn,V=V,gf=gf,LEN=LEN,kL=Kn[0],kR=Kn[1],latc=latc,j=j)
+json.dump(dict(names=[[n['name'],new(n['index'])] for n in old['names']],bridges=[[new(a),new(min(b,N0-1))] for a,b in((0,15),(185,244),(1922,2016),(8039,8087),(17906,17964),(20753,20788))],over=[[new(4094),13.2,5.7],[new(19852.5),9.5,6.9]],gantry=new(18120),arch=new(5),exit=new(19215)),open('cache/meta.json','w'),ensure_ascii=False); print(open('cache/meta.json').read()[:1500])

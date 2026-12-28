@@ -1,0 +1,22 @@
+# Nordschleife data, step: kerb3 (order: load strip edges kerb kerb3 kerb2 rails rail2 pack1 pack2 pack3; see yeni/README.md)
+import numpy as np, cv2
+from scipy.ndimage import gaussian_filter1d, binary_closing, binary_opening
+K=np.load('cache/kerb.npz'); I=np.load('cache/strip1.npy'); e=np.load('cache/edges.npy'); N=len(e[0]); out={}; sc={}
+def lagcor(x,L,win): 
+    a=x; b=np.roll(x,-L); n=gaussian_filter1d(a*b,win); d=np.sqrt(gaussian_filter1d(a*a,win)*gaussian_filter1d(b*b,win))+1e-5; return np.roll(n/d,L//2)
+for k,sg in enumerate((-1,1)):
+    best=np.zeros(N*4)
+    for name,wt in (('W',1),('R',1)):
+        x=K[f'{name}{sg}'].astype(float); x=gaussian_filter1d(x,.8)-gaussian_filter1d(x,9); x/=np.sqrt(gaussian_filter1d(x*x,14))+.012; x=x.clip(-2.2,2.2)
+        s=np.max([.5*lagcor(x,L,26)-.5*lagcor(x,L//2,26) for L in (14,15,16,17,18)],0); best=np.maximum(best,s) if name=='R' else s
+    amp=gaussian_filter1d((K[f'W{sg}']-gaussian_filter1d(K[f'W{sg}'],9))**2,20)**.5
+    s=best.reshape(N,4).mean(1); a=amp.reshape(N,4).mean(1); on=(s>.42)&(a>.035); on=binary_closing(on,np.ones(11)); on=binary_opening(on,np.ones(9)); out[sg]=on; sc[sg]=s; print(sg,on.mean().round(3),(np.diff(on.astype(int))==1).sum(),np.percentile(s,[10,25,50,75,90]).round(2))
+np.save('cache/kerb_on.npy',np.stack([out[-1],out[1]]))
+def sheet(s0,n):
+    a=np.repeat(np.repeat(I[s0:s0+n],4,0),2,1).clip(0,255); a=(255*(a/255)**.6).astype(np.uint8).copy()
+    for k,sg in enumerate((-1,1)):
+        for i in range(n):
+            x=int((e[k][s0+i]+sg*1.1+9)*20)
+            if out[sg][s0+i]: a[i*4:i*4+4,x-2:x+2]=(255,0,255)
+    return a
+cv2.imwrite('kerbs.png',np.hstack([sheet(s,250) for s in (330,1000,5000,12200,14650)])[...,::-1])

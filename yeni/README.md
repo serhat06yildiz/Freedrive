@@ -1,8 +1,26 @@
 # Driveatlas
 
 Oyunun kendisi: https://serhat06yildiz.github.io/Freedrive/yeni/
-Üç yer var: gerçek rota, free roam ve serbest sürüş (sonsuz yol); üçü de tek başına, ilk ikisi arkadaşlarla da oynanır. `models/` klasörü kök klasördeki eski sürümle ortaktır.
+Dört yer var: gerçek rota, free roam, Nordschleife ve serbest sürüş (sonsuz yol); hepsi tek başına, ilk ikisi arkadaşlarla da oynanır. `models/` klasörü kök klasördeki eski sürümle ortaktır.
 Free roam ve online 28 Aralık 2026'ya kadar ayrı bir deneme klasöründeydi (`roam/`); o adres şimdi buraya yönlendirir ve davet bağlantısındaki odayı korur.
+
+## Nordschleife
+Menüdeki dördüncü yer. Harita servislerine ihtiyaç duymaz; verisi `ring/` klasöründe durur (3,4 MB, ilk açılışta iner ve cihazda saklanır).
+
+| Dosya | İş |
+|---|---|
+| `ring.js` | `Ring`: rota nesnesinin yerine geçen kapalı pist. Çizgi, yüzey (`top`), zemin (`ground`), bariyerler, harita dönüşümü; tur sonunda metre sayacını başa alır (`wrap`). Hava fotoğrafı renkleri, ağaçlar ve binalar da buradan okunur |
+| `ringroad.js` | 100 m'lik parçalar: asfalt (`trackSurface`, ground.js: beyaz çizgiler ve Karussell betonu), kerb, çim bandı, çift bariyer, tel örgü, levhalar, üst geçitler, yol yazıları, seyirciler |
+| `ringland.js` | Çevre: arazi, orman, binalar (`RouteLand` üzerine kurulu) |
+| `ringlap.js` | Tur zamanı (köprüden direğe ve tam tur, araba başına en iyi; `fd-ring`), süspansiyon ve zıplama (`Ride`), tur haritası |
+| `ring/*.bin` | `track` yüzey (metre başına 17 nokta), `land` arazi 5 m + ağaçlar, `photo` zemin renkleri 2 m, `houses` binalar |
+
+- Kaynak: Rheinland-Pfalz açık verisi (DGM1, lazer noktaları, DOP20 hava fotoğrafı, LoD2 binalar; dl-de/by-2-0) ve OpenStreetMap; hazır işlenmiş hali Nordschleife-Unity projesinden alındı. Asfalt kenarı, kerbler ve bariyerler hava fotoğrafından bulundu.
+- Paketi yeniden üreten betikler: `src/ring_*.py.txt`. Dosyalar değişince `ring.js` içindeki `VER` de değişmeli.
+- s birimi istasyondur (0,9986 m); tur 20800 istasyon, 208 parça.
+- Tutunma: `Ride.load` (yaya binen yük) ile çarpılır; tepe üstünde azalır, çukurda artar. Yalnız burada geçerlidir, öteki modlarda sürüş aynıdır.
+- Resmî logo ve marka görselleri bilerek kullanılmadı.
+- Online odası yok.
 
 ## Free roam
 Oyuncu yalnız başlangıç seçer. Rota yoktur; dünya, arabanın çevresinde harita kareleri (z14, 1,2–2 km) olarak kurulur ve arkada silinir.

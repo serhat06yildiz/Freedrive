@@ -1,0 +1,47 @@
+# Nordschleife data, step: edges (order: load strip edges kerb kerb3 kerb2 rails rail2 pack1 pack2 pack3; see yeni/README.md)
+import numpy as np, cv2, re, os
+from scipy.ndimage import gaussian_filter1d, median_filter, uniform_filter1d
+Z=np.load('cache/base.npz'); C=Z['C']; w=C[:,5]; N=len(C)
+RS=np.load('cache/road_strip.npy').astype(np.float32); GS=np.load('cache/ground_strip.npy').astype(np.float32)
+# one picture: per metre along (mean of the samples), 0.1 m across, -9..9 m
+L=np.arange(180)/10-8.95
+g=GS.reshape(N,2,-1,3).mean(1); gl=np.arange(-16,16,.25)+.125
+I=np.stack([np.stack([np.interp(L,gl,g[i,:,c]) for c in range(3)],-1) for i in range(N)])
+r=RS.reshape(N,5,128,3); m=(r.sum(-1)>0)[...,None]; rr=(r*m).sum(1)/np.maximum(1,m.sum(1)); rl=(np.arange(128)+.5)/10-6.4; a=np.searchsorted(L,rl[0]-.01); inside=(np.abs(rl)[None]<w[:,None]/2-.15)
+sub=I[:,a:a+128]; sub[inside]=rr[inside]; I[:,a:a+128]=sub
+np.save('cache/strip1.npy',I.astype(np.float32))
+Y=I.mean(-1); loc=cv2.GaussianBlur(Y,(0,0),sigmaX=9,sigmaY=2)+12; y=Y/loc
+ridge=y-.5*(np.roll(y,4,1)+np.roll(y,-4,1)); ridge=cv2.GaussianBlur(ridge,(0,0),sigmaX=1.2,sigmaY=2.5)
+green=(I[...,1]-.5*(I[...,0]+I[...,2]))/(Y+12); green=cv2.GaussianBlur(green,(0,0),sigmaX=2,sigmaY=3)
+def dp(score,lo,hi,pen=.35,st=2):
+    n,k=score.shape; S=score.copy(); idx=np.arange(k)[None]; S[(idx<lo[:,None])|(idx>hi[:,None])]=-1e3; D=np.zeros((n,k),np.int8); acc=S[0].copy()
+    for i in range(1,n):
+        best=acc.copy(); arg=np.zeros(k,np.int8)
+        for d in range(-st,st+1):
+            if d==0: continue
+            q=np.full(k,-1e9); 
+            if d>0: q[d:]=acc[:-d]
+            else: q[:d]=acc[-d:]
+            q=q-pen*abs(d); m_=q>best; best[m_]=q[m_]; arg[m_]=d
+        D[i]=arg; acc=best+S[i]
+        if i%500==0: acc-=acc.max()
+    p=np.zeros(n,int); p[-1]=acc.argmax()
+    for i in range(n-1,0,-1): p[i-1]=p[i]-D[i][p[i]]
+    return p
+
+out=[]
+for sg in (-1,1):
+    ins=np.roll(green,sg*6,1); ot=np.roll(green,-sg*8,1)      # just inside, just outside
+    dark=np.roll(y,sg*6,1)
+    sc=4*ridge.clip(-.05,.35)+1.6*(ot-ins).clip(-.05,.12)
+    prior=sg*w/2; pi=(prior+8.95)*10; sc=sc-.0022*((np.arange(180)[None]-pi[:,None])/4)**2*.6
+    p=dp(sc,pi-26,pi+26); e=L[p.clip(0,179)]; e=gaussian_filter1d(median_filter(e,9,mode='wrap'),2.2,mode='wrap'); out.append(e)
+e=np.stack(out); np.save('cache/edges.npy',e)
+wd=e[1]-e[0]; print('width',np.percentile(wd,[0,1,5,25,50,75,95,99,100]).round(2),'osm',np.percentile(w,[5,50,95])); print('offset of centre',np.percentile(e.mean(0),[1,25,50,75,99]).round(2))
+def sheet(s0,n):
+    a=np.repeat(np.repeat(I[s0:s0+n],4,0),2,1).clip(0,255).astype(np.uint8).copy()
+    for q,c in ((e[0],(255,255,0)),(e[1],(0,255,255))):
+        for i in range(n):
+            x=int((q[s0+i]+9)*20); a[i*4+1,max(0,x-1):x+1]=c
+    return a
+cv2.imwrite('edges.png',np.hstack([sheet(s,250) for s in (330,5000,8800,12030,14650)])[...,::-1])

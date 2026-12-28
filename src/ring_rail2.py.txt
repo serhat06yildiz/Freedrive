@@ -1,0 +1,34 @@
+# Nordschleife data, step: rail2 (order: load strip edges kerb kerb3 kerb2 rails rail2 pack1 pack2 pack3; see yeni/README.md)
+import numpy as np, cv2
+from scipy.ndimage import gaussian_filter1d, median_filter
+from dp import dp
+Z=np.load('cache/base.npz'); C=Z['C']; P=C[:,[0,2]]; N=len(C); e=np.load('cache/edges.npy'); O=np.load('cache/rail_off.npy'); G=np.load('cache/ground_strip.npy').astype(np.float32).reshape(N,2,-1,3).mean(1)
+gl=np.arange(-16,16,.25)+.125; Y=G.mean(-1); y=Y/(cv2.GaussianBlur(Y,(0,0),sigmaX=6,sigmaY=2)+10); rd=y-.5*(np.roll(y,3,1)+np.roll(y,-3,1)); rd=np.maximum(rd,-.8*rd); rd=cv2.GaussianBlur(rd,(0,0),sigmaX=.9,sigmaY=4)
+# how near another part of the track lies (hairpins): the rail may not be beyond half of that
+from scipy.spatial import cKDTree
+T=cKDTree(P); half=np.full(N,1e9)
+for i in range(N):
+    q=np.array(T.query_ball_point(P[i],60)); s=np.abs(q-i); s=np.minimum(s,N-s); q=q[s>90]
+    if len(q): half[i]=np.hypot(*(P[q]-P[i]).T).min()/2
+print('near other parts',(half<14).sum())
+R=np.zeros((2,N))
+for k,sg in enumerate((-1,1)):
+    o=O[k].copy(); ed=np.abs(e[k]); o[o<ed+.5]=np.nan; ok=np.isfinite(o); o=np.where(ok,o,np.interp(np.arange(N),np.flatnonzero(ok),o[ok],period=N)); o=median_filter(o,7,mode='wrap')
+    dist=np.abs(np.arange(N)[:,None]-0) if 0 else None
+    gap=np.zeros(N); c=0
+    for i in range(N): c=0 if ok[i] else c+1; gap[i]=c
+    c=0
+    for i in range(N-1,-1,-1): c=0 if ok[i] else c+1; gap[i]=min(gap[i],c)
+    f=np.arange(1.,15.5,.125); S=np.stack([np.interp(sg*f,gl,rd[i]) for i in range(N)])*9
+    ti=.18+np.minimum(1.6,gap*.05); to=.18+np.minimum(9,gap*.4); df=f[None]-o[:,None]; tol=np.where(df>0,to[:,None],ti[:,None]); S-=np.minimum(8,(df/tol)**2)*.5; S[f[None]<ed[:,None]+.7]=-50; S[f[None]>np.minimum(half-.3,15)[:,None]]=-20
+    p=f[dp(S,.4,2)]; R[k]=np.maximum(ed+.8,gaussian_filter1d(median_filter(p,7,mode='wrap'),2.5,mode='wrap'))
+np.save('cache/rails.npy',R); print(np.percentile(R-np.abs(e),[1,10,50,90,99],axis=1).round(2))
+I=np.repeat(np.repeat(G,3,1),4,0) 
+def sheet(s0,n):
+    a=(255*(np.repeat(np.repeat(G[s0:s0+n],4,0),3,1).clip(0,255)/255)**.7).astype(np.uint8)
+    for k,sg in enumerate((-1,1)):
+        for i in range(n):
+            x=int((sg*R[k][s0+i]+16)*12); a[i*4+1,max(0,x-1):x+1]=(255,60,0) if np.isfinite(O[k][s0+i]) else (255,255,0)
+            x=int((e[k][s0+i]+16)*12); a[i*4+1,x]=(0,255,255)
+    return a
+cv2.imwrite('rails.png',np.hstack([sheet(s,250) for s in (330,3700,6200,12030)])[...,::-1])

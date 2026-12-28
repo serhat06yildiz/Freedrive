@@ -97,6 +97,28 @@ export function roadSurface(m, crackT, width = 14) {
   };
   m.customProgramCacheKey = () => key + '|road'; return m;
 }
+// the race track (ring.js): one grey after another where it was mended, white lines along both edges, the concrete plates in the banked bends
+// aE: metres to the left and to the right edge; aK: metres into the concrete from its two sides (below 0: none), metres along the lap
+export function trackSurface(m) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey(), U = { asT: ASPH, uO: GU.uO };
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r); Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aE; attribute vec3 aK; varying vec2 vE; varying vec3 vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vE = aE; vK = aK;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D asT; varying vec2 vE; varying vec3 vK;')
+      .replace('/*surface*/', `
+  vec2 rN = vec2(0.); float rG = 0., rC = 0., rW = 0.;
+  { float gd = distance(cameraPosition, vWPd), nr = smoothstep(70., 6., gd); vec2 P = vWPd.xz; vec4 b1 = texture2D(nT, P * .043), b2 = texture2D(nT, P * .31);
+    diffuseColor.rgb *= vColor * (.9 + .2 * b1.a);
+    float cr = abs(b1.b - .5) + abs(b2.b - .5) * .22; diffuseColor.rgb *= 1. - .3 * smoothstep(.014, .004, cr) * smoothstep(90., 20., gd) * step(.52, b1.r);      // hairline cracks, sealed
+    float k = min(vK.x, vK.y); rC = smoothstep(-.02, .03 + gd * .0004, k);
+    if (rC > 0.) { float sl = vK.z / 4.62, fr = abs(fract(sl) - .5), h = fract(sin(floor(sl) * 12.9898) * 43758.5); vec3 cc = mix(vec3(.30, .285, .26), vec3(.47, .455, .42), h) * (.82 + .36 * b2.a) * (.86 + .28 * b1.g); cc *= 1. - .5 * smoothstep(.4925 - gd * .00006, .4985, fr) * smoothstep(140., 40., gd); cc *= 1. - .3 * smoothstep(.5, .9, k) * smoothstep(2.6, 1.4, k) * (.5 + b1.a); diffuseColor.rgb = mix(diffuseColor.rgb, cc, rC); }
+    float e = min(vE.x, vE.y), aw = fwidth(e) * .7 + .004; rW = smoothstep(.05 - aw, .05 + aw, e) * smoothstep(.19 + aw, .19 - aw, e); if (rW > 0.) { float wear = smoothstep(.62, .75, b2.a * .55 + texture2D(nT, P * 1.7).a * .45); rW *= 1. - .75 * wear * smoothstep(80., 25., gd); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .62, .59) * (.85 + .2 * b1.r), rW); }
+    if (nr > .01) { vec4 a = texture2D(asT, P * .47); diffuseColor.rgb *= mix(1., .3 + 1.5 * a.b, nr * (1. - .6 * rC) * (1. - .6 * rW)); rN = (a.xy - .5) * nr * (1. - .6 * rC); rG = (a.b - .42) * nr; } }`)
+      .replace('#include <color_fragment>', '').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor - rG * .4 - rW * .2, .1, 1.);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal - mat3(viewMatrix) * vec3(rN.x, 0., rN.y) * .8);');
+  };
+  m.customProgramCacheKey = () => key + '|track'; return m;
+}
 // road paint: older stretches have lost some of theirs, in flakes; from far off only the average of it is seen
 export function wornPaint(m) {
   const prev = m.onBeforeCompile, key = m.customProgramCacheKey(), U = { uO: GU.uO };

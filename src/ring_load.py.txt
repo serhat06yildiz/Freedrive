@@ -1,0 +1,31 @@
+# Nordschleife data, step: load (order: load strip edges kerb kerb3 kerb2 rails rail2 pack1 pack2 pack3; see yeni/README.md)
+import numpy as np, UnityPy, texture2ddecoder, re, os, json
+S='/home/claude/linyinan11111-dotcom/nordschleife-unity/'; A=S+'Project/Assets/Survey/'
+def terrain():
+    f='cache/dem.npy'
+    if os.path.exists(f): return np.load(f)
+    D=np.zeros((6*1024+1,7*1024+1),np.float32)
+    for i in range(7):
+        for j in range(6):
+            env=UnityPy.load(A+f'T{i}_{j}.asset')
+            for o in env.objects:
+                if o.type.name=='TerrainData':
+                    t=o.read_typetree(); h=t['m_Heightmap']; H=np.array(h['m_Heights'],np.float32).reshape(1025,1025); sc=h['m_Scale']
+                    if i+j==0: print({k:v for k,v in h.items() if k!='m_Heights' and not isinstance(v,(list,))},H.min(),H.max())
+                    D[j*1024:j*1024+1025,i*1024:i*1024+1025]=H/32766*sc['y']
+    np.save(f,D); return D
+def photo():
+    f='cache/photo.npy'
+    if os.path.exists(f): return np.load(f)
+    P=np.zeros((6*2048,7*2048,3),np.uint8)
+    for i in range(7):
+        for j in range(6):
+            t=open(A+f'T{i}_{j}RGB.asset').read(); w=int(re.search(r'm_Width: (\d+)',t)[1]); h=int(re.search(r'm_Height: (\d+)',t)[1]); fm=int(re.search(r'm_TextureFormat: (\d+)',t)[1]); x=re.search(r'_typelessdata: ([0-9a-f]+)',t)[1]; b=bytes.fromhex(x)
+            if i+j==0: print(w,h,fm,len(b))
+            n=w*h//2 if fm in(10,28) else w*h; r=(texture2ddecoder.decode_bc1 if fm==10 else texture2ddecoder.decode_bc3 if fm==12 else texture2ddecoder.decode_bc7)(b[:w*h//2 if fm==10 else w*h],w,h); a=np.frombuffer(r,np.uint8).reshape(h,w,4)[...,2::-1]
+            P[j*2048:(j+1)*2048,i*2048:(i+1)*2048]=a          # row 0 = south (unity textures start at the bottom)
+    np.save(f,P); return P
+if __name__=='__main__':
+    D=terrain(); print(D.shape,D.min(),D.max()); P=photo(); print(P.shape,P.mean((0,1)))
+    import cv2; cv2.imwrite('photo_small.jpg',cv2.resize(P[::-1,:,::-1],(1750,1500),interpolation=cv2.INTER_AREA))
+    F=np.fromfile(A+'Forest.bytes',np.float32).reshape(-1,5); print(F[:4],F.min(0),F.max(0))

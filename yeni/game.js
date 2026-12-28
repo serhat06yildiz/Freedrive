@@ -19,6 +19,9 @@ import { Canyon } from './canyon.js';
 import { Trip } from './trip.js';
 import { RoamTrip } from './roamtrip.js';
 import { load as mapLoad } from './roam.js';
+import { Ring, mod } from './ring.js';
+import { Ride, RingLap, ringMap, STARTS, time as lapTime } from './ringlap.js';
+import { fetchLand } from './route-data.js';
 import { Atmos, Rain, Lamps, WEATHER } from './atmos.js';
 import { FarLand, TownLights, Grass, farU } from './farland.js';
 import { Turbines } from './scenery.js';
@@ -533,7 +536,10 @@ const TCOL = [0xcfcfca, 0xcfcfca, 0x111114, 0x8a8d92, 0x5d6066, 0x1d2f55, 0x6b12
 const CK = ['car', 'truck', 'car', 'lorry', 'car', 'minibus', 'car', 'bus', 'car', 'van', 'car', 'car'];
 const OLDIES = [3, 4, 0, 5, 1, 2];                                    // the player's own cars also turn up now and then
 const VANCOL = [0xeceded, 0xeceded, 0x9da1a5, 0x1f3a66, 0xeceded, 0xc9702a];
+// on a visitors' day at the Nordschleife: sports cars, and what people came in
+function ringCar(i) { const e = envNow(), k = (i * 7919 >>> 2) % 100; if (k < 62) return makeTrafficCar(CARS[(i * 5 + 1) % CARS.length], COLORS[(i * 3 + 2) % COLORS.length], e).then((o) => (o.fast = 1.12, o)); const p = ['kirlangic', 'turna', 'toygar', 'turna', 'keklik'][i % 5]; return makeTrafficCar(MODERN[p], streetPick(i).color, e); }
 function streetCar(i) {
+  if (canyon.route?.ring) return ringCar(i);
   const k = CK[i % 12], e = envNow(), n = i / 12 | 0, ad = k === 'lorry' ? n % 2 === 0 : k === 'truck' ? n % 2 === 1 : k === 'bus', old = () => makeVehicle(k === 'truck' || k === 'lorry' || k === 'bus' ? k : 'truck', e, (i * 7919 >>> 3) % 30, ad ? { c: (n + (k === 'bus' ? 1 : k === 'truck' ? 1 : 0)) % 3, small: quality === 'low' } : null);      // every second lorry, and the buses, carry a poster (ads.js)
   if (k === 'minibus') return makeTrafficCar(MODERN.turacm, i % 24 < 12 ? 0xe3b21a : 0xeceded, e).catch(old);
   if (k === 'van') return makeTrafficCar(MODERN.turac, VANCOL[(i / 12 | 0) % VANCOL.length], e).catch(old);
@@ -711,7 +717,7 @@ function resetCar(inPlace = false, at = null) { journey.P = null; getIn(true); i
   smoke.clear(); marks.clear();
   drift.active = false; drift.pts = 0; drift.time = 0;
   camYaw = START[2];
-  if (canyon.route) canyon.ni = canyon.locate(START[0], START[1], -1).k;
+  ride.reset(); if (canyon.route) canyon.ni = canyon.locate(START[0], START[1], -1).k;
 }
 let camYaw = 0;
 let cockpit = null, wheelRange = store.get('sd-wheel', 540);
@@ -896,7 +902,7 @@ function updateHud(dt = 1 / 60) {
 // ------------------------------------------------------------ camera + visuals
 const tmpV = new THREE.Vector3(), look = new THREE.Vector3();
 const menuBox = { w: 0, h: 0, x: 0, y: 0, up: false };
-let carY = 0, tiltP = 0, tiltR = 0, camBase = 0;
+let carY = 0, tiltP = 0, tiltR = 0, camBase = 0; const ride = new Ride();
 const camPrev = { x: 0, z: 0, y: 0, ok: false };
 let puffF = false, sprayT = 0;
 // Rubber left on the road. How dark it gets follows from how hard the tyre is scrubbed: the speed at which the tread slides over the asphalt against the
@@ -921,7 +927,7 @@ function visuals(dt, t) {
     const sp = Math.sin(sim.psi), cp = Math.cos(sim.psi), y = groundH(sim.x, sim.z);
     const pf = Math.atan((groundH(sim.x + sp * 1.3, sim.z + cp * 1.3) - groundH(sim.x - sp * 1.3, sim.z - cp * 1.3)) / 2.6);
     const rl = Math.atan((groundH(sim.x + cp * 0.8, sim.z - sp * 0.8) - groundH(sim.x - cp * 0.8, sim.z + sp * 0.8)) / 1.6);
-    carY += (y - carY) * (Math.abs(y - carY) > 3 ? 1 : Math.min(1, dt * 30));
+    const ring = loc === 'canyon' && canyon.route?.ring; if (ring && running) { const f = (a, b) => groundH(sim.x + sp * a + cp * b, sim.z + cp * a - sp * b), t = car.track || 0.75; carY = ride.step((f(1.3, t) + f(1.3, -t) + f(-1.3, t) + f(-1.3, -t)) / 4, dt); if (ride.hitDown > 1.6) { shake = Math.max(shake, Math.min(0.22, ride.hitDown * 0.05)); audio?.send({ hit: Math.min(0.5, ride.hitDown * 0.07) }); } } else { ride.reset(); carY += (y - carY) * (Math.abs(y - carY) > 3 ? 1 : Math.min(1, dt * 30)); }
     tiltP += (-pf - tiltP) * Math.min(1, dt * 12); tiltR += (rl - tiltR) * Math.min(1, dt * 12);
     car.root.position.set(sim.x, carY, sim.z);
     car.root.rotation.set(tiltP, sim.psi, tiltR, 'YXZ');
@@ -936,7 +942,7 @@ function visuals(dt, t) {
   pitch += (Math.max(-0.03, Math.min(0.022, -accF * 0.0028)) - pitch) * Math.min(1, dt * 6);
   car.detail(!running);
   car.body.rotation.set(pitch, 0, roll);
-  car.body.position.y = Math.sin(t * 31) * 0.004 * Math.min(1, sim.rpm / 7000);
+  car.body.position.y = Math.sin(t * 31) * 0.004 * Math.min(1, sim.rpm / 7000) + ride.off;
   for (const w of car.wheels) {
     if (w.front) w.pivot.rotation.y = sim.delta;
     w.spin.rotation.x = w.front ? sim.wheelRot : sim.rearRot;
@@ -1053,6 +1059,7 @@ function slopePush(dt) {
   const e = 1.5, gx = (groundH(sim.x + e, sim.z) - groundH(sim.x - e, sim.z)) / (2 * e), gz = (groundH(sim.x, sim.z + e) - groundH(sim.x, sim.z - e)) / (2 * e);
   sim.vx -= 9.81 * gx * dt; sim.vz -= 9.81 * gz * dt;
 }
+let verge = 0;      // on the Nordschleife: how far on the grass (0..1)
 let acc = 0, last = performance.now(), tAll = 0, fpsShow = store.get('sd-fps', false);
 let frozen = false;
 // ------------------------------------------------------------ sky, weather and what stands around, frame by frame
@@ -1062,7 +1069,7 @@ const tuner = new Tuner({ store, say: (t) => { if (running) say(t, 'blue'); else
 function skyStep(dt) {
   if (canyon.route && (atm.geoT = (atm.geoT || 0) - dt) < 0) { atm.geoT = 20; const m = canyon.route.toMap(sim.x, sim.z); atm.lon = m[0]; atm.lat = m[1]; }
   const ch = atm.step(dt, running); wxT += dt; if (ch && (wxT > 0.13 || atm.flash > 0.02)) { wxT = 0; applyMood(Math.max(0, mood.c), Math.max(0, mood.v), true); } liveEnv(dt); if (atm.said) { atm.said = false; if (running) say(atm.name(), 'blue'); }
-  if (sim.P) { if (sim.P.mu0 === undefined) sim.P.mu0 = sim.P.mu; sim.P.mu = sim.P.mu0 * (loc === 'canyon' ? atm.grip : 1); } canyon.slow = 1 - 0.12 * Math.min(1, atm.wet) - 0.35 * atm.white;
+  if (sim.P) { if (sim.P.mu0 === undefined) sim.P.mu0 = sim.P.mu; sim.P.mu = sim.P.mu0 * (loc === 'canyon' ? atm.grip : 1) * (loc === 'canyon' && canyon.route?.ring && running ? ride.grip * (1 - 0.42 * verge) : 1); } canyon.slow = 1 - 0.12 * Math.min(1, atm.wet) - 0.35 * atm.white;
   const on = atm.dark > 0.42; if (car && on !== autoLamp) { if (autoLamp !== null || on) setLights(on, true, false); autoLamp = on; }
 }
 let t0b = 0;
@@ -1104,19 +1111,20 @@ const auto = { on: false };
 const walk = new Walk({ canyon, sim, carY: () => carY, say: (t, c) => say(t, c), audio: () => audio });
 function setAuto(on) { if (on && loc === 'canyon' && canyon.route?.roam) { say('The autopilot only knows routes'); return; } auto.on = on; auto.li = undefined; auto.grace = 0.6; $('auto').classList.toggle('lit', on); if (running) say(on ? 'Autopilot on. Touch gas, brake or steering to take over' : 'Autopilot off', on ? 'good' : ''); voice.say(on ? 'Autopilot is on.' : 'You have control.'); if (!on) held.clear(); }
 function drive(dt) {
+  if (loc === 'canyon' && canyon.route?.ring) { const r = canyon.route, L = canyon.locate(sim.x, sim.z), i = mod(Math.round(L.s)), o = Math.abs(L.d) - (L.d > 0 ? r.eL[i] : r.eR[i]) - 0.5; verge = Math.max(0, Math.min(1, o / 0.9)); journey.empty = false; laps.step(r, L.s, dt, CARS[carIdx].id, auto.on); } else verge = 0;
   if (auto.on && canyon.off) setAuto(false);
   if (auto.on) { auto.grace -= dt; if (auto.grace < 0 && (held.size || slide !== null)) setAuto(false); else if (journey.empty) setAuto(false); else { pilot(auto, canyon, sim, inp, dt, canyon.paceAt(canyon.sAt(canyon.ni)), atm.grip); if (auto.still > 10) { auto.still = 0; resetCar(true); } } }
   if (journey.empty && canyon.route) inp.throttle = 0;
   if (loc === 'canyon' && canyon.route?.roam) { journey.empty = false; if (canyon.route.hold) { inp.throttle = 0; inp.brake = sim.speed > 0.5 ? 1 : 0; } }      // the map is late: wait for it
 }
 function journeyStep(dt) {
-  if (loc !== 'canyon') return; const s = canyon.sAt(canyon.ni), r = canyon.route, L = r && canyon.locate(sim.x, sim.z); if (r && s > r.len + 5 && !canyon.off) { journey.empty = false; return; }
-  journey.step(dt, { rt: canyon.off ? null : r, s: L ? L.s : s, d: L ? L.d : 0, y: r ? r.elev(s) + 11 : null, v: sim.speed, throttle: inp.throttle, limit: r?.roam ? r.limitAt(canyon.off) : canyon.off ? 50 : canyon.limitAt(s), mph, vx: sim.vx, vz: sim.vz, slide: Math.abs(sim.v || 0), dark: atm.dark, wet: atm.wet, white: atm.white });
+  if (loc !== 'canyon') return; const s = canyon.sAt(canyon.ni), r = canyon.route, L = r && canyon.locate(sim.x, sim.z); if (r && !r.ring && s > r.len + 5 && !canyon.off) { journey.empty = false; return; }
+  journey.step(dt, { rt: canyon.off || r?.ring ? null : r, s: L ? L.s : s, d: L ? L.d : 0, y: r ? r.elev(s) + 11 : null, v: sim.speed, throttle: inp.throttle, limit: r?.ring ? Infinity : r?.roam ? r.limitAt(canyon.off) : canyon.off ? 50 : canyon.limitAt(s), mph, vx: sim.vx, vz: sim.vz, slide: Math.abs(sim.v || 0), dark: atm.dark, wet: atm.wet, white: atm.white });
   if (journey.flash) { journey.flash = 0; const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 }
 function miniHud() {
-  if (loc !== 'canyon') return; const j = journey, h = atm.hour, t = atm.live ? String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') : TODNAME[atm.time]; setText('jlim', j.limit === Infinity ? '–' : j.limit ? String(mph ? Math.round(j.limit / 1.609344 / 5) * 5 : Math.round(j.limit)) : ''); $('jlim').classList.toggle('over', !!j.over); $('jlim').classList.toggle('free', j.limit === Infinity); $('jlim').classList.toggle('long', hudCache.jlim.length > 2); setText('jinfo', t + ', ' + (atm.name() || WXNAME[atm.pick]).toLowerCase()); setText('jcash', fmt(j.j.money) + ' cr'); { const q = canyon.route && !canyon.route.roam ? j.jobText() : null; $('jjob').hidden = !q; if (q) { setText('jjob', q[0]); $('jjob').classList.toggle('low', !!q[1]); } }
-  const f = canyon.route && !canyon.route.roam && j.useFuel; const low = f && (j.j.fuel < 0.25 || j.pumping); $('jfuel').hidden = !low; if (low) { $('jfuel').firstElementChild.style.width = Math.round(j.j.fuel * 100) + '%'; $('jfuel').classList.toggle('low', j.j.fuel < 0.15); $('jfuel').classList.toggle('fill', !!j.pumping); } const sos = !!(f && j.empty && sim.speed < 1.5); if ($('sos').hidden === sos) $('sos').hidden = !sos;
+  if (loc !== 'canyon') return; const j = journey, h = atm.hour, t = atm.live ? String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0') : TODNAME[atm.time]; setText('jlim', j.limit === Infinity ? '–' : j.limit ? String(mph ? Math.round(j.limit / 1.609344 / 5) * 5 : Math.round(j.limit)) : ''); $('jlim').classList.toggle('over', !!j.over); $('jlim').classList.toggle('free', j.limit === Infinity); $('jlim').classList.toggle('long', hudCache.jlim.length > 2); setText('jinfo', t + ', ' + (atm.name() || WXNAME[atm.pick]).toLowerCase()); setText('jcash', fmt(j.j.money) + ' cr'); { const q = canyon.route && !canyon.route.roam && !canyon.route.ring ? j.jobText() : null; $('jjob').hidden = !q; if (q) { setText('jjob', q[0]); $('jjob').classList.toggle('low', !!q[1]); } }
+  const f = canyon.route && !canyon.route.roam && !canyon.route.ring && j.useFuel; const low = f && (j.j.fuel < 0.25 || j.pumping); $('jfuel').hidden = !low; if (low) { $('jfuel').firstElementChild.style.width = Math.round(j.j.fuel * 100) + '%'; $('jfuel').classList.toggle('low', j.j.fuel < 0.15); $('jfuel').classList.toggle('fill', !!j.pumping); } const sos = !!(f && j.empty && sim.speed < 1.5); if ($('sos').hidden === sos) $('sos').hidden = !sos;
 }
 
 // what the instruments of the car show besides the engine (cockpit.js)
@@ -1126,7 +1134,7 @@ const two = (v) => String(Math.floor(v)).padStart(2, '0'), DI = { map: (g, w, h)
 } };
 function dashInfo() {
   const n = new Date(), live = loc === 'canyon' && atm.live, h = atm.hour; DI.dark = atm.dark; DI.tunnel = tunF > 0.4; DI.fuel = loc === 'canyon' && canyon.route && journey.useFuel ? journey.j.fuel : 0.78; DI.clock = live ? two(h) + ':' + two(h % 1 * 60) : two(n.getHours()) + ':' + two(n.getMinutes()); DI.out = atm.name?.() || WXNAME[atm.pick] || ''; DI.brake = inp.hand; DI.lights = lightsOn; DI.high = high;
-  DI.radio = tuner.s.mode === 'live' ? tuner.s.name : tuner.s.mode === 'made' ? 'Night radio' : tuner.s.mode === 'own' ? 'From the phone' : ''; if (loc === 'canyon' && canyon.route?.roam) DI.next = canyon.route.whereName()?.name || ''; else if (loc === 'canyon' && canyon.route) { const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), p = r.places.find((q) => q.s > s + 250 && q.kind !== 'hamlet') || { name: r.to.name, s: r.len }, m = Math.max(0, p.s - s); DI.next = p.name + '\n' + (m < 9950 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; } else DI.next = ''; return DI;
+  DI.radio = tuner.s.mode === 'live' ? tuner.s.name : tuner.s.mode === 'made' ? 'Night radio' : tuner.s.mode === 'own' ? 'From the phone' : ''; if (loc === 'canyon' && canyon.route?.roam) DI.next = canyon.route.whereName()?.name || ''; else if (loc === 'canyon' && canyon.route?.ring) DI.next = canyon.route.corner(canyon.sAt(canyon.ni)).name + '\n' + (laps.t >= 0 ? lapTime(laps.t) : ''); else if (loc === 'canyon' && canyon.route) { const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), p = r.places.find((q) => q.s > s + 250 && q.kind !== 'hamlet') || { name: r.to.name, s: r.len }, m = Math.max(0, p.s - s); DI.next = p.name + '\n' + (m < 9950 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; } else DI.next = ''; return DI;
 }
 
 // ------------------------------------------------------------ cinema: the camera looks for its own places
@@ -1273,7 +1281,7 @@ function update(dt) {
     const near = remoteObs.length ? canyon.obs.concat(remoteObs) : canyon.obs;
     while (acc >= DT) {
       sim.step(DT, inp);
-      slopePush(DT); if (canyon.off && canyon.off.edge > 2.6 && loc === 'canyon') { const k = 1 - DT * (0.9 + sim.speed * 0.06); sim.vx *= k; sim.vz *= k; }      // grass and earth
+      slopePush(DT); if (verge > 0) { const k = 1 - DT * verge * (0.35 + sim.speed * 0.012); sim.vx *= k; sim.vz *= k; } if (canyon.off && canyon.off.edge > 2.6 && loc === 'canyon') { const k = 1 - DT * (0.9 + sim.speed * 0.06); sim.vx *= k; sim.vz *= k; }      // grass and earth
       hit = Math.max(hit, sim.collide(near, null, canyonWall));
       acc -= DT;
     }
@@ -1346,8 +1354,8 @@ function frame(now) {
 // ------------------------------------------------------------ UI
 const segHTML = (rows, cur) => rows.map(([v, n]) => `<button class="opt${v === cur ? ' sel' : ''}" data-v="${v}" aria-pressed="${v === cur}">${n}</button>`).join('');
 const LOCNAME = { canyon: 'Free drive' };
-const place = () => (loc === 'canyon' && canyon.route ? (canyon.route.roam ? 'roam' : 'route') : loc);
-const placeName = () => (place() === 'route' || place() === 'roam' ? canyon.route.title : LOCNAME[loc] || '');
+const place = () => (loc === 'canyon' && canyon.route ? (canyon.route.roam ? 'roam' : canyon.route.ring ? 'ring' : 'route') : loc);
+const placeName = () => (place() === 'route' || place() === 'roam' || place() === 'ring' ? canyon.route.title : LOCNAME[loc] || '');
 // how far it still is, where the next town is; and the moment of arrival
 let tripT = 0, arrived = false;
 // the country the road is in here: what the radio plays, and a word of welcome at the border
@@ -1358,7 +1366,7 @@ function landAt(r, s) { mph = r.roam ? MPH.has(r.lands[0]?.[1]) : !!r.lim && MPH
 // the next filling station, rest area and toll, the nearest first
 // one thing only, the nearest: a town, a filling station, a rest area, a toll
 function nextUp(r, s) { let b = null; for (const q of r.stops) if (q.s > s - 20 && !(q.kind === 'view' && q.s < s + 60) && q.kind !== 'gantry') { b = [STOPNAME[q.kind], q.s]; break; } if (journey.useFuel && journey.j.fuel < 0.2) { const q = r.stops.find((e) => e.s > s && (e.kind === 'fuel' || e.kind === 'rest')); if (q) return [STOPNAME.fuel, q.s]; } const p = r.places.find((e) => e.s > s + 250 && e.kind !== 'hamlet' && e.name !== r.to.name && e.s < r.len - 1500); return p && (!b || p.s < b[1]) ? [p.name, p.s] : b; }
-function showRouteMap() { const r = canyon.route; for (const id of ['rmapP', 'rmapD']) { const c = $(id), on = !!r && !r.roam && loc === 'canyon'; c.parentElement.hidden = !on; if (on) wholeMap(c, r, running ? Math.max(0, canyon.sAt(canyon.ni)) : canyon.startS); } }
+function showRouteMap() { const r = canyon.route; if (r?.ring) { $('rmapD').parentElement.hidden = true; $('rmapP').parentElement.hidden = false; $('rmapP').parentElement.classList.add('plain'); ringMap($('rmapP'), r, canyon.sAt(canyon.ni)); return; } $('rmapP').parentElement.classList.remove('plain'); for (const id of ['rmapP', 'rmapD']) { const c = $(id), on = !!r && !r.roam && loc === 'canyon'; c.parentElement.hidden = !on; if (on) wholeMap(c, r, running ? Math.max(0, canyon.sAt(canyon.ni)) : canyon.startS); } }
 // off the route, in the streets of a town: what street this is and which way it is back
 let offT = 0, offSaid = false, offOn = false;
 function offHud(r, s) {
@@ -1373,8 +1381,10 @@ function roamHud(r) {
   const o = canyon.off, p = r.whereName(), street = o && !o.lost && o.edge < 3 ? o.name || ROADNAME[o.cls] || 'Road' : 'Off the road'; setText('waytop', street); setText('waysub', (p ? (p.in ? '' : 'Near ') + p.name : '') + (fpsShow ? ` (${r.T.size} squares, ${(mapLoad.bytes / 1048576).toFixed(1)} MB)` : '')); landAt(r, 0); { const c = Math.min(r.clear, 1100); if (Math.abs(c - (r.fogC ?? 1100)) > 25) { r.fogC = c; applyFog(); } }      // what is not loaded yet stays behind the haze
   if (r.hold && running && performance.now() > roamSaid + 4000) { roamSaid = performance.now(); say('Waiting for the map…'); } if (running && performance.now() > tripT + 5000) { tripT = performance.now(); roam.save(r); }
 }
+// the corner one is in, the time, and the time to beat
+function ringHud(r) { const s = canyon.sAt(canyon.ni), c = r.corner(s), n = r.next(s), id = CARS[carIdx].id; setText('waytop', n.d < 90 ? n.name : c.name); setText('waysub', laps.hud(r, s, id)); landAt(r, 0); }
 function tripHud() {
-  if (canyon.route.roam) return roamHud(canyon.route);
+  if (canyon.route.roam) return roamHud(canyon.route); if (canyon.route.ring) return ringHud(canyon.route);
   const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), left = Math.max(0, r.len - s), km = (m) => (m < 950 ? Math.round(m / 50) * 50 + ' m' : m < 9950 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 1000) + ' km'), nx = nextUp(r, s);
   setText('waytop', r.to.name + ' ' + km(left)); setText('waysub', nx ? nx[0] + ' ' + km(Math.max(0, nx[1] - s)) : '');
   landAt(r, s); offHud(r, s); if (!arrived && left < 60 && !(canyon.off && Math.hypot(...[0, 1].map((i) => [sim.x, sim.z][i] - r.pos(r.len)[i])) > 150)) { arrived = true; say(r.to.name + ': you have arrived!', 'gold'); trip.save(0); tripT = 1e12; }
@@ -1383,7 +1393,7 @@ function tripHud() {
 const TODNAME = { day: 'Day', dusk: 'Sunset', night: 'Night', flow: 'Day and night', real: 'Right now' }, WXNAME = { ...Object.fromEntries(Object.entries(WEATHER).map(([k, v]) => [k, v.ad])), degisken: 'Changing', canli: 'Live weather' };
 let btnSize = store.get('sd-bsize', 1), steerKind = store.get('sd-steer', 'keys');
 let routeOpen = false, roamOpen = false;
-const PLACEWHY = { roam: 'Pick only where you start, then drive wherever you like. The map loads around the car as you go.', route: 'Pick any two places. The real road between them is fetched and built while you wait.', canyon: 'Coast, villages, a small town, motorway and canyon. A new road every time.' };
+const PLACEWHY = { ring: 'The 20.8 km of the Green Hell, built from a laser survey: every bump, crest and camber is where it really is.', roam: 'Pick only where you start, then drive wherever you like. The map loads around the car as you go.', route: 'Pick any two places. The real road between them is fetched and built while you wait.', canyon: 'Coast, villages, a small town, motorway and canyon. A new road every time.' };
 // the sheet is printed for day or for night, like the sky over the car
 function paper() { const h = atm.hour, n = atm.time === 'night' || (atm.live && (h < 6.5 || h > 19.5)); if (n === document.body.classList.contains('night')) return; document.body.classList.toggle('night', n); document.querySelector('meta[name=theme-color]').content = n ? '#10202d' : '#10263a'; }
 function renderGarage() {
@@ -1400,7 +1410,7 @@ function renderGarage() {
   }).join('');
   $('livs').innerHTML = segHTML(LIVERIES, livery);
   for (const b of document.querySelectorAll('.place')) { const on = b.dataset.l === (roamOpen ? 'roam' : routeOpen ? 'route' : place()); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.disabled = !!net.room; }
-  const MP = roamOpen || (place() === 'roam' && !routeOpen), RP = !MP && (routeOpen || place() === 'route'); $('route').hidden = !RP && formOn !== 'route'; $('roam').hidden = !MP && formOn !== 'roam'; $('placewhy').textContent = PLACEWHY[MP ? 'roam' : RP ? 'route' : loc] || ''; $('placewhy').hidden = RP && !!canyon.route; showRouteMap();
+  const MP = roamOpen || (place() === 'roam' && !routeOpen), RP = !MP && (routeOpen || place() === 'route'); $('route').hidden = !RP && formOn !== 'route'; $('roam').hidden = !MP && formOn !== 'roam'; $('placewhy').textContent = PLACEWHY[MP ? 'roam' : RP ? 'route' : place()] || ''; $('placewhy').hidden = RP && !!canyon.route; $('ring').hidden = MP || RP || place() !== 'ring'; if (!$('ring').hidden) ringPane(); showRouteMap();
   $('todRow').innerHTML = segHTML(Object.entries(TODNAME), atm.time); $('wxRow').innerHTML = segHTML(Object.entries(WXNAME), atm.pick); $('wxwhy').textContent = atm.pick === 'canli' ? 'Uses the weather right now at the place you are driving through.' : atm.pick === 'degisken' ? 'Clears, clouds over and rains by itself along the way.' : atm.time === 'flow' ? 'A day in the game takes about an hour.' : ''; $('neon').innerHTML = [['', 'None'], ...NEON.map(([k, n]) => [k, n + (journey.j.neon.includes(k) ? '' : ', ' + fmt(NEONTL) + ' cr')])].map(([k, n]) => `<button class="opt${neon === k ? ' sel' : ''}" data-v="${k}">${n}</button>`).join('')
   $('physRow').innerHTML = segHTML([['drift', 'Drift'], ['real', 'Realistic']], physMode);
   $('optwhy').textContent = physMode === 'real' ? 'The car behaves as it would in real life. Traction control is in Settings.' : 'Easy to slide. Hold the angle with the throttle.';
@@ -1515,9 +1525,10 @@ for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('c
 for (const b of document.querySelectorAll('.place')) b.addEventListener('click', async () => {
   const l = b.dataset.l; if (net.room) return;
   if (l === 'roam') { roamOpen = true; routeOpen = false; renderGarage(); $('roam').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  if (l === 'ring') { if (place() === 'ring' && !roamOpen && !routeOpen) return; roamOpen = routeOpen = false; if (place() === 'ring') return renderGarage(); await openRing(); return; }
   roamOpen = false; if (l === 'route') { routeOpen = true; renderGarage(); $('route').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
   routeOpen = false; if (l === place()) return renderGarage();
-  if (l === 'canyon' && canyon.route) { canyon.setRoute(null); mph = false; dropExtras(); document.body.classList.remove('routemode', 'offroute', 'roammode'); offOn = false; trip.route = null; roam.world = null; roam.show(); trip.msg(''); trip.show(); if (loc === 'canyon') { applyMood(0, 0, true); return void setLoc('canyon').then(renderGarage); } }
+  if (l === 'canyon' && canyon.route) { const was = canyon.route.ring; canyon.setRoute(null); if (was) newTraffic(); mph = false; dropExtras(); document.body.classList.remove('routemode', 'offroute', 'roammode', 'ringmode'); offOn = false; trip.route = null; roam.world = null; roam.show(); trip.msg(''); trip.show(); if (loc === 'canyon') { applyMood(0, 0, true); return void setLoc('canyon').then(renderGarage); } }
   await setLoc(l); renderGarage();
 });
 
@@ -1527,8 +1538,8 @@ const renderJobs = () => { const id = journey.j.pick || 'gez'; $('jobRow').inner
 const trip = new Trip({
   busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.room,
   go: async (r, s) => {
-    if (!canyon.warmed) canyon.warm(); canyon.setRoute(r, s ? Math.min(s, r.len - 200) : 24); linkFlow(true); makeExtras(r); journey.begin(r, s, (q) => canyon.paceAt(q)); { const m = r.toMap(...r.pos(s || 0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = false; tripT = performance.now(); lastZone = null; routeOpen = true; landNow = null; landAt(r, s || 0);
-    roam.world = null; roamOpen = false; roam.show(); document.body.classList.remove('roammode', 'offroute'); offOn = false; document.body.classList.add('routemode'); mood.sea = r.seaAt(canyon.startS); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
+    if (!canyon.warmed) canyon.warm(); const was = canyon.route?.ring; canyon.setRoute(r, s ? Math.min(s, r.len - 200) : 24); if (was) newTraffic(); linkFlow(true); makeExtras(r); journey.begin(r, s, (q) => canyon.paceAt(q)); { const m = r.toMap(...r.pos(s || 0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = false; tripT = performance.now(); lastZone = null; routeOpen = true; landNow = null; landAt(r, s || 0);
+    roam.world = null; roamOpen = false; roam.show(); document.body.classList.remove('roammode', 'ringmode', 'offroute'); offOn = false; document.body.classList.add('routemode'); mood.sea = r.seaAt(canyon.startS); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
   },
 });
 
@@ -1536,10 +1547,26 @@ const trip = new Trip({
 const roam = new RoamTrip({
   busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.room,
   go: async (w) => {
-    if (!canyon.warmed) canyon.warm(); canyon.setRoute(w); linkFlow(true); trip.route = null; dropExtras(); extras.far = new FarLand(scene, w, w.horizon.mid, w.horizon.far); setGrass(); journey.done = true; atm.lon = w.start.at[0]; atm.lat = w.start.at[1]; if (atm.pick === 'canli') atm.ask(true); arrived = true; tripT = performance.now(); lastZone = null; roamOpen = true; routeOpen = false; landNow = null; landAt(w, 0); offOn = false;
-    document.body.classList.remove('offroute'); document.body.classList.add('routemode', 'roammode'); mood.sea = w.seaAt(); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
+    if (!canyon.warmed) canyon.warm(); const was = canyon.route?.ring; canyon.setRoute(w); if (was) newTraffic(); linkFlow(true); trip.route = null; dropExtras(); extras.far = new FarLand(scene, w, w.horizon.mid, w.horizon.far); setGrass(); journey.done = true; atm.lon = w.start.at[0]; atm.lat = w.start.at[1]; if (atm.pick === 'canli') atm.ask(true); arrived = true; tripT = performance.now(); lastZone = null; roamOpen = true; routeOpen = false; landNow = null; landAt(w, 0); offOn = false;
+    document.body.classList.remove('offroute', 'ringmode'); document.body.classList.add('routemode', 'roammode'); mood.sea = w.seaAt(); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
   },
 });
+
+// ---- the Nordschleife
+const laps = new RingLap({ say: (t, c) => { if (running) say(t, c); }, voice }); let ringBusy = false;
+const newTraffic = () => { canyon.setTraffic(streetCar, 0); if (canyon.make) canyonTraffic(); };      // other cars than on the road before
+async function openRing(from = laps.from) {
+  if (ringBusy || net.room) return; ringBusy = true; const say1 = (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }; $('ringmsg').textContent = '';
+  try {
+    const w = canyon.route?.ring ? canyon.route : await Ring.open(say1); if (!canyon.warmed) canyon.warm(); laps.from = from; laps.stop(); canyon.setRoute(w, STARTS[from][1]); newTraffic(); trip.route = null; roam.world = null; roam.show(); trip.msg(''); trip.show(); dropExtras(); setGrass(); journey.done = true; { const m = w.toMap(...w.pos(0)); atm.lon = m[0]; atm.lat = m[1]; if (atm.pick === 'canli') atm.ask(true); } arrived = true; tripT = 1e12; lastZone = null; roamOpen = routeOpen = false; landNow = null; landAt(w, 0); offOn = false;
+    document.body.classList.remove('offroute', 'roammode'); document.body.classList.add('routemode', 'ringmode'); mood.sea = 0; applyMood(ROUTEAIR[todMode], 0, true); await setLoc('canyon'); renderGarage(); ringHills(w);
+  } catch (e) { console.warn('ring', e); busy(null); roamOpen = routeOpen = false; renderGarage(); const t = e.say || 'The Nordschleife did not load. Check your connection and try again.'; $('placewhy').textContent = t; }
+  ringBusy = false;
+}
+// the Eifel on the horizon: comes over the net, and is not missed much when it does not
+async function ringHills(w) { if (!w.horizon) { try { const C = [0, 5200, 10400, 15600].map((s) => w.toMap(...w.pos(s))), [mid, far] = await Promise.all([fetchLand(C, null, { z: 9, pad: 28000, q: 4 }), fetchLand(C, null, { z: 7, pad: 66000, q: 4 })]); if (mid && far) w.horizon = { mid, far }; } catch (e) { console.warn('horizon', e.message); } } if (w.horizon && canyon.route === w && !extras.far) { extras.far = new FarLand(scene, w, w.horizon.mid, w.horizon.far); applyFog(); } }
+function ringPane() { const id = CARS[carIdx].id, b = laps.all[id]; $('ringgo').innerHTML = STARTS.map(([n, , t], i) => `<button class="opt${i === laps.from ? ' sel' : ''}" data-v="${i}" aria-pressed="${i === laps.from}">${n}</button>`).join(''); $('ringbest').innerHTML = `<div><dt>Bridge to gantry</dt><dd>${b?.t ? lapTime(b.t) : '–'}</dd></div><div><dt>Full lap</dt><dd>${b?.full ? lapTime(b.full) : '–'}</dd></div><div><dt>With</dt><dd>${CARS[carIdx].name}</dd></div>`; if (canyon.route?.ring) requestAnimationFrame(() => ringMap($('rmapR'), canyon.route, STARTS[laps.from][1])); }
+$('ringgo').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !running) openRing(+b.dataset.v); });
 
 // ---- menu <-> play <-> pause
 const relax = () => { held.clear(); slide = null; for (const b of document.querySelectorAll('.btn.on')) b.classList.remove('on'); audio?.send({ p: { thr: 0 } }); };
@@ -1579,7 +1606,7 @@ async function startGame() {
   running = true; paused = false; acc = 0; hudCache = {}; shownT = shownB = -1; gov.reset();
   renderBoard();
   try { await startAudio(); tuner.start(); } catch (e) { say('Sound could not start'); }
-  voice.mute = false; if (canyon.route && !canyon.route.roam && loc === 'canyon' && canyon.sAt(canyon.ni) < 300) voice.say(`${canyon.route.from.name} to ${canyon.route.to.name}. ${Math.round(canyon.route.len / 1000)} kilometres. Have a good trip.`);
+  voice.mute = false; if (canyon.route && !canyon.route.roam && !canyon.route.ring && loc === 'canyon' && canyon.sAt(canyon.ni) < 300) voice.say(`${canyon.route.from.name} to ${canyon.route.to.name}. ${Math.round(canyon.route.len / 1000)} kilometres. Have a good trip.`);
 }
 $('start').addEventListener('click', startGame);
 $('garage').addEventListener('click', toMenu);
@@ -1691,7 +1718,7 @@ requestAnimationFrame(frame);
 busy('Loading the car…', 0.15);
 // canyon: mostly cars, with a lorry, bus, box truck, dolmuş and van in every dozen
 // how much of it: the slider in the settings
-function canyonTraffic() { const q = quality === 'low' ? 0 : quality === 'medium' ? 1 : 2, k = TRAF[trafNow()][1]; canyon.setTraffic(streetCar, Math.round([16, 24, 32][q] * Math.min(k, 2.2)), k, [44, 70, 95][q], [12, 20, 30][q]); }
+function canyonTraffic() { const q = quality === 'low' ? 0 : quality === 'medium' ? 1 : 2, k = TRAF[trafNow()][1]; canyon.setTraffic(streetCar, Math.round([16, 24, 32][q] * Math.min(k, 2.2) * (canyon.route?.ring ? 0.36 : 1)), k, [44, 70, 95][q], [12, 20, 30][q]); }
 modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
   if (!car) { busy('The car did not load. Reload the page and try again.'); return; }
   await setLoc('canyon');
