@@ -927,7 +927,7 @@ function visuals(dt, t) {
     const sp = Math.sin(sim.psi), cp = Math.cos(sim.psi), y = groundH(sim.x, sim.z);
     const pf = Math.atan((groundH(sim.x + sp * 1.3, sim.z + cp * 1.3) - groundH(sim.x - sp * 1.3, sim.z - cp * 1.3)) / 2.6);
     const rl = Math.atan((groundH(sim.x + cp * 0.8, sim.z - sp * 0.8) - groundH(sim.x - cp * 0.8, sim.z + sp * 0.8)) / 1.6);
-    const ring = loc === 'canyon' && canyon.route?.ring; if (ring && running) { const f = (a, b) => groundH(sim.x + sp * a + cp * b, sim.z + cp * a - sp * b), t = car.track || 0.75; carY = ride.step((f(1.3, t) + f(1.3, -t) + f(-1.3, t) + f(-1.3, -t)) / 4, dt); if (ride.hitDown > 1.6) { shake = Math.max(shake, Math.min(0.22, ride.hitDown * 0.05)); audio?.send({ hit: Math.min(0.5, ride.hitDown * 0.07) }); } } else { ride.reset(); carY += (y - carY) * (Math.abs(y - carY) > 3 ? 1 : Math.min(1, dt * 30)); }
+    const ring = loc === 'canyon' && canyon.route?.ring; if (ring && running) { const f = (a, b) => groundH(sim.x + sp * a + cp * b, sim.z + cp * a - sp * b), t = car.track || 0.75; carY = ride.step((f(1.3, t) + f(1.3, -t) + f(-1.3, t) + f(-1.3, -t)) / 4, dt, sim.speed); if (ride.hitDown > 1.6) { shake = Math.max(shake, Math.min(0.22, ride.hitDown * 0.05)); audio?.send({ hit: Math.min(0.5, ride.hitDown * 0.07) }); } } else { ride.reset(); carY += (y - carY) * (Math.abs(y - carY) > 3 ? 1 : Math.min(1, dt * 30)); }
     tiltP += (-pf - tiltP) * Math.min(1, dt * 12); tiltR += (rl - tiltR) * Math.min(1, dt * 12);
     car.root.position.set(sim.x, carY, sim.z);
     car.root.rotation.set(tiltP, sim.psi, tiltR, 'YXZ');

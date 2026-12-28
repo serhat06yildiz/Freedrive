@@ -28,9 +28,10 @@ export class Ride {
   constructor() { this.reset(); }
   reset() { this.y = null; this.v = 0; this.h = 0; this.hv = 0; this.load = 1; this.air = 0; this.off = 0; this.hitDown = 0; }
   // h: the ground under the car; -> the height of its wheels
-  step(h, dt) {
-    if (this.y === null || Math.abs(h - this.h) > 2.5) { this.y = h; this.v = this.hv = 0; this.h = h; this.load = 1; this.at = h; this.off = 0; this.fresh = true; return h; } if (dt < 0.002) return this.at ?? h;
-    const n = Math.max(2, Math.ceil(dt / 0.004)), e = dt / n, w = (h - this.h) / dt; if (this.fresh) { this.fresh = false; this.v = this.hv = w; } const h0 = this.h, hv0 = this.hv; let F = 9.81, sum = 0; this.hitDown = 0;
+  // vel: how fast the car goes; ground that moves faster than that explains means the car was put somewhere else
+  step(h, dt, vel = 60) {
+    if (this.y === null || Math.abs(h - this.h) > Math.min(2.5, 0.03 + (0.3 + 0.6 * vel) * dt)) { this.y = h; this.v = this.hv = 0; this.h = h; this.load = 1; this.at = h; this.off = 0; this.fresh = true; return h; } if (dt < 0.002) return this.at ?? h;
+    const n = Math.max(2, Math.ceil(dt / 0.004)), e = dt / n, w = (h - this.h) / dt; if (this.fresh) { this.fresh = false; const top = 0.5 + 0.3 * vel; this.v = this.hv = Math.max(-top, Math.min(top, w)); } const h0 = this.h, hv0 = this.hv; let F = 9.81, sum = 0; this.hitDown = 0;
     for (let i = 1; i <= n; i++) { const H = h0 + (h - h0) * i / n, V = hv0 + (w - hv0) * i / n, x = H - this.y; F = Math.max(0, 9.81 + 118 * x + 9.5 * (V - this.v)); if (x > 0.075) F += 900 * (x - 0.075); this.v += (F - 9.81) * e; this.y += this.v * e; if (H - this.y > 0.13) { this.hitDown = Math.max(this.hitDown, V - this.v); this.y = H - 0.13; this.v = Math.max(this.v, V); } sum += F; }
     this.h = h; this.hv = w; const L = sum / n / 9.81; this.load += (Math.min(2, L) - this.load) * Math.min(1, dt * 14); const up = this.y - 0.085 > h + 0.004; this.air = up ? this.air + dt : 0; this.at = up ? this.y - 0.085 : h; this.off = Math.max(-0.1, Math.min(0.085, this.y - this.at)); return this.at;
   }
@@ -39,6 +40,7 @@ export class Ride {
 
 // the lap from above, with its corners
 export function ringMap(cv, r, s) {
+  if (!r?.ring) return;      // another place was chosen in the meantime
   const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight; if (!W) return; cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr); const cs = getComputedStyle(cv), ink = cs.getPropertyValue('--ink').trim(), paper = cs.getPropertyValue('--sea').trim(); let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < LAP; i += 20) { a = Math.min(a, r.px[i]); b = Math.max(b, r.px[i]); c = Math.min(c, r.pz[i]); d = Math.max(d, r.pz[i]); }
   const P = 24, k = Math.min((W - 2 * P) / (b - a), (H - 2 * P) / (d - c)), X = (x) => W / 2 - (x - (a + b) / 2) * k, Y = (z) => H / 2 - (z - (c + d) / 2) * k; g.lineJoin = g.lineCap = 'round'; for (const [col, w] of [['#10263a', 7], ['#ffc21c', 3.6]]) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); for (let i = 0; i <= LAP; i += 20) i ? g.lineTo(X(r.px[i % LAP]), Y(r.pz[i % LAP])) : g.moveTo(X(r.px[0]), Y(r.pz[0])); g.stroke(); }
   const M = r.names.map((q) => [X(r.px[q.s]), Y(r.pz[q.s]), q.name]), used = [], R = []; for (let i = 0; i < LAP; i += 60) R.push([X(r.px[i]), Y(r.pz[i])]); g.font = `700 ${W < 420 ? 10 : 11.5}px Overpass, sans-serif`; g.textBaseline = 'middle';
