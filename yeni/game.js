@@ -832,7 +832,7 @@ function drawStrip(dpr, W, H) {
   if (tach.width !== Math.round(W * dpr) || tach.height !== Math.round(H * dpr)) { tach.width = Math.round(W * dpr); tach.height = Math.round(H * dpr); }
   const g = tg, L = sim.P.rpmLimit, top = L + 300, x0 = 10, x1 = W - 10, X = (r) => x0 + (x1 - x0) * Math.max(0, Math.min(1, r / top)), y = H - 7, cx = W / 2, hot = sim.tach > L - 600, blink = (performance.now() / 70 | 0) % 2;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.shadowColor = 'rgba(6,16,26,.8)'; g.shadowBlur = 5 * dpr; g.shadowOffsetY = 1; g.lineCap = 'round';
-  g.fillStyle = loc === 'canyon' && journey.over ? '#ffb45a' : '#fff'; g.font = '900 36px Overpass, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const v = String(Math.round(sim.speed * (mph ? 2.236936 : 3.6))), tw = 7 + g.measureText(v).width / 2; g.fillText(v, cx, H - 16);
+  g.fillStyle = loc === 'canyon' && journey.over ? '#ffb45a' : '#fff'; g.font = '900 36px Overpass, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const v = String(Math.round(sim.wv * (mph ? 2.236936 : 3.6))), tw = 7 + g.measureText(v).width / 2; g.fillText(v, cx, H - 16);
   g.font = '700 12px Overpass, sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.textAlign = 'left'; g.fillText(mph ? 'mph' : 'km/h', cx + tw, H - 17);
   g.font = '900 24px Overpass, sans-serif'; g.textAlign = 'right'; g.fillStyle = sim.cutting ? '#ff4a3c' : sim.manual && sim.tach > L - 550 && !sim.reverse && sim.gear < sim.P.gears.length - 1 && blink ? '#4dd2ff' : '#ffd35c'; g.fillText(sim.reverse ? 'R' : String(sim.gear + 1), cx - tw - 5, H - 17);
   if (physMode === 'real' && tcLevel && sim.tcOn && (performance.now() / 90 | 0) % 2) { g.font = '800 12px Overpass, sans-serif'; g.textAlign = 'left'; g.fillStyle = '#ffb020'; g.fillText('TC', cx + 74, H - 17); }
@@ -854,7 +854,7 @@ function drawTach() {
   g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = `700 ${S * 0.07}px Overpass, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let i = 0; i <= top; i++) { const a = ang(i * 1000); g.fillText(i, cx + Math.cos(a) * R * 0.76, cy + Math.sin(a) * R * 0.76); }
   g.fillStyle = '#fff'; g.font = `800 ${S * 0.25}px Overpass, sans-serif`;
-  g.fillText(Math.round(sim.speed * (mph ? 2.236936 : 3.6)), cx, cy + S * 0.02);
+  g.fillText(Math.round(sim.wv * (mph ? 2.236936 : 3.6)), cx, cy + S * 0.02);
   g.font = `700 ${S * 0.065}px Overpass, sans-serif`; g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillText(mph ? 'mph' : 'km/h', cx, cy + S * 0.17);
   g.font = `800 ${S * 0.13}px Overpass, sans-serif`; g.fillStyle = sim.cutting ? '#ff4a3c' : '#ffd35c';
   g.fillText(sim.reverse ? 'R' : String(sim.gear + 1), cx, cy + S * 0.33);

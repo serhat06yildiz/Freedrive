@@ -79,6 +79,8 @@ const SLIDE = { on: 2.4, r: 0.44, f: 0.5, a0: 0.3, a1: 0.5, spin: 5, max: 0.84, 
 // is made here: 'tach' is what the needle, the ear and the ECU see; the road speed keeps its own revs in 'rpm'.
 const ND_DOWN = 9500, ND_UP = 11500;
 export class Car {
+  // the needle and the figures of a speedometer are damped a little
+  dial(dt, v) { this.wv += (v - this.wv) * Math.min(1, dt / 0.05); if (this.wv < 0.05) this.wv = 0; }
   // -> the revs the ECU works with. grip: the tyres hold the crank
   needle(h, P, grip, thr) {
     const lim = P.rpmLimit;
@@ -99,7 +101,7 @@ export class Car {
       spin: 0, cut: 0, cutting: false, shiftT: 0, u: 0, v: 0, beta: 0, speed: 0,
       slipR: 0, slipF: 0, tcF: 1, tcOn: false, delta: 0, wheelRot: 0, rearRot: 0, reverse: false,
       w: null, throttleEff: 0, comb: 1, cmd: 1, cmdBuf: new Float32Array(64), cmdW: 0, wet: 1, man: 0, freeRev: false, ecuEv: [], tSim: 0, boostLift: 0, driftAmt: 0, prevVelAng: undefined, inDrift: false, clutch: 0, shiftDir: 0, shiftEvent: 0, req: 0, boost: 0, limT: 0, lcOn: false, lcRpm: 0, alsOn: false, alsT: 0, lift: 0, drag: 1,
-      nd: 0, ndV: 0, ndOn: false, tach: (this.P || CAR).rpmIdle, loose: 0, looseT: 0, dig: 0, digS: 0, cast: 0, bd: 0, still: 0, sideT: 0, warm: 0, turned: 0,
+      nd: 0, ndV: 0, ndOn: false, tach: (this.P || CAR).rpmIdle, loose: 0, looseT: 0, dig: 0, digS: 0, cast: 0, bd: 0, still: 0, sideT: 0, warm: 0, turned: 0, wv: 0, lockR: 0,
     });
   }
 
@@ -402,7 +404,11 @@ export class Car {
     this.beta = this.speed > 1.5 ? Math.atan2(this.v, Math.max(Math.abs(this.u), 0.5)) : 0;
     const spinV = this.spin * (this.reverse ? -1 : 1);
     this.wheelRot += (this.u + (fwd || awd ? spinV : 0)) / P.R * dt;
-    this.rearRot += (this.u + (fwd ? 0 : spinV)) / P.R * dt;
+    // the handbrake stops the rear wheels
+    this.lockR += ((inp.hand && !this.lcOn ? 1 : 0) - this.lockR) * Math.min(1, dt * (inp.hand ? 22 : 12)); const rear = this.u * (1 - this.lockR);
+    this.rearRot += (rear + (fwd ? 0 : spinV)) / P.R * dt;
+    // what the speedometer reads, as in a real car: the driven wheels, not the road (m/s)
+    this.dial(dt, fwd ? Math.abs(this.u) + this.spin : awd ? (Math.abs(this.u) + Math.abs(rear)) / 2 + this.spin : Math.abs(rear) + this.spin);
   }
 
   // ======================================================================== realistic mode (LFS-style)
@@ -650,7 +656,7 @@ export class Car {
     this.beta = this.speed > 1.5 ? Math.atan2(this.v, Math.max(Math.abs(this.u), 0.5)) : 0;
     this.slipR = slR / NS; this.slipF = slF / NS;
     this.spin = Math.max(0, Math.abs(wd()) * R - Math.abs(this.u));
-    this.wheelRot += rotF; this.rearRot += rotR;
+    this.wheelRot += rotF; this.rearRot += rotR; this.dial(dt, Math.abs(wd()) * R);
   }
 
   // circle obstacles [{x,z,r}], bounds {x0,x1,z0,z1}; returns impact speed
