@@ -32,12 +32,14 @@ Gerçek kayıtlarla karşılaştırma (sabit devir). "Hışırtı": 2–9 kHz ar
 
 | | İlk hesaplanan ses | Şimdiki | Gerçek kayıtlar |
 |---|---|---|---|
-| Hışırtı, gazda 2500–6800 devir | -11 … -25 dB | -16 … -29 dB (kabin daha düşük) | -15 … -29 dB |
+| Hışırtı, gazda 2500–6800 devir | -11 … -25 dB | -13 … -26 dB | -15 … -29 dB |
 | Çıkışta tepe değer / doğrusal bölgenin üstünde kalan süre, tam gaz | 0,94 / %6'ya kadar | 0,65 / %0 | |
+
+Tizin doğruluğu yalnız düzeyiyle ölçülmez: teyp hışırtısı düz akar, motorunki her darbeyle kabarıp söner. 2 kHz üstü bu yüzden egzoz darbesinin zarfıyla açılan, iki kulakta ayrı gürültüdür (`rs`); düzeyi günümüz kaydı olan Ferrari V8 ile denk (2k -13, 4k -19, 8k -30 dB).
 
 Kıyas kayıtları: BMW M88 altı silindir (Outlaw için), atmosferik dört silindir (Jolt), Impreza 2002 (Hailstorm), Ferrari V8 ve arkadan alınmış yedi devirlik bir dizi. Döner pistonlu ve turbo altı silindirli motor için serbest kayıt bulunamadı; Buzzsaw, Raven ve Havoc ölçülerden hesaplanır.
 
-Çıkış (`startAudio`): hafif sıkıştırma ve 0,7'ye kadar düz eğri; motor bu düzeyin altında kalır. "Sound through" ayarı telefon hoparlöründe 150 Hz altını keser ve o notaların üst seslerini ekler (`p.small`).
+Çıkış (`startAudio`): hafif sıkıştırma ve 0,7'ye kadar düz eğri; motor bu düzeyin altında kalır. "Sound through" ayarı telefon hoparlöründe 95 Hz altını keser ve o notaların üst seslerini biraz ekler (`p.small`).
 
 `sound.cabin` olan araç (şimdilik yalnız Jolt Type K) kokpit kamerasında içeriden duyulur: emme sesi öndeki bölmeden, egzoz arkadan, kabin rezonanslarıyla. Kıyas için kullanılan kayıtlar depoda değildir. Tezgâh: `src/snd_*.txt`.
 

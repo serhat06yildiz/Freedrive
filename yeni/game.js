@@ -497,7 +497,7 @@ async function startAudio() {
 }
 // what the sound comes out of: the phone's own small speaker, or headphones and anything bigger
 let spk = store.get('sd-spk', isTouch ? 'phone' : 'big');
-function setSpk(v) { spk = v; store.set('sd-spk', v); if (!audio) return; const small = v === 'phone'; for (const f of audio.hp) f.frequency.value = small ? 150 : 32; audio.post.gain.value = small ? 0.95 : 0.85; audio.send({ p: { small: small ? 1 : 0 } }); }
+function setSpk(v) { spk = v; store.set('sd-spk', v); if (!audio) return; const small = v === 'phone'; for (const f of audio.hp) f.frequency.value = small ? 95 : 28; audio.post.gain.value = small ? 0.9 : 0.8; audio.send({ p: { small: small ? 1 : 0 } }); }
 function makeIR(ctx) {
   const len = Math.floor(ctx.sampleRate * 1.8), b = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
@@ -1054,8 +1054,8 @@ function visuals(dt, t) {
   for (const [m, k] of carEnvMats) m.envMapIntensity = k * (1 - 0.75 * tunF);
   if (audio) {
     const T = audio.ctx.currentTime;
-    const shut = cabinAir ? 0.3 : 1; echoT += 0.016; const sway = 0.004 * Math.sin(echoT * 0.31) + 0.003 * Math.sin(echoT * 0.83 + 1);       // what is around the car never stands at one distance: a still echo rings like a pipe
-    audio.wet.gain.setTargetAtTime((0.22 + 1.6 * tunF) * shut, T, 0.08);
+    const shut = cabinAir ? 0.3 : 1; echoT += 0.016; const sway = 0.003 * Math.sin(echoT * 0.21) + 0.001 * Math.sin(echoT * 0.53 + 1);       // what is around the car never stands at one distance: a still echo rings like a pipe
+    audio.wet.gain.setTargetAtTime((0.3 + 1.5 * tunF) * shut, T, 0.08);
     audio.slap.gain.setTargetAtTime((0.09 + 0.55 * tunF) * shut, T, 0.08);
     audio.fb.gain.setTargetAtTime(0.18 + 0.37 * tunF, T, 0.1);
     audio.dly.delayTime.setTargetAtTime(0.03 - 0.01 * tunF + sway, T, 0.4);

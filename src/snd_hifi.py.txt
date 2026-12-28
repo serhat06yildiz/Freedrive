@@ -1,0 +1,17 @@
+from ref2 import *
+from hiss import hiss
+def mod(x,f1):
+    # does the treble (3-10 kHz) beat with the engine, or lie flat like tape hiss? depth of its envelope over one firing, in dB
+    y=S.sosfiltfilt(S.butter(4,[3000,10000],'bp',fs=SR,output='sos'),x); e=y**2; n=max(8,int(SR/f1)); 
+    # synchronous over short stretches so that small speed drift does not smear it
+    o=[]
+    for a in range(0,len(e)-n*24,n*24):
+        s=e[a:a+int(24*SR/f1)]; ph=(np.arange(len(s))*f1/SR)%1; h=np.array([s[(ph>=k/12)&(ph<(k+1)/12)].mean() for k in range(12)]); o.append(10*np.log10(h.max()/h.min()))
+    k=S.kurtosis(y) if hasattr(S,'kurtosis') else ((y-y.mean())**4).mean()/y.var()**2
+    return np.mean(o),k
+def line(n,x,f1):
+    m,k=mod(x,f1); return '%-28s %s | hiss %4.0f | treble beats %4.1f dB, spikiness %4.1f'%(n,prof(x),hiss(x),m,k)
+if __name__=='__main__':
+    print('                              63  125  250  500   1k   2k   4k   8k')
+    for n,p,cyl,rpm in [('458 mid',B+'458/mid_res*',8,5900),('458 power',B+'458/power_2*',8,7684),('458 on_high',B+'458/on_high *',8,8008),('458 on_higher',B+'458/on_higher*',8,8470),('458 off',B+'458/off_higher*',8,7886),('procar low',B+'procar/on_low *',6,4232),('procar mid',B+'procar/on_midhigh *',6,7224),('procar high',B+'procar/on_high *',6,8254),('BAC low',B+'BAC_Mono_onlow.wav',4,3440),('BAC high',B+'BAC_Mono_onhigh.wav',4,6832)]:
+        x=load(glob.glob(p)[0]).mean(0); print(line(n,x-x.mean(),rpm/120*cyl))

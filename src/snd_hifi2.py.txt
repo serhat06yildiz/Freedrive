@@ -1,0 +1,8 @@
+from hifi import *
+import sys
+NN=['Havoc','Raven','Buzzsaw','Outlaw','Jolt','Hailst']; NC=[6,6,4,6,4,4]; LIM=[7600,7000,8500,7400,8600,7800]
+sy=sys.argv[1]; print('                              63  125  250  500   1k   2k   4k   8k')
+for c in map(int,sys.argv[2]):
+    for rpm,thr in ((900,0),(2500,1),(4000,1),(5800,1),(LIM[c]-300,1),(4500,0)):
+        r=subprocess.run(['node','ren.mjs',sy,str(c),'0','w/hf.wav','%d:%g:3'%(rpm,thr),'speed=0','amb=0']+sys.argv[3:],capture_output=True,text=True); assert r.returncode==0,r.stderr[-400:]
+        X=load('w/hf.wav')[:,30000:]; x=X.mean(0); print(line('%s %d %g'%(NN[c],rpm,thr),x,rpm/120*NC[c]),'| %.1f dB'%(20*np.log10(X.std())))
