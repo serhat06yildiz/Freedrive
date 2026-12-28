@@ -4,6 +4,26 @@ Oyunun kendisi: https://serhat06yildiz.github.io/Freedrive/yeni/
 Dört yer var: gerçek rota, free roam, Nordschleife ve serbest sürüş (sonsuz yol); hepsi tek başına, ilk ikisi arkadaşlarla da oynanır. `models/` klasörü kök klasördeki eski sürümle ortaktır.
 Free roam ve online 28 Aralık 2026'ya kadar ayrı bir deneme klasöründeydi (`roam/`); o adres şimdi buraya yönlendirir ve davet bağlantısındaki odayı korur.
 
+## Sürüş fiziği
+
+İki mod aynı dört tekerlekli modelle çalışır (`physics.js`), yalnız aracın ayarı değişir (`setup()`).
+
+- **Realistic:** yol aracı. Direksiyonu, kaymayı ya da duruşu toplayan gizli yardım yoktur; çekiş kontrolü yalnız gazı kısar.
+- **Drift:** aynı araç drift için hazırlanmış: 60 derece direksiyon, kilitli diferansiyel, el freniyle ya da gaza basıp debriyaj vurdurarak koparılana kadar tutan arka lastik. Ön tekerler kasterle ters yöne döner, kuyruğun salınımı hafifçe sönümlenir. Hedef açı yoktur.
+
+Realistik ayarın verileri (`cars.js`, `phys.ch`): ön/arka ağırlık payı, dingil, lastik genişliği, diferansiyel, tork dağılımı yayımlanmış ölçülerden. Ağırlık merkezi yüksekliği, dönme ataleti, yalpa payı ve lastik eğrisi tahmindir; araçların testlerde anlatılan huyuna göre ayarlandı.
+
+| Oyundaki araç | Ön/arka ağırlık | Dingil | Not |
+|---|---|---|---|
+| Havoc RS | 55/45 (tahmin, altı silindir takılı) | 2,49 m | sabit arka aks sınıfı, yumuşak, geç bırakan lastik |
+| Raven GT | 53/47 | 2,55 m | Torsen, geniş arka lastik; bol gazda arka kopar |
+| Buzzsaw R2 | 49/51 | 2,43 m | Torsen, düşük ağırlık merkezi; sınırda gaz kesince arka çıkar |
+| Outlaw GTS | 50/50 | 2,70 m | %25 kilitli diferansiyel, dengeli |
+| Jolt Type K | 61/39 | 2,57 m | önden çekiş, kilitsiz diferansiyel |
+| Hailstorm R4 | 58/42 | 2,54 m | 35/65 tork dağılımı |
+
+Genel tutuş düzeyi modern spor lastiğe göredir, dönem testlerinin yaklaşık %14 üstünde. Tezgâh denemeleri: `src/phys_*.mjs.txt`.
+
 ## Nordschleife
 Menüdeki dördüncü yer. Harita servislerine ihtiyaç duymaz; verisi `ring/` klasöründe durur (3,4 MB, ilk açılışta iner ve cihazda saklanır).
 

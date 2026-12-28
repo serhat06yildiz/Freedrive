@@ -240,7 +240,7 @@ export class Cockpit {
   update(dt, sim, range, info = {}) {
     if (!this.on) return; const M4 = this.car.body.matrixWorld; this.box.forEach((p, i) => this.planes[i].copy(p).applyMatrix4(M4));
     // wheel rotation: full lock of the front wheels = half the lock-to-lock range
-    const lock = sim.P.maxSteer || 0.6, a = clamp((sim.delta || 0) / lock, -1, 1) * (range / 2) * PI / 180; this.wheel.rotation.z = -a;
+    const lock = sim.S?.lock || sim.P.maxSteer || 0.6, a = clamp((sim.delta || 0) / lock, -1, 1) * (range / 2) * PI / 180; this.wheel.rotation.z = -a;
     const T = sim.P.turbo ? clamp((sim.boost || 0), 0, 1.2) * 1.15 : 0, kmh = (sim.wv ?? sim.speed) * 3.6, V = { rpm: sim.tach, kmh, fuel: info.fuel ?? 1, temp: info.temp ?? 0.52, boost: T, oil: 1.4 + Math.min(1, sim.tach / 5500) * 4.2 }; for (const n of this.needles || []) { n.v += (clamp(V[n.key], 0, n.max * 1.02) - n.v) * Math.min(1, dt / n.tau); n.n.rotation.z = (n.a0 + (n.a1 - n.a0) * n.v / n.max - 90) * PI / 180; }
     // the lever goes through its gates; the handbrake comes up
     const gr = sim.reverse ? 5 : sim.gear, lx = [0.03, 0.03, 0, 0, -0.03, -0.03, -0.03][gr] ?? 0, lz = gr % 2 ? -0.17 : 0.17, sh = (sim.clutch || 0) > 0 ? 0 : 1; this.lx = (this.lx || 0) + ((sh ? lx / 0.15 : 0) - (this.lx || 0)) * Math.min(1, dt * 14); this.lz = (this.lz || 0) + ((sh ? lz : 0) - (this.lz || 0)) * Math.min(1, dt * 14); this.lever.rotation.set(this.lz, 0, -this.lx); this.hb = (this.hb || 0) + ((info.brake ? 1 : 0) - (this.hb || 0)) * Math.min(1, dt * 10); this.brake.rotation.x = -0.05 - 0.4 * this.hb;

@@ -909,7 +909,7 @@ let puffF = false, sprayT = 0;
 // speed at which the road goes by underneath. A tyre that only pulls leaves nothing, one at its limit a grey breath, a spinning or locked one goes black.
 const ramp = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function skids() {
-  const v = sim.speed, u = sim.u, base = Math.max(v, 2.5), real = physMode === 'real' && sim.w, P = sim.P, wetK = loc === 'canyon' ? (1 - 0.72 * Math.min(1, atm.wet)) * (1 - 0.8 * atm.white) : 1;
+  const v = sim.speed, u = sim.u, base = Math.max(v, 2.5), real = !!sim.w, P = sim.P, wetK = loc === 'canyon' ? (1 - 0.72 * Math.min(1, atm.wet)) * (1 - 0.8 * atm.white) : 1;
   for (let k = 0; k < 4; k++) {
     const front = k < 2, driven = front ? P.fwd || P.awd : !P.fwd, sa = Math.abs(front ? sim.slipF : sim.slipR), lx = (k & 1 ? -1 : 1) * car.track;
     const long = real ? Math.abs(sim.w[k] * P.R - u) : !front && inp.hand ? Math.abs(u) : driven ? sim.spin : 0, lat = v * Math.sin(Math.min(1.4, sa));
@@ -918,7 +918,7 @@ function skids() {
     tmpV.set(lx, 0.1, front ? car.axF : car.axR).applyMatrix4(car.root.matrixWorld); marks.add(k, tmpV.x, tmpV.z, Math.min(0.85, a), car.tyre * (0.72 + 0.28 * Math.cos(Math.min(1.5, sa))), loc === 'canyon' ? groundH(tmpV.x, tmpV.z) + 0.05 : 0.015);
   }
 }
-let roll = 0, rollV = 0, pitch = 0, fov = 62, emitAcc = [0, 0], accF = 0, accL = 0;
+let roll = 0, pitch = 0, fov = 62, emitAcc = [0, 0], accF = 0, accL = 0;
 const prevV = [0, 0];
 const lerpAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 function visuals(dt, t) {
@@ -938,8 +938,8 @@ function visuals(dt, t) {
   const sp = Math.sin(sim.psi), cp = Math.cos(sim.psi);
   accF += ((awx * sp + awz * cp) - accF) * Math.min(1, dt * 8);
   accL += ((awx * cp - awz * sp) - accL) * Math.min(1, dt * 8);
-  // the body hangs on springs: it leans into a change of sides a moment late and settles with one small swing
-  { const h = Math.min(0.05, dt), want = Math.max(-0.085, Math.min(0.085, accL * 0.0088)); rollV += ((want - roll) * 85 - rollV * 10.5) * h; roll = Math.max(-0.11, Math.min(0.11, roll + rollV * h)); }
+  // the lean of the body is the one the tyres feel: the physics carries it on its springs, a moment late and with a small swing
+  roll += (Math.max(-0.1, Math.min(0.1, (running && sim.w ? sim.rx : accL) * (0.62 + (sim.P?.hcg || 0.5) * 0.5) * 0.01)) - roll) * Math.min(1, dt * 22);
   pitch += (Math.max(-0.03, Math.min(0.022, -accF * 0.0028)) - pitch) * Math.min(1, dt * 6);
   car.detail(!running);
   car.body.rotation.set(pitch, 0, roll);
@@ -958,7 +958,7 @@ function visuals(dt, t) {
   // (a tyre that pulls hard always turns a few per cent faster than the road: that is grip, not wheelspin, and neither smokes nor squeals)
   const slip = Math.max(0, Math.min(1, (Math.abs(sim.slipR) - 0.1) * 2.4), Math.min(1, sim.spin / 7) * ramp(0.07, 0.17, sim.spin / Math.max(sim.speed, 3)), inp.hand && sim.speed > 3 ? 0.6 : 0);
   // the front tyres past their best angle: no smoke, but a low scrub that says the car is turning as hard as it can
-  const scrub = sim.speed > 5 && sim.u > 0 ? Math.max(0, Math.min(0.34, (Math.abs(sim.slipF) - (physMode === 'real' ? 0.128 : 0.215)) * 3.4)) : 0;
+  const scrub = sim.speed > 5 && sim.u > 0 ? Math.max(0, Math.min(0.34, (Math.abs(sim.slipF) - Math.atan(sim.S?.saF || 0.13)) * 3.4)) : 0;
   mySlip = slip; myBrake = braking;
   const rate = (quality === 'high' ? 85 : 50) * slip * (loc === 'canyon' ? 1 - 0.72 * Math.min(1, atm.wet) - 0.5 * atm.white : 1);   // wet tyres hardly smoke
   // four-wheel drive: under power the front tyres smoke too (every other puff, so the total stays the same)
@@ -1416,7 +1416,7 @@ function renderGarage() {
   const MP = roamOpen || (place() === 'roam' && !routeOpen), RP = !MP && (routeOpen || place() === 'route'); $('route').hidden = !RP && formOn !== 'route'; $('roam').hidden = !MP && formOn !== 'roam'; $('placewhy').textContent = PLACEWHY[MP ? 'roam' : RP ? 'route' : place()] || ''; $('placewhy').hidden = RP && !!canyon.route; $('ring').hidden = MP || RP || place() !== 'ring'; if (!$('ring').hidden) ringPane(); showRouteMap();
   $('todRow').innerHTML = segHTML(Object.entries(TODNAME), atm.time); $('wxRow').innerHTML = segHTML(Object.entries(WXNAME), atm.pick); $('wxwhy').textContent = atm.pick === 'canli' ? 'Uses the weather right now at the place you are driving through.' : atm.pick === 'degisken' ? 'Clears, clouds over and rains by itself along the way.' : atm.time === 'flow' ? 'A day in the game takes about an hour.' : ''; $('neon').innerHTML = [['', 'None'], ...NEON.map(([k, n]) => [k, n + (journey.j.neon.includes(k) ? '' : ', ' + fmt(NEONTL) + ' cr')])].map(([k, n]) => `<button class="opt${neon === k ? ' sel' : ''}" data-v="${k}">${n}</button>`).join('')
   $('physRow').innerHTML = segHTML([['drift', 'Drift'], ['real', 'Realistic']], physMode);
-  $('optwhy').textContent = physMode === 'real' ? 'The car behaves as it would in real life. Traction control is in Settings.' : 'Easy to slide. Hold the angle with the throttle.';
+  $('optwhy').textContent = physMode === 'real' ? 'The road car, with its own balance. Traction control is in Settings.' : 'The same car built for sliding. Handbrake in, hold it on the gas.';
   $('sumcar').textContent = CARS[carIdx].name; $('sumloc').textContent = (roamOpen && place() !== 'roam' ? 'Free roam' : routeOpen && place() !== 'route' ? 'Real route' : placeName()) + ', ' + TODNAME[atm.time].toLowerCase() + (atm.pick === 'acik' ? '' : ', ' + WXNAME[atm.pick].toLowerCase());
   renderMod(); renderSettings();
 }
