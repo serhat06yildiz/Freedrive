@@ -10,7 +10,7 @@ const ST = 8, CLEAR = 6.5;                    // metres between points; from one
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a)), merge = (l) => (l.length ? mergeGeometries(l) : null);
 const smoothL = (A, r, fix = true) => { const n = A.length, B = new Float64Array(n); for (let i = 0; i < n; i++) { let s = 0, w = 0; const q = fix ? Math.min(r, i, n - 1 - i) : r; for (let k = -q; k <= q; k++) { const j = Math.min(n - 1, Math.max(0, i + k)), e = q + 1 - Math.abs(k); s += A[j] * e; w += e; } B[i] = s / w; } return B; };
-const HW = (p) => (p.ramp ? 3.6 : p.cls === 'motorway' ? (p.one ? 6.6 : 12) : p.cls === 'trunk' ? (p.one ? 5 : 7.6) : p.cls === 'primary' ? (p.one ? 4.4 : 5) : p.cls === 'minor' ? (p.one ? 2.9 : 3.5) : p.cls === 'service' ? 2.5 : p.one ? 3.4 : 4.1);
+export const HW = (p) => (p.ramp ? 3.6 : p.cls === 'motorway' ? (p.one ? 6.6 : 12) : p.cls === 'trunk' ? (p.one ? 5 : 7.6) : p.cls === 'primary' ? (p.one ? 4.4 : 5) : p.cls === 'minor' ? (p.one ? 2.9 : 3.5) : p.cls === 'service' ? 2.5 : p.one ? 3.4 : 4.1);
 
 // ---------------------------------------------------------------- lines: joined, trimmed to what matters, crossings found
 export function layLines(rt, raw) {

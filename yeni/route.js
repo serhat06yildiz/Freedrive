@@ -385,13 +385,13 @@ export class Route {
   ownAt2(x, z) { const cx = Math.floor(x / 48), cz = Math.floor(z / 48); let b = 1e18, o = null; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of this.cells.get((cx + i) * 100003 + cz + j) || []) { const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < b) { b = d; o = q; } } return o && { s: o.s + (x - o.x) * o.sn + (z - o.z) * o.cs, lat: (x - o.x) * o.cs - (z - o.z) * o.sn }; }
   // distance to the nearest road (this.hit.a) and that spot's s
   road(x, z, list = null) {
-    const cx = Math.floor(x / 48), cz = Math.floor(z / 48), hair = this.folds.length > 0; let b = 1e9, bs = 0; if (list) list.length = 0;      // hair: outside a hairpin the strips across the road fan out, and no place may fall between them
+    const cx = Math.floor(x / 48), cz = Math.floor(z / 48), hair = this.folds.length > 0; let b = 1e9, bs = 0; if (list) { list.length = 0; this._bo = null; }      // hair: outside a hairpin the strips across the road fan out, and no place may fall between them
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = this.cells.get((cx + i) * 100003 + cz + j); if (!c) continue;
       for (const q of c) { const dx = x - q.x, dz = z - q.z; let al = dx * q.sn + dz * q.cs; if (al < -NS * 0.51 || al > NS * 0.51) { if (Math.abs(al) > NS * 1.6) { if (!hair || Math.abs(al) > 0.7 * Math.abs(dx * q.cs - dz * q.sn)) continue; } if (hair) al = al > 0 ? NS / 2 : -NS / 2; } const a = Math.hypot(dx - q.sn * Math.max(-NS / 2, Math.min(NS / 2, al)), dz - q.cs * Math.max(-NS / 2, Math.min(NS / 2, al)));
         const left = dx * q.cs - dz * q.sn > 0, w = left ? q.wl : q.wr; if (list && a < w + 56) list.push([a, q, al, w]); if (a < b) { b = a; bs = q.s + Math.max(-NS / 2, Math.min(NS / 2, al)); this.hit.w = w; } } }
     // the other roads around it: only what grows and the fineness of the ground ask for them here
     if (this.cells2.size) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of this.cells2.get((cx + i) * 100003 + cz + j) || []) {
-      const dx = x - q.x, dz = z - q.z, al = dx * q.sn + dz * q.cs; if (Math.abs(al) > NS * 1.6) continue; const a = Math.hypot(dx - q.sn * Math.max(-4, Math.min(4, al)), dz - q.cs * Math.max(-4, Math.min(4, al))); if (list && a < q.w + 44) list.push([a, q, al, q.w]); if (a - q.w < b - this.hit.w) { b = a; this.hit.w = q.w; }
+      const dx = x - q.x, dz = z - q.z, al = dx * q.sn + dz * q.cs; if (q.tn) { if (list && Math.abs(al) < 4.7) (this._bo ??= []).push([Math.abs(dx * q.cs - dz * q.sn), q, al]); continue; } if (Math.abs(al) > NS * 1.6) continue; const a = Math.hypot(dx - q.sn * Math.max(-4, Math.min(4, al)), dz - q.cs * Math.max(-4, Math.min(4, al))); if (list && a < q.w + 44) list.push([a, q, al, q.w]); if (a - q.w < b - this.hit.w) { b = a; this.hit.w = q.w; }
     }
     this.hit.a = b; this.hit.s = bs; return b;
   }
@@ -406,7 +406,7 @@ export class Route {
     this._dug = 1e9; const town = this.city && L.length ? this.city.w(x, z) : 0; if (town > 0.02 && !L.some((e) => (e[1].br && e[0] < e[3] + 30) || (e[1].id === undefined && this.inTunnel(e[1].s, 12) && !this.isUnder(this.inTunnel(e[1].s, 12))))) {
       // town: level with the streets, easing over from one to the next, instead of a bank and a cutting along each
       let W = 0, Y = 0, t0 = 1e9, un = 1e9; for (const [a, q, al, w] of L) { const dep = q.id === undefined ? this.depth(q.s + al) : 0, y = q.id !== undefined ? q.y + q.sl * Math.max(-6, Math.min(6, al)) - q.ra : q.s < 0 || q.s > this.len ? q.y : this.y[Math.max(0, Math.min(this.n - 1, Math.round((q.s + al) / DS)))] + dep - (this.upS ? rise(this, q.s + al) : 0), t = Math.max(0, a - w - 1.5), k = 1 / (1 + t) ** 3; if (q.id === undefined && ((q.s < 0 && this.openA) || (q.s > this.len && this.openB))) continue; W += k; Y += k * y; t0 = Math.min(t0, t); if (dep > 0.4) { if (this.trench(q.s + al)) this._pit(a, w, res, y - dep); else if (a < w + res + 1) this.hit.roof = true; continue; } if (a < w + 1.6 + res * 0.5) un = Math.min(un, y - 0.3 - Math.max(0, res - 2) * 0.1); }
-      if (W) { const f = lerp(Y / W - 0.06, h, ss(8, 40, t0)), k = town * (1 - ss(16, 44, t0)); if (this._dug < 1e8) un = Math.min(un, this._dug); if (k > 0.98) return Math.min(f, un); if (k > 0.02) this._soft = [f, un, k]; else this._soft = null; } else this._soft = null;
+      if (W) { const f = lerp(Y / W - 0.06, h, ss(8, 40, t0)), k = town * (1 - ss(16, 44, t0)); if (this._dug < 1e8) un = Math.min(un, this._dug); if (k > 0.98) return this._bo ? this._bury(Math.min(f, un), res) : Math.min(f, un); if (k > 0.02) this._soft = [f, un, k]; else this._soft = null; } else this._soft = null;
     } else this._soft = null;
     if (L.length) {
       // the road may pass several times (hairpins): the nearest spot of every pass shapes the ground
@@ -438,6 +438,14 @@ export class Route {
     }
     if (L.length && this.terr && this._sn[0]?.[1].fold) for (const [a, q, al, w] of this._sn) if (q.id === undefined && !q.br && a < w + 1.4 + res * 0.3 && !this.inTunnel(q.s + al)) h = Math.min(h, this.elev(Math.max(0, Math.min(this.len, q.s + al))) - (a < w + 0.4 ? 0.42 : 0.3));      // the lower leg stays open
     if (this._soft) h = Math.min(lerp(h, this._soft[0], this._soft[2]), this._soft[1]); if (this._dug < 1e8) h = Math.min(h, this._dug);
+    return this._bo ? this._bury(h, res) : h;
+  }
+  // free roam: the hill lies over a tunnel, and nothing hangs in its mouth
+  _bury(h, res) {
+    for (const [a, q, al] of this._bo) {
+      const y = q.y + q.sl * al; if (a < q.w + 9 + res) h = Math.min(Math.max(h, y + 6.3), y + 6.3 + Math.max(0, q.pd - 7) * 1.7); else continue; if (a < q.w + res + 2) this.hit.roof = true;
+      if (q.pd < Math.max(9, res * 1.6) && a < q.w + Math.max(3, res)) this.hit.hole = true;
+    }
     return h;
   }
   // the trench of an underpass: near by the ground is left out there (walls and pavements stand round it, routeside.js), further off it is dug
@@ -469,7 +477,7 @@ export class RouteLand {
   // the zero point has moved: what is built moves with it
   shift(dx, dz) {
     const N = new Map(), C = new Map(), mv = (m) => { if (!m) return; m.position.x -= dx; m.position.z -= dz; m.updateMatrix(); m.matrixWorldNeedsUpdate = true; };
-    for (const n of this.nodes.values()) { mv(n.mesh); mv(n.water); n.w = [n.w[0] - dx, n.w[1] - dz, n.w[2], n.w[3]]; N.set(n.w[0] + ',' + n.w[1] + ',' + n.w[2], n); }
+    for (const n of this.nodes.values()) { mv(n.mesh); mv(n.water); n.w = [n.w[0] - dx, n.w[1] - dz, n.w[2], n.w[3], n.w[4]]; N.set(n.w[0] + ',' + n.w[1] + ',' + n.w[2], n); }
     for (const c of this.cells.values()) { c.meshes.forEach(mv); c.i -= dx / 200; c.j -= dz / 200; c.ox = (c.ox ?? 0) + dx; c.oz = (c.oz ?? 0) + dz; C.set(c.i + ',' + c.j, c); }
     this.nodes = N; this.cells = C; this._nr = null; this.key = this.lodKey = '';
   }
@@ -606,12 +614,12 @@ if (L.cars.length) { const go = () => { if (c.dead || !this.shapes) return; for 
 
   // ---------------------------------------------------------------- per frame
   update(x, z, view, ms, me) {
-    const R = view, t0 = performance.now(), key = Math.round(x / 24) + ',' + Math.round(z / 24) + ',' + Math.round(R / 100);
+    const R = view, t0 = performance.now(), key = Math.round(x / 24) + ',' + Math.round(z / 24) + ',' + Math.round(R / 100) + ',' + (this.r.rev || 0);
     if (key !== this.key) {
-      this.key = key; const W = this._want(x, z, R), keep = new Set(); this.want = [];
-      for (const w of W) { const k = w[0] + ',' + w[1] + ',' + w[2]; keep.add(k); if (!this.nodes.has(k)) this.want.push([k, w]); }
+      this.key = key; if (this.rev !== this.r.rev) { this.rev = this.r.rev; this._nr = null; } const W = this._want(x, z, R), keep = new Set(); this.want = [];
+      for (const w of W) { const k = w[0] + ',' + w[1] + ',' + w[2]; if (this.r.roam) { w[4] = this.r.ready(w[0], w[1], w[2]); if (!w[4]) continue; } keep.add(k); const n = this.nodes.get(k); if (!n || n.w[4] < w[4]) this.want.push([k, w]); }
       this.keep = keep; const S = 200, C = new Set(), V = Math.min(R, 720); this.wantC = [];
-      for (let i = Math.floor((x - V) / S); i <= Math.floor((x + V) / S); i++) for (let j = Math.floor((z - V) / S); j <= Math.floor((z + V) / S); j++) { const d = Math.hypot((i + 0.5) * S - x, (j + 0.5) * S - z); if (d > V + 100) continue; const k = i + ',' + j; C.add(k); if (!this.cells.has(k)) this.wantC.push([k, i, j, d]); }
+      for (let i = Math.floor((x - V) / S); i <= Math.floor((x + V) / S); i++) for (let j = Math.floor((z - V) / S); j <= Math.floor((z + V) / S); j++) { const d = Math.hypot((i + 0.5) * S - x, (j + 0.5) * S - z); if (d > V + 100) continue; const k = i + ',' + j; C.add(k); if (!this.cells.has(k) && (!this.r.roam || this.r.ready((i + 0.5) * S, (j + 0.5) * S, S) === 2)) this.wantC.push([k, i, j, d]); }
       this.wantC.sort((a, b) => a[3] - b[3]); for (const [k, c] of this.cells) if (!C.has(k) && !(Math.hypot((c.i + 0.5) * S - x, (c.j + 0.5) * S - z) < V + 260)) { this._dropCell(c); this.cells.delete(k); }
       this.stale = true;
     }
@@ -619,14 +627,14 @@ if (L.cars.length) { const go = () => { if (c.dead || !this.shapes) return; for 
     const all = this.first; this.first = false;
     while (this.job || this.want.length || this.wantC.length) {
       if (!this.job) {
-        if (this.want.length && (all || this.want[0][1][3] < 420 || !this.wantC.length || this.wantC[0][3] > 330)) { const [k, w] = this.want.shift(); if (this.nodes.has(k) || !this.keep.has(k)) continue; this.job = { gen: this._piece(w[0], w[1], w[2]), done: (n) => { this.nodes.set(k, { ...n, w }); n.mesh.visible = false; this.g.add(n.mesh); if (n.water) { n.water.visible = false; this.g.add(n.water); } this.stale = true; } }; }
+        if (this.want.length && (all || this.want[0][1][3] < 420 || !this.wantC.length || this.wantC[0][3] > 330)) { const [k, w] = this.want.shift(); const had = this.nodes.get(k); if ((had && !(had.w[4] < w[4])) || !this.keep.has(k)) continue; this.job = { gen: this._piece(w[0], w[1], w[2]), done: (n) => { const old = this.nodes.get(k); if (old) this._drop(old); this.nodes.set(k, { ...n, w }); n.mesh.visible = !!old?.mesh.visible; this.g.add(n.mesh); if (n.water) { n.water.visible = n.mesh.visible; this.g.add(n.water); } this.stale = true; } }; }
         else { const [k, i, j] = this.wantC.shift(); if (this.cells.has(k)) continue; const c = { i, j, meshes: [] }; this.cells.set(k, c); this.job = { gen: this._plants(i, j), done: (o) => { if (this.cells.get(k) === c) this._finishCell(c, o); this.lodKey = ''; } }; }
       }
       const q = this.job.gen.next(); if (q.done) { const d = this.job.done; this.job = null; d(q.value); }
       if (!all && performance.now() - t0 > ms) break;
     }
     // a new set of squares is shown only when it is complete, so there is never a gap
-    if (this.stale && !this.want.some(([, w]) => w[3] < R) && !(this.job && this.want.length)) {
+    if (this.stale && !this.want.some(([k, w]) => w[3] < R && !this.nodes.has(k)) && !(this.job && this.want.length)) {
       let ok = true; for (const k of this.keep) if (!this.nodes.has(k)) { ok = false; break; }
       if (ok) { this.stale = false; for (const [k, n] of this.nodes) { if (this.keep.has(k)) { n.mesh.visible = true; if (n.water) n.water.visible = true; } else { this._drop(n); this.nodes.delete(k); } } }
     }

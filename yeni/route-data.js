@@ -6,8 +6,10 @@
 import { readTile } from './mvt.js';
 import { tradeOf, tidy, roadside } from './signs.js';
 import { readTag } from './limits.js';
+import { TX, TY, unX, unY, STORE } from './geo.js';
+export { TX, TY, unX, unY, STORE };
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
-const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
+export const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const FREEMAP = 'https://tiles.openfreemap.org/planet';
 const ELEV = 'https://api.open-meteo.com/v1/elevation';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -32,8 +34,8 @@ async function get(url, as, { timeout = 20000, ...opt } = {}) {
 }
 export const getJson = (url, opt) => get(url, 'json', opt);
 // Map tiles and routes are kept on the device, so driving a route again costs nobody anything.
-export const STORE = 'freedrive-rota-1'; const MAXN = 1200;
-async function kept(url, as, opt) {
+const MAXN = 1200;
+export async function kept(url, as, opt) {
   let c = null; try { c = await caches.open(STORE); const hit = await c.match(url); if (hit) return as === 'json' ? await hit.json() : await hit[as](); } catch { c = null; }
   const v = await get(url, as, opt);
   if (c) try { await c.put(url, new Response(as === 'json' ? JSON.stringify(v) : v.slice(0))); } catch { /* storage full or blocked: carry on without */ }
@@ -108,8 +110,6 @@ export function detours(shape, side) {
   } return out;
 }
 // ---------------------------------------------------------------- map tiles (web mercator)
-export const TX = (lon, z) => (lon + 180) / 360 * 2 ** z, TY = (lat, z) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;
-export const unY = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI, unX = (x, z) => x / 2 ** z * 360 - 180;
 // the tiles within `pad` metres of a line
 export function tilesAlong(coords, z, pad) {
   const pl = plane(...coords[0]), set = new Map();
@@ -354,7 +354,7 @@ export async function fetchSurface(city, onStep) {
   return T.size ? (X, Y) => { const i = Math.floor(X / N), j = Math.floor(Y / N), t = T.get(i + '/' + j); return t ? t[(Y - j * N) * N + X - i * N] : NaN; } : null;
 }
 // the parts of a line inside its own tile (neighbours repeat what sticks out)
-function clipLine(r, E) {
+export function clipLine(r, E) {
   const out = []; let part = []; const flush = () => { if (part.length > 1) out.push(part); part = []; };
   for (let i = 1; i < r.length; i++) {
     const a = r[i - 1], b = r[i]; let t0 = 0, t1 = 1; for (let k = 0; k < 2; k++) { const d = b[k] - a[k]; if (d === 0) { if (a[k] < 0 || a[k] > E) t1 = -1; continue; } const u = -a[k] / d, v = (E - a[k]) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }

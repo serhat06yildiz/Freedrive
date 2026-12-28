@@ -17,9 +17,14 @@ import { RouteLand, landMat, STEP } from './route.js';
 import { besideAt, covered, deckOpen, rise, SideTraffic, streetOpen } from './sideroads.js';
 import { hug, overlaid, partedAt, peelAt } from './peel.js';
 import { StreetCars, Walkers, WALK } from './city.js';
+import { GuideSigns } from './guidesigns.js';
+import { RoamLights } from './roamsignals.js';
+import { Flow } from './roamtraffic.js';
+import { Row } from './roadtraffic.js';
 import { Lights } from './crossings.js';
 import { smallMap } from './routemap.js';
 import { routeSteps, routeWarm } from './routeside.js';
+const FAR = 4e6;                  // where the road lies that free roam has not (roam.js)
 import { sheepHerd, Crowd, fieldRects, inFields, farmland, warm as warmLife } from './life.js';
 
 const DS = 2;                    // metres between centre-line samples
@@ -296,6 +301,7 @@ function straightW(s) {
 }
 export function layout(s, o = {}) {
   if (RT) {
+    if (RT.roam) return RT.sec(s, o);
     RT.sec(s, o); o.stone = o.v; o.l3 = Math.min(1, Math.max(0, o.lan - 2)) * (1 - o.p); o.l4 = Math.min(1, Math.max(0, o.lan - 3)) * (1 - o.p); o.uni = RT.lay(RT.uniw, s) * (1 - o.v); o.gap = o.mh > 0.55 && RT.medianOpen(s) ? 1 : 0; o.mL = besideAt(RT, s, 1); o.mR = besideAt(RT, s, -1); o.coast = o.snowy = o.lay = o.urb = o.city = o.uW = o.fkO = o.fkSide = 0; o.sT = o.sE = o.sR = o.kind = null;
     o.eL = o.eR = o.e; o.rL = o.hl; o.rR = o.hr; o.n = o.l4 > 0.9 ? 4 : o.l3 > 0.9 ? 3 : o.nar > 0.35 ? 1 : 2; return o;
   }
@@ -1040,7 +1046,7 @@ export class Canyon {
 
   // ------------------------------------------------------------ per frame
   update(x, z, dt, me) {
-    this._lastX = x; this._lastZ = z;
+    this._lastX = x; this._lastZ = z; if (RT && RT.roam) { RT.update(x, z, dt, this.sliceMs ?? 3); this.guide?.update(x, z, dt, Math.hypot(...RT.v) < 3 && !RT.job ? 6 : 1.5); }
     const L = this.locate(x, z);
     if (L.dist2 > 900) { const G = this.locate(x, z, -1); this.ni = G.k; } else this.ni = L.k;
     let s = this.sAt(this.ni);
@@ -1173,29 +1179,35 @@ export class Canyon {
   // a road from the map (route.js), or null for the endless one
   // keep the zero point of the world within reach of the car (see Route.shift); moves everything that is built with it
   _recentre(x, z) {
-    if (Math.max(Math.abs(x), Math.abs(z)) < STEP * 0.8 || this.jobs.length || this.land.job || scenicNear(this.sAt(this.ni), 1100)) return;
+    if (Math.max(Math.abs(x), Math.abs(z)) < STEP * 0.8 || this.jobs.length || this.land.job || scenicNear(this.sAt(this.ni), 1100)) return; if (RT.roam) { RT.pause = true; if (RT.job) return; RT.pause = false; }
     const dx = Math.round(x / STEP) * STEP, dz = Math.round(z / STEP) * STEP; scenicWork(1e9); RT.shift(dx, dz); this.land.shift(dx, dz);
-    for (let k = 0; k < this.px.length; k++) { this.px[k] -= dx; this.pz[k] -= dz; }
+    if (!RT.roam) for (let k = 0; k < this.px.length; k++) { this.px[k] -= dx; this.pz[k] -= dz; }
     for (const g of this.chunks.values()) {
       for (const m of g.children) { m.position.x -= dx; m.position.z -= dz; if (!m.matrixAutoUpdate) m.updateMatrix(); m.matrixWorldNeedsUpdate = true; if (m.userData.box) m.userData.box = m.userData.box.clone().translate(new THREE.Vector3(-dx, 0, -dz)); else if (m.geometry) { m.geometry.computeBoundingBox(); m.userData.box = m.geometry.boundingBox.clone().translate(new THREE.Vector3(-dx, 0, -dz)); } if (m.userData.c) m.userData.c = [m.userData.c[0] - dx, m.userData.c[1] - dz]; }
       for (const o of g.userData.statics || []) { o.x -= dx; o.z -= dz; }
     }
-    for (const c of this.traffic) { c.x -= dx; c.z -= dz; } this.cars?.shift(dx, dz);
+    for (const c of this.traffic) { c.x -= dx; c.z -= dz; } this.cars?.shift(dx, dz); this.flow?.shift(dx, dz);
     this.onEvent?.('shift', { dx, dz });
   }
+  // rt: a Route, a Roam (free roam: no road of its own; it lies far away, so that nothing ever is on it), or null for the endless road
   setRoute(rt, s = 24) {
-    this._finish(); for (const [ci, g] of [...this.chunks]) this._freeChunk(ci, g);
-    for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land', 'far2', 'cars', 'walkers', 'lights']) { this[k]?.dispose(); this[k] = null; } this.off = null; this.yRef = undefined;
-    RT = this.route = rt; FCACHE = new Map(); RCACHE.clear(); MCACHE.clear(); SCACHE = new Map(); FCH.clear(); this._lyc = null; this._ub = null; this.startS = s; this.started = false; if (rt) { const p = rt.pos(s), dx = Math.round(p[0] / STEP) * STEP, dz = Math.round(p[1] / STEP) * STEP; if (dx || dz) rt.shift(dx, dz); } this._meS = undefined;
-    if (rt) {
+    this._finish(); for (const [ci, g] of [...this.chunks]) this._freeChunk(ci, g); if (this.flow) { this.flow.dispose(); this.flow = null; this.traffic = this.own; } if (this.row) { this.row.end(); this.row = null; }
+    for (const k of ['stub', 'ix', '_ghost', 'backdrop', 'land', 'far2', 'cars', 'walkers', 'lights', 'guide']) { this[k]?.dispose(); this[k] = null; } this.off = null; this.yRef = undefined;
+    if (RT && RT !== rt) RT.more?.close(); RT = this.route = rt; FCACHE = new Map(); RCACHE.clear(); MCACHE.clear(); SCACHE = new Map(); FCH.clear(); this._lyc = null; this._ub = null; this.startS = s; this.started = false; if (rt && !rt.roam) { const p = rt.pos(s), dx = Math.round(p[0] / STEP) * STEP, dz = Math.round(p[1] / STEP) * STEP; if (dx || dz) rt.shift(dx, dz); } this._meS = undefined;
+    if (rt && rt.roam) {
+      const n = 8; this.k0 = 0; this.px = new Array(n).fill(FAR); this.pz = Array.from({ length: n }, (_, k) => FAR + k * DS); this.th = new Array(n).fill(0); this.y = new Array(n).fill(SEA); this.kap = new Array(n).fill(0); this.land = new RouteLand(this, rt); const k = this.opt.dens ?? 1;
+      this.cars = new StreetCars(this, rt, { park: Math.round(4 + 10 * k), move: 0 }); this.walkers = new Walkers(this, rt, Math.round(5 + 11 * k)); this.off = { t: 0, name: '', guide: null, way: null, edge: 0 }; this.guide = new GuideSigns(this, rt); this.lights = new RoamLights(this.group, rt.city.signals, rt, this.mats);
+      for (const c of this.traffic) { if (c.obj) c.obj.root.visible = false; c.x = 1e9; } this.own = this.traffic; const F = this.flow = new Flow(this, rt); this.traffic = F.L; this.far2 = { mesh: F.mesh, update() {}, dispose() {} };
+    } else if (rt) {
       const E = 600, n = Math.round(rt.len / DS) + 1; this.k0 = E; for (const a of ['px', 'pz', 'th', 'y', 'kap']) this[a] = new Array(n + 2 * E);
       for (let k = 0; k < n + 2 * E; k++) { const s = (k - E) * DS, p = rt.pos(s); this.px[k] = p[0]; this.pz[k] = p[1]; this.th[k] = rt.heading(s); this.y[k] = rt.elev(s); this.kap[k] = rt.curvature(s); }
       this.land = new RouteLand(this, rt); if (rt.others.length) this.far2 = new SideTraffic(this.group, 48); if (rt.city) { const k = this.opt.dens ?? 1; this.cars = new StreetCars(this, rt, { park: Math.round(4 + 10 * k), move: Math.round(3 + 5 * k) }); this.walkers = new Walkers(this, rt, Math.round(5 + 11 * k)); this.lights = new Lights(this.group, rt.city.signals, rt, this.mats); }
     } else this._seed();
-    this.ni = this.k0; for (const c of this.traffic) { c.k = undefined; c.seen = false; this._spawn(c, this.startS, true); }
+    if (rt && !rt.roam) this.row = new Row(this, rt); this.ni = this.k0; for (const c of this.traffic) { c.k = undefined; c.seen = false; this._spawn(c, this.startS, true); }
   }
   biomeHere() { if (RT) return ''; return biomeName(this.sAt(this.ni)); }
   zoneHere() {
+    if (RT && RT.roam) { const q = RT.whereName(); return q && q.in ? q.name : null; }
     if (RT) { const q = this.sAt(this.ni); if (RT.inTunnel(q)) return 'Tunnel'; let b = null; for (const p of RT.places) if (Math.abs(p.s - q) < 420) b = p; return b && b.name; }
     const s = this.sAt(this.ni), n = this.zoneName(s); if (n !== ZNAME.stone) return n;
     const g = scenicNear(s, 0), q = g && g.segs.find((e) => e.kind === 'stone' && s > e.s0 - SEAM && s < e.s1 + SEAM); if (!q) return n;
@@ -1213,6 +1225,12 @@ export class Canyon {
     if (yr === undefined && this._on(L, a) && a <= h) return null; return RT.ground(x, z, 2) + 0.03;
   }
   _cityWall(cx, cz, r, L) {
+    if (RT.roam) {      // free roam: houses, the lining of a tunnel, the parapet of a bridge, water. Nothing else stops anyone
+      const yr = this.yRef ?? null, st = RT.city.street(cx, cz, yr, 4.6); if (st && st.q.tn) { const o = Math.abs(st.lat) + r - (st.q.w - 0.35), g = Math.sign(st.lat); return o > 0 ? [-st.q.cs * g, st.q.sn * g, o] : null; }
+      if (st && st.q.br) { const o = Math.abs(st.lat) + r - (st.q.w - 0.35), g = Math.sign(st.lat); if (o > 0 && o < r + 0.8 && !deckOpen(RT, st.q.r, st.q.i + st.al / 8, g)) return [-st.q.cs * g, st.q.sn * g, o]; return null; }
+      if (st && st.q.ra > 0.8 && st.t > -r - 0.5) { const R = st.q.r, g = Math.sign(st.lat) || 1, w = R.hw + (R.ramp || R.cls === 'trunk' ? 0.5 : WALK), o = Math.abs(st.lat) + r - w; if (o > 0 && o < r + 0.8 && !covered(RT, cx + st.q.cs * g * (r + 0.4), cz - st.q.sn * g * (r + 0.4), st.y, st.q.id, false, 1.1, 1.3)) return [-st.q.cs * g, st.q.sn * g, o]; }
+      return RT.city.hit(cx, cz, r) || (st && st.t < 0.5 ? null : RT.shore(cx, cz, r));
+    }
     const yr = this.yRef, C = RT.city, ly = layout(L.s, this._lyC || (this._lyC = {})), sg = L.d >= 0 ? 1 : -1, a = Math.abs(L.d), h = sg > 0 ? ly.rL : ly.rR, on = this._on(L, a) && (yr === undefined || Math.abs(this.yAt(L.s) - yr) < 3.2), pg = partedAt(RT, L.s, sg), wl = pg && pg[0] < 3 && pg[1] > 0.12 ? (sg > 0 ? ly.eL : ly.eR) + Math.max(0.2, Math.min(WALK, pg[0] - 0.35)) : 0, b = C.hit(cx, cz, r), th = this.th[Math.min(this.th.length - 1, L.k)], X = Math.cos(th) * sg, Z = -Math.sin(th) * sg;
     // a branch that has parted from the ramp of a bridge: the wall between the two, from above and from below
     if (wl && yr !== undefined && L.s > 0 && L.s < RT.len) { if (on && a < wl + 1) { const o = a + r - wl; if (o > 0) return [-X, -Z, o]; } else if (!on && a > wl - 1 && yr < this.yAt(L.s) + 1) { const o = wl + 0.25 + r - a; if (o > 0) return [X, Z, o]; } }
@@ -1229,7 +1247,7 @@ export class Canyon {
   // off the route? what street one is on, and which way it is back
   _where(x, z, L) {
     const ly = layout(L.s, this._lyC || (this._lyC = {})), a = Math.abs(L.d), pe = peelAt(RT, L.s, L.d), on = this._on(L, a) && a < (L.d >= 0 ? ly.rL : ly.rR) + 2.2 + (pe && pe[0] < 2.6 ? Math.max(0, pe[0] + 2 * pe[1].hw - 1) : 0) && (this.yRef === undefined || Math.abs(this.yAt(L.s) - this.yRef) < 3.2); if (on) { this.off = null; return; }
-    const st = RT.city.street(x, z, this.yRef ?? null, 40), o = this.off || (this.off = { t: 0, name: '', guide: null, way: null }); o.lost = !st; o.edge = st ? st.t : 99; if (!st) { o.guide = null; o.way = null; return; } o.cls = st.q.r.cls; o.name = st.q.r.name || ''; const g = RT.city.guide(st); o.guide = g && { d: g.d, s: g.s, aim: [g.aim[0], g.aim[1]] }; if (!(this._wt > 0)) { this._wt = 12; o.way = g ? RT.city.way(st, 70) : null; } this._wt--;
+    const st = RT.city.street(x, z, this.yRef ?? null, 40), o = this.off || (this.off = { t: 0, name: '', guide: null, way: null }); o.lost = !st; o.edge = st ? st.t : 99; if (RT.roam) { if (st) { const r = st.q.r; o.cls = r.cls; o.ramp = r.ramp; o.name = r.name || ''; o.v = r.v ? r.v[!r.one && RT.v[0] * Math.sin(r.th[st.q.i]) + RT.v[1] * Math.cos(r.th[st.q.i]) < -1 ? 1 : 0] : 0; } return; } if (!st) { o.guide = null; o.way = null; return; } o.cls = st.q.r.cls; o.name = st.q.r.name || ''; const g = RT.city.guide(st); o.guide = g && { d: g.d, s: g.s, aim: [g.aim[0], g.aim[1]] }; if (!(this._wt > 0)) { this._wt = 12; o.way = g ? RT.city.way(st, 70) : null; } this._wt--;
   }
   height(x, z) {
     const L = this.locate(x, z); if (RT && RT.city) { const y = this._cityY(x, z, L); if (y !== null) return y; }
@@ -1303,29 +1321,46 @@ export class Canyon {
   }
   urbBlock(s, sg) { return !!this.urbCell(s, sg); }
   // how far the camera may swing out sideways before it would sit inside the rock / past the rail
-  camLimit(s, d) { if (RT && RT.city && (this.off || RT.soft(s))) return 1e3; if (RT && besideAt(RT, s, d >= 0 ? 1 : -1)) return 1e3; const ly = layout(s); return (d >= 0 ? ly.rL : ly.rR) + 0.7; }
+  camLimit(s, d) { if (RT && RT.roam) return 1e9; if (RT && RT.city && (this.off || RT.soft(s))) return 1e3; if (RT && besideAt(RT, s, d >= 0 ? 1 : -1)) return 1e3; const ly = layout(s); return (d >= 0 ? ly.rL : ly.rR) + 0.7; }
   roadHere() { const ly = layout(this.sAt(this.ni)); return ly.mot > 0.9 && ly.p < 0.1 ? 'Motorway' : ly.dv > 0.9 ? 'Dual carriageway' : null; }
-  start(s = 0) { this.yRef = undefined; if (RT) s = Math.max(-30, s + this.startS); this._extend(s - 600, s + 1100); const p = this.at(s, laneOff(1, 0, s)); return [p[0], p[2], p[3]]; }
+  // on a route: back metres behind a place, for who goes the way psi, in the lane on the right -> [x, z, heading, height]
+  standBy(x, z, psi, back) { const L = this.locate(x, z, -1), dir = Math.cos(psi - this.th[Math.min(this.th.length - 1, L.k)]) >= 0 || RT.uni(L.s) ? 1 : -1, s = Math.max(RT.openA ? 4 : -20, Math.min(RT.len - 6, L.s - dir * back)), ly = layout(s), p = this.at(s, laneOff(dir, ly.n - 1, s, ly)); return [p[0], p[2], p[3] + (dir > 0 ? 0 : Math.PI), p[1]]; }
+  start(s = 0) { this.yRef = undefined; if (RT && RT.roam) { const q = RT.stand(RT.at[0] - RT.ox, RT.at[1] - RT.oz); this.yRef = q[3]; return q.slice(0, 3); } if (RT) s = Math.max(-30, s + this.startS); this._extend(s - 600, s + 1100); const p = this.at(s, laneOff(1, 0, s)); return [p[0], p[2], p[3]]; }
   respawn(x, z, psi = 0) {
+    if (RT && RT.roam) { const q = RT.stand(x, z, psi); if (!q) return [x, z, psi]; this.yRef = q[3]; this.cars?.clear(q[0], q[1]); this.flow?.clear(q[0], q[1]); return q.slice(0, 3); }
     if (RT && RT.city && this.off) { const st = RT.city.street(x, z, null, 60); if (st) { const q = st.q, r = q.r, i = Math.min(r.x.length - 2, Math.max(1, q.i)), t = r.th[i], back = !r.one && Math.cos(psi - t) < 0, d = (r.one ? 0 : -Math.min(1.75, r.hw * 0.45)) * (back ? -1 : 1); this.yRef = r.y[i]; this.cars?.clear(r.x[i], r.z[i]); return [r.x[i] + Math.cos(t) * d, r.z[i] - Math.sin(t) * d, t + (back ? Math.PI : 0)]; } }
     this.yRef = undefined; let L = this.locate(x, z); if (!RT || L.dist2 > 900) L = this.locate(x, z, -1); const p = this.at(L.s, laneOff(1, 0, L.s)); return [p[0], p[2], p[3]]; }
 
   // ------------------------------------------------------------ traffic: a few cars each way, keeping lane and distance
-  setTraffic(make, n) { this.make = make; this.nTraffic = n; }
+  // n: how many cars on a road of its own; k: how dense in free roam (1: as it usually is), most: how many at the same time, near: how many of them as full models
+  setTraffic(make, n, k = 1, most = 64, near = 24) { this.make = make; this.nTraffic = n; this.flowK = k; this.flowMax = most; this.flowNear = near; if (this.row?.link) return; const L = this.flow ? this.own : this.traffic; while (L.length > n) this._scrap(L.pop()); }
+  _scrap(c) { c.gone = true; c.obj?.root.removeFromParent(); }
+  // i: which of the models
+  _car(i) { const c = { obj: null, s: 0, v: 0, lane: 0, dir: 1, m: 1300, len: 4.4, wid: 1.8, col: [], x: 1e9, z: 1e9, y: 0, ex: 0, ez: 0, ep: 0, sq: 0, id: 0, own: null }; knockable(c); const knock = c.knock; c.knock = (...a) => { if (c.own) this.row?._mine(c); knock(...a); }; this.traffic.push(c); this._model(c, i); return c; }
+  _model(c, i) {
+    c.i = i; c.few = (i + 4) % 5 > 0; c.obj?.root.removeFromParent(); c.obj = null; c.flare = null; c.col = [];      // (few: most of them keep off the narrow streets of a town)
+    Promise.resolve(this.make(i)).then((o) => {
+      if (c.gone || c.i !== i) return; c.obj = o; c.m = o.mass || 1300; c.len = o.len || 4.4; c.wid = o.wid || 1.8; c.circlesA = o.circles || [[1.2, 1.05], [-1.2, 1.05]];
+      c.col = c.circlesA.map(([off, r]) => ({ x: 1e9, z: 1e9, r, off, name: 'Traffic', body: c })); o.root.visible = !c.idle; this.group.add(o.root); if (c.len > 7 && !c.own && !c.idle) { if (this.row?.link) { this.row._mind(c); c.li = layout(c.s).n - 1; } else this._spawn(c, this.sAt(this.ni), true); }
+    });
+  }
   // Traffic at an interchange. The road steps over to the ramp there: who is in the outer lanes may come along, the others stay on the big road (c.ride)
   stepIn(a, b) { if (!RT || !RT.seams?.length) return false; if (a > b) [a, b] = [b, a]; for (const q of RT.seams) if (q.s > a && q.s < b) return true; return false; }
   _jump(q) { if (q.J === undefined) { const a = RT.pos(q.s - 0.9), b = RT.pos(q.s + 0.9), t = RT.heading(q.s - 0.9); q.J = (b[0] - a[0]) * Math.cos(t) - (b[1] - a[1]) * Math.sin(t); } return q.J; }
   _stepOver(c, q) {
     const J = this._jump(q), fw = c.dir > 0, d = fw ? c.lat - J : c.lat + J, ly = layout(c.s), h = ly.e - 1, fits = Math.abs(d) < h && (fw || !(ly.uni > 0.5)); c.lcT = 3;
     if (fits && !(q.out && fw && Math.random() < 0.45)) { let b = 0; for (let i = 1; i < ly.n; i++) if (Math.abs(d - laneOff(c.dir, i, c.s, ly)) < Math.abs(d - laneOff(c.dir, b, c.s, ly))) b = i; c.li = b; c.lat = c.lane = d; return true; }
-    // on along the big road, where it is drawn
-    const p = RT.pos(q.s), t = RT.heading(q.s); let r = null, at = 0, dd = 9, dl = 0; const x = c.x, z = c.z; for (const o of RT.others) { if (!o.nl) continue; for (let i = 0; i < o.x.length; i++) { const dx = x - o.x[i], dz = z - o.z[i], al = dx * Math.sin(o.th[i]) + dz * Math.cos(o.th[i]), la = dx * Math.cos(o.th[i]) - dz * Math.sin(o.th[i]); if (Math.abs(al) > 14 || Math.abs(la) > o.hw || Math.abs(dx) + Math.abs(dz) > 40) continue; const w = Math.cos(o.th[i] - t) * c.dir; if (w < 0.8 && o.one) continue; const e = Math.abs(al); if (e < dd) { dd = e; r = o; at = i; dl = la; } } } void p;
+    return this._onBig(c, RT.heading(q.s));
+  }
+  // on along the big road, where it is drawn. t: which way the route runs here
+  _onBig(c, t) {
+    let r = null, at = 0, dd = 9, dl = 0; const x = c.x, z = c.z; for (const o of RT.others) { if (!o.nl) continue; for (let i = 0; i < o.x.length; i++) { const dx = x - o.x[i], dz = z - o.z[i], al = dx * Math.sin(o.th[i]) + dz * Math.cos(o.th[i]), la = dx * Math.cos(o.th[i]) - dz * Math.sin(o.th[i]); if (Math.abs(al) > 14 || Math.abs(la) > o.hw || Math.abs(dx) + Math.abs(dz) > 40) continue; const w = Math.cos(o.th[i] - t) * c.dir; if (w < 0.8 && o.one) continue; const e = Math.abs(al); if (e < dd) { dd = e; r = o; at = i; dl = la; } } }
     if (!r) return false; c.ride = { r, f: at, d: dl, w: r.one || Math.cos(r.th[at] - t) * c.dir > 0 ? 1 : -1 }; c.lane = c.lat = 999; return false;
   }
   _ride(c, dt, me) {
-    const q = c.ride, r = q.r, n = r.x.length; let v = this._wish(c, c.s) || 20; for (const o of this.traffic) if (o !== c && o.ride && o.ride.r === r) { const g = (o.ride.f - q.f) * 8 * q.w; if (g > 0 && g < 60 && Math.abs(o.ride.d - q.d) < 2) v = Math.min(v, Math.max(0, (g - 9) * 0.6)); } if (me) { const dx = me.x - c.x, dz = me.z - c.z, f = dx * Math.sin(c.psi) + dz * Math.cos(c.psi), l = Math.abs(dx * Math.cos(c.psi) - dz * Math.sin(c.psi)); if (f > 0 && f < 60 && l < 2) v = Math.min(v, Math.max(0, (f - 8) * 0.5)); if (Math.hypot(dx, dz) > 620) return false; }
+    const q = c.ride, r = q.r, n = r.x.length; let v = this._wish(c, c.s) || 20; for (const o of this.traffic) if (o !== c && o.ride && o.ride.r === r) { const g = (o.ride.f - q.f) * 8 * q.w; if (g > 0 && g < 60 && Math.abs(o.ride.d - q.d) < 2) v = Math.min(v, Math.max(0, (g - 9) * 0.6)); } { const W = this.row?.link ? this.row.H : me ? [me] : []; let near = W.length ? 1e9 : 0; for (const h of W) { const dx = h.x - c.x, dz = h.z - c.z, f = dx * Math.sin(c.psi) + dz * Math.cos(c.psi), l = Math.abs(dx * Math.cos(c.psi) - dz * Math.sin(c.psi)); if (f > 0 && f < 60 && l < 2) v = Math.min(v, Math.max(0, (f - 8) * 0.5)); near = Math.min(near, Math.hypot(dx, dz)); } if (near > 620) return false; }
     c.v += Math.max(-7 * dt, Math.min(1.8 * dt, v - c.v)); q.f += q.w * c.v * dt / 8; if (q.f < 0 || q.f > n - 1.02) return false; const i = Math.floor(q.f), k = q.f - i, th = r.th[i] + Math.atan2(Math.sin(r.th[i + 1] - r.th[i]), Math.cos(r.th[i + 1] - r.th[i])) * k; c.x = r.x[i] + (r.x[i + 1] - r.x[i]) * k + Math.cos(th) * q.d; c.z = r.z[i] + (r.z[i + 1] - r.z[i]) * k - Math.sin(th) * q.d; const y = r.y[i] + (r.y[i + 1] - r.y[i]) * k, a = th + (q.w > 0 ? 0 : Math.PI); c.psi += Math.atan2(Math.sin(a - c.psi), Math.cos(a - c.psi)) * Math.min(1, dt * 5);
-    c.vx = Math.sin(c.psi) * c.v; c.vz = Math.cos(c.psi) * c.v; c.obj.root.position.set(c.x, y + 0.04, c.z); c.obj.root.rotation.set(-Math.atan((r.y[i + 1] - r.y[i]) / 8) * q.w, c.psi, 0, 'YXZ'); return true;
+    c.vx = Math.sin(c.psi) * c.v; c.vz = Math.cos(c.psi) * c.v; c.y = y + 0.04; c.obj.root.position.set(c.x, c.y, c.z); c.obj.root.rotation.set(-Math.atan((r.y[i + 1] - r.y[i]) / 8) * q.w, c.psi, 0, 'YXZ'); return true;
   }
   _quiet(s) { return RT.urb(s) > 0.4 && RT.lay(RT.wide, s) < 0.3; }
   _reach() { return RT ? 1050 : 750; }
@@ -1367,47 +1402,41 @@ export class Canyon {
       else { const gap = -g - (len + c.len) / 2; if (gap < r.gB) { r.gB = gap; r.vB = ov; r.whoB = who; } }
     };
     for (const o of this.traffic) {
-      if (o === c || !o.obj) continue;
-      if (o.dyn) one(o.dS, o.dD, 0, o.len, o);
+      if (o === c || o.idle || (!o.obj && !o.own)) continue;
+      if (o.skid) one(o.s, o.lane, 0, o.len, o); else if (o.dyn) one(o.dS, o.dD, 0, o.len, o);
       else if (o.dir === c.dir) one(o.s, o.lane, o.v, o.len, o);
       else if (Math.abs(o.s - c.s) < 60 && Math.abs(o.lane - lat) < 1.9) one(o.s, o.lane, -o.v, o.len, o);   // a car on the wrong side
     }
-    if (meL) one(meL.s, meL.d, meV * c.dir, 4.4, 'me');
+    for (const h of this.who) one(h.s, h.d, h.v * c.dir, 4.4, 'me');
     if (r.gA < -1.5) r.gA = -1.5;
     return r;
   }
   _traffic(dt, me, sMe) {
-    if (!this.make) return;
+    if (!this.make) return; if (this.flow) { this.obs.length = 0; if (me) me.y = this.yRef; this.flow.update(dt, me, this.obs); return; }
     const x0 = me ? me.x : 0, z0 = me ? me.z : 0;
-    while (this.traffic.length < this.nTraffic) {
-      const c = { obj: null, s: 0, v: 0, lane: 0, dir: 1, m: 1300, len: 4.4, wid: 1.8, col: [] };
-      knockable(c); c.few = this.traffic.length % 5 > 0;      // most of them keep off the narrow streets of a town
-      this.traffic.push(c); this._spawn(c, sMe, Math.random() < 0.8);
-      Promise.resolve(this.make(this.traffic.length)).then((o) => {
-        c.obj = o; c.m = o.mass || 1300; c.len = o.len || 4.4; c.wid = o.wid || 1.8; c.circlesA = o.circles || [[1.2, 1.05], [-1.2, 1.05]];
-        c.col = c.circlesA.map(([off, r]) => ({ x: 0, z: 0, r, off, name: 'Traffic', body: c }));
-        this.group.add(o.root); if (c.len > 7) this._spawn(c, sMe, true);
-      });
-    }
+    const N = this.row?.link && me ? this.row : null; if (!N) while (this.traffic.length < this.nTraffic) { const c = this._car(this.traffic.length + 1); this._spawn(c, sMe, Math.random() < 0.8); }
     const tmp = [0, 0, 0, 0], obs = this.obs; obs.length = 0;
     const meL = me ? this.locate(me.x, me.z) : null;
     // the player's speed along the road (signed: + = towards growing s)
     let meV = 0;
     if (meL) { if (this._meS !== undefined && dt > 0) meV = (meL.s - this._meS) / dt; this._meS = meL.s; this._meV = (this._meV || 0) + (meV - (this._meV || 0)) * Math.min(1, dt * 4); meV = this._meV; }
+    if (N && meL) N.begin(dt, me, meL, meV); this.who = N ? N.H : meL ? [{ s: meL.s, d: meL.d, v: meV }] : [];      // everybody who drives a car of his own here
     // knocked vehicles: where they are on the road, once per frame
-    for (const o of this.traffic) if (o.dyn && o.obj) { const L = this.locate(o.x, o.z); o.dS = L.s; o.dD = L.d; }
+    for (const o of this.traffic) if (o.dyn && o.obj) { const L = N ? N.loc(o.x, o.z, o) : this.locate(o.x, o.z); o.dS = L.s; o.dD = L.d; }
     this._meL = meL;
     const wall = (x, z, r) => this.wall(x, z, r);
-    for (const c of this.traffic) {
-      if (!c.obj) continue;
-      let psi;
-      if (c.dyn) {
+    // off the road he drives on, or too far away from everyone: comes in again somewhere else
+    const again = (c, seen = true) => { if (N) return N._away(c); if (seen) c.seen = true; this._spawn(c, sMe, c.s < sMe); };
+    for (const c of [...this.traffic]) {
+      if (c.idle) continue; if (c.own) N?._ride(c, dt); if (!c.obj) continue;
+      let psi; const h0 = c.psi;
+      if (c.own) { psi = c.psi; c.obj.root.position.set(c.x, c.y, c.z); c.obj.root.rotation.set(-Math.atan(c.sl), psi, 0, 'YXZ'); } else if (c.dyn) {
         // knocked: slides on its tyres; once stopped and out of the way it rejoins the nearest lane
         const rest = slide(c, dt, wall);
         psi = c.psi;
-        const dm = me ? Math.hypot(c.x - me.x, c.z - me.z) : 99, far = dm > 25 || (c.dyn.rest > 6 && dm > (c.len || 4.4) / 2 + 4.5);      // (close by he takes a moment; if he never went on, whoever waits behind him would wait for ever)
+        const dm = N ? N.off(c) : me ? Math.hypot(c.x - me.x, c.z - me.z) : 99, far = dm > 25 || (c.dyn.rest > 6 && dm > (c.len || 4.4) / 2 + 4.5);      // (close by he takes a moment; if he never went on, whoever waits behind him would wait for ever)
         if (rest && far) {
-          const L = this.locate(c.x, c.z), th = this.th[Math.min(this.th.length - 1, L.k)];
+          const L = N ? N.loc(c.x, c.z, c) : this.locate(c.x, c.z), th = this.th[Math.min(this.th.length - 1, L.k)];
           c.dir = Math.cos(c.psi - th) >= 0 ? 1 : -1;
           const ly = layout(L.s), n = ly.n;
           let bi = 0; for (let i = 1; i < n; i++) if (Math.abs(L.d - laneOff(c.dir, i, L.s, ly)) < Math.abs(L.d - laneOff(c.dir, bi, L.s, ly))) bi = i;
@@ -1417,11 +1446,11 @@ export class Canyon {
         // pitch from the ground under the nose and the tail
         const hl = Math.max(1.2, c.len / 2 - 0.8), fx = Math.sin(c.psi) * hl, fz = Math.cos(c.psi) * hl;
         const yf = this.height(c.x + fx, c.z + fz), yb = this.height(c.x - fx, c.z - fz);
-        c.obj.root.position.set(c.x, (yf + yb) / 2 + 0.02, c.z); c.obj.root.rotation.set(-Math.atan((yf - yb) / (2 * hl)), c.psi, 0, 'YXZ');
+        c.y = (yf + yb) / 2 + 0.02; c.obj.root.position.set(c.x, c.y, c.z); c.obj.root.rotation.set(-Math.atan((yf - yb) / (2 * hl)), c.psi, 0, 'YXZ');
       } else if (c.ride) {
-        if (!this._ride(c, dt, me)) { c.ride = null; c.seen = true; this._spawn(c, sMe, c.s < sMe); continue; } psi = c.psi;
+        if (!this._ride(c, dt, me)) { c.ride = null; again(c); continue; } psi = c.psi;
       } else {
-        if (Math.abs(c.s - sMe) > this._reach() || (RT && (c.s < (RT.openA ? -2 : -36) || c.s > RT.len + (RT.openB ? -4 : 156))) || (RT && c.dir < 0 && Math.abs(c.s - sMe) > 80 && RT.uni(c.s)) || (c.few && RT && RT.city && Math.abs(c.s - sMe) > 170 && this._quiet(c.s))) { c.seen = true; c.pace = this._wish({ lim: 1, len: 4 }, sMe); this._spawn(c, sMe, c.s < sMe); continue; }
+        const away = N ? N.far(c.s) : Math.abs(c.s - sMe); if (away > this._reach() || (RT && (c.s < (RT.openA ? -2 : -36) || c.s > RT.len + (RT.openB ? -4 : 156))) || (RT && c.dir < 0 && away > 80 && RT.uni(c.s)) || (c.few && RT && RT.city && away > (N ? 320 : 170) && this._quiet(c.s))) { c.pace = this._wish({ lim: 1, len: 4 }, sMe); again(c); continue; }
         // speed for the curve ahead (0.3 g); the driver's own wish on top
         // the road's speed, less where it soon bends, narrows or enters a town: he brakes in time for it
         const latA = c.len > 7 ? 2.2 : c.agg ? 3.6 : 2.9, brk = c.agg ? 3.4 : 2.3, reach = Math.min(420, 30 + c.v * c.v / (2 * brk)); let v0 = this._wish(c, c.s);
@@ -1451,7 +1480,7 @@ export class Canyon {
           if (c.pas) {
             if (mine.gA > 16 && mine.gB > 2.5) { c.pas = false; c.wt = 0; } else { mine = this._near(c, opp, meL, meV); v0 = Math.min(v0, 7.5); }
           } else {
-            const w = mine.who, still = mine.gA < 11 && Math.abs(mine.vA) < 0.8 && (w === 'me' || (w && w.dyn));
+            const w = mine.who, still = mine.gA < 11 && Math.abs(mine.vA) < 0.8 && (w === 'me' || (w && (w.dyn || w.skid)));
             c.wt = still && c.v < 1.5 ? (c.wt || 0) + dt : 0;
             if (c.wt > 2.5) {
               let free = this._near(c, opp, meL, meV).gA > 40; for (const o of this.traffic) if (free && o !== c && o.obj && !o.dyn) { const g = (o.s - c.s) * c.dir; if (o.dir !== c.dir ? g > -6 && g < 130 : o.pas && Math.abs(g) < 60) free = false; }
@@ -1486,7 +1515,7 @@ export class Canyon {
         } else c.tailT = 0;
         c.flashCD = (c.flashCD || 0) - dt;
         c.v = Math.max(0, c.v + Math.max(-8, Math.min(aM, acc)) * dt);
-        { const s0 = c.s; c.s += c.v * c.dir * dt; if (RT && RT.seams?.length) { const q = RT.seams.find((e) => (s0 - e.s) * (c.s - e.s) <= 0 && s0 !== c.s); if (q && !this._stepOver(c, q)) { if (!c.ride) { c.seen = true; this._spawn(c, sMe, c.s < sMe); } continue; } } }
+        { const s0 = c.s; c.s += c.v * c.dir * dt; if (RT && RT.seams?.length) { const q = RT.seams.find((e) => (s0 - e.s) * (c.s - e.s) <= 0 && s0 !== c.s); if (q && !this._stepOver(c, q)) { if (!c.ride) again(c); continue; } } }
         let tgt = laneOff(c.dir, c.li ?? 0, c.s, ly); if (c.pas) tgt *= -0.72; else if (c.side) tgt += Math.sign(tgt) * 1.95;
         c.lat = (c.lat ?? tgt) + Math.max(-2.2 * dt, Math.min(2.2 * dt, tgt - (c.lat ?? tgt)));     // lane changes take ~1.6 s
         c.lane = c.lat;
@@ -1499,8 +1528,9 @@ export class Canyon {
         c.vx = Math.sin(psi) * c.v; c.vz = Math.cos(psi) * c.v;
         // sit on the slope: pitch from the road height under the front and rear axles
         const hl = Math.max(1.2, c.len / 2 - 0.8), yf = this.yAt(c.s + c.dir * hl), yb = this.yAt(c.s - c.dir * hl);
-        c.obj.root.position.set(tmp[0], (yf + yb) / 2 + 0.02, tmp[2]); c.obj.root.rotation.set(-Math.atan((yf - yb) / (2 * hl)), psi, 0, 'YXZ');
+        c.y = (yf + yb) / 2 + 0.02; c.obj.root.position.set(tmp[0], c.y, tmp[2]); c.obj.root.rotation.set(-Math.atan((yf - yb) / (2 * hl)), psi, 0, 'YXZ');
       }
+      if (N && !c.own && dt > 0 && h0 !== undefined) c.om = (c.om || 0) * 0.7 + Math.max(-2, Math.min(2, Math.atan2(Math.sin(psi - h0), Math.cos(psi - h0)) / dt)) * 0.3;
       c.obj.root.visible = Math.hypot(c.x - x0, c.z - z0) < (this.view || 600) + 10;
       // headlight flash (selektör): two short blinks of glare sprites over the lamps
       if (c.flash > 0 || c.flare) {
@@ -1515,19 +1545,12 @@ export class Canyon {
       const level = !RT || Math.abs(c.obj.root.position.y - this.yAt(sMe)) < 3.8 || Math.abs((c.dyn ? c.dS : c.s) - sMe) < 60;      // not the ones on the bridge overhead
       for (const q of c.col) { q.x = c.x + sx * q.off; q.z = c.z + sz * q.off; if (level) obs.push(q); }
     }
-    // the player closes up behind someone dawdling in a passing lane: flash the lights, he moves over
-    this._mfCD = (this._mfCD || 0) - dt;
-    if (meL && Math.abs(meV) > 13 && this._mfCD <= 0) {
-      const dir = meV > 0 ? 1 : -1;
-      for (const c of this.traffic) {
-        if (!c.obj || c.dyn || c.dir !== dir) continue;
-        const gap = (c.s - meL.s) * dir - (c.len + 4.4) / 2, ly = layout(c.s), n = ly.n;
-        if (gap > 1 && gap < 20 && Math.abs(meL.d - c.lane) < 1.6 && c.li < n - 1 && Math.abs(meV) > c.v - 0.5) {
-          c.yieldT = 6; c.lcT = Math.min(c.lcT || 0, 0.4); this._mfCD = 4; this.onEvent?.('flash', 1);
-          break;
-        }
-      }
+    // the player flashes his lights at the one before him in a passing lane: he moves over as soon as there is room
+    if (this.beam) {
+      this.beam = false; let b = null, bg = 50; if (meL) { const dir = meV >= 0 ? 1 : -1; for (const c of this.traffic) { if (!c.obj || c.idle || c.dyn || c.dir !== dir || Math.abs(meL.d - c.lane) > 1.7) continue; const gap = (c.s - meL.s) * dir - (c.len + 4.4) / 2; if (gap > 0 && gap < bg) { bg = gap; b = c; } } }
+      if (b?.own) N?.link.say({ y: b.id }, b.own); else if (b && b.li < layout(b.s).n - 1) { b.yieldT = 7; b.lcT = Math.min(b.lcT || 0, 0.35); }
     }
+    if (N && (N.sendT -= dt) <= 0) { N.sendT = Math.max(0, N.sendT + 0.1); N._send(); }
   }
   _flare(c) {
     if (!Canyon.flareMat) {
@@ -1558,6 +1581,8 @@ export class Canyon {
     if (this.stub) { const st = this.stub; g.beginPath(); for (let i = 0; i < st.n; i += 2) i ? g.lineTo(X(st.px[i]), Z(st.pz[i])) : g.moveTo(X(st.px[i]), Z(st.pz[i])); g.stroke(); }
     for (const c of this.traffic) { g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(X(c.x), Z(c.z), RT ? 1.5 : 2.2, 0, 7); g.fill(); }
     if (RT) smallMap(g, RT, W, H, X, Z, this.sAt(k), Math.max(8, Math.min(W, H) * 0.075));
+    // friends: a dot, at the rim when they are further off
+    for (const m of this.mates || []) { let a = X(m.x) - W / 2, b = Z(m.z) - H / 2; const d = Math.hypot(a, b) || 1, R = Math.min(W, H) / 2 - 8, far = box ? Math.max(Math.abs(a) / (W / 2 - 9), Math.abs(b) / (H / 2 - 9)) : d / R; if (far > 1) { a /= far; b /= far; } g.fillStyle = m.col; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); if (far > 1) { const t = Math.atan2(b, a); g.moveTo(W / 2 + a + Math.cos(t) * 7, H / 2 + b + Math.sin(t) * 7); for (const q of [2.5, -2.5]) g.lineTo(W / 2 + a + Math.cos(t + q) * 7, H / 2 + b + Math.sin(t + q) * 7); g.closePath(); } else g.arc(W / 2 + a, H / 2 + b, 5, 0, 7); g.stroke(); g.fill(); }
     g.restore();
   }
 }

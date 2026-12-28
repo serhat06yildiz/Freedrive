@@ -1,6 +1,6 @@
 # Driveatlas
 
-Eski adı Freedrive. Yeni ad, İngilizce metinler ve yeni menü `yeni/` klasöründedir; kök klasördeki oyun eski sürümdür.
+Eski adı Freedrive. Oyunun kendisi `yeni/` klasöründedir (notları: `yeni/README.md`); kök klasördeki oyun eski sürümdür, `roam/` yalnızca oraya yönlendirir.
 
 Tarayıcıda çalışan 3B sürüş ve drift oyunu (Three.js, saf JavaScript modülleri, derleme adımı yok).
 
@@ -43,7 +43,7 @@ Logodaki yazı Exo 2 (SIL OFL) harflerinden çizildi.
 
 ## /yeni/ sürümü
 
-`yeni/` klasörü oyunun ayrı duran deneme sürümüdür: https://serhat06yildiz.github.io/Freedrive/yeni/
+`yeni/` klasörü oyunun kendisidir: https://serhat06yildiz.github.io/Freedrive/yeni/
 Kök klasördeki oyuna dokunmaz; yalnızca `models/` klasörünü ortak kullanır; simgesi, yazı tipi (`fonts/`, Overpass, SIL OFL) ve bildirimi kendindedir.
 
 - `atmos.js` hava, akan zaman, lambalar; `farland.js` ufuktaki gerçek dağlar, uzak kasaba ışıkları, ot; `scenery.js` elektrik hatları, rüzgâr gülleri, radarlar

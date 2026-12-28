@@ -1,8 +1,10 @@
-# Free roam denemesi
+# Driveatlas
 
-`yeni/` klasörünün 26 Aralık 2026 sabahki kopyası (416aba0) üzerine kurulu ayrı deneme sürümü: https://serhat06yildiz.github.io/Freedrive/roam/
-`yeni/` ve kök klasördeki oyuna dokunmaz; yalnızca `models/` klasörünü ortak kullanır. Aynı adreste durduğu için ayarlar ve cüzdan ortaktır.
+Oyunun kendisi: https://serhat06yildiz.github.io/Freedrive/yeni/
+Üç yer var: gerçek rota, free roam ve serbest sürüş (sonsuz yol); üçü de tek başına, ilk ikisi arkadaşlarla da oynanır. `models/` klasörü kök klasördeki eski sürümle ortaktır.
+Free roam ve online 28 Aralık 2026'ya kadar ayrı bir deneme klasöründeydi (`roam/`); o adres şimdi buraya yönlendirir ve davet bağlantısındaki odayı korur.
 
+## Free roam
 Oyuncu yalnız başlangıç seçer. Rota yoktur; dünya, arabanın çevresinde harita kareleri (z14, 1,2–2 km) olarak kurulur ve arkada silinir.
 
 | Dosya | İş |
@@ -18,7 +20,7 @@ Oyuncu yalnız başlangıç seçer. Rota yoktur; dünya, arabanın çevresinde h
 | `roamtraffic.js` | Trafik (`Flow`): bütün sokaklarda akan araçlar. `canyon.traffic` listesinin yerine geçer |
 | `roamtrip.js` | Menüdeki başlangıç seçimi ve kaldığın yerden devam (`fd-roam`) |
 
-`yeni/` dosyalarında değişen yerler `roam` sözcüğüyle bulunur: `canyon.js` (duvarlar, başlangıç, trafik), `route.js` (tünel üstü zemin, eksik veriyle kurulan zeminin yenilenmesi), `city.js` (tünel çizimi), `game.js`, `index.html`. `mvt.js` içinde `walkTile` karoyu parça parça okur.
+Ortak dosyalarda free roam'a ait yerler `roam` sözcüğüyle bulunur: `canyon.js` (duvarlar, başlangıç, trafik), `route.js` (tünel üstü zemin, eksik veriyle kurulan zeminin yenilenmesi), `city.js` (tünel çizimi), `game.js`, `index.html`. `mvt.js` içinde `walkTile` karoyu parça parça okur.
 
 Bir karenin hali (`T.s`): 0 bekliyor, 1 iniyor, 2 indi, 3 yollar okundu, 4 yerinde. Bir kare ancak sekiz komşusu okununca kurulur.
 Settings > Show frame rate açıkken sol üstte yüklü kare sayısı ve inen veri görünür.
@@ -62,11 +64,11 @@ Sunucu yok: her oda oyuncuların kendi telefonlarında yaşar. En çok 8 kişi (
 - Tam ekran: iPhone bunu yalnız videolara verir. Oyun, Ana Ekrana Ekle ile açılınca çubuksuz çalışır; düğme ve ilk açılıştaki kutu bunu anlatır. Ana ekrandaki oyunun ayarları Safari'dekinden ayrıdır.
 
 ## Çıkarılanlar
-- Liman pisti (`track.js`, tur süresi, seyirciler) bu sürümde yok.
+- Liman pisti (`track.js`, tur süresi, seyirciler): istek üzerine 28 Aralık 2026'da kaldırıldı.
 
 ## Henüz yok
 - Online: bağlantı aktarıcısı (TURN). Bazı mobil ağlarda iki telefon birbirine doğrudan ulaşamıyor; o zaman "could not reach each other" yazıyor. Cloudflare hesabı açılınca `net.js` içindeki `cfg` ayarına `turnConfig` eklenecek
 - Navigasyon düğmesi (2. aşama)
 - Otopilot, gişe, benzinlik, hız kamerası; çok şeritli yolların rota modundaki kalitesi (3. aşama)
 
-Yayına göndermeden önce: `cd roam && node ../src/stamp.mjs`
+Yayına göndermeden önce: `cd yeni && node ../src/stamp.mjs`

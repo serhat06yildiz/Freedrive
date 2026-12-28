@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-v="689f221ad3">
+<html lang="en" data-v="bcb066196e">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -75,6 +75,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .route{display:grid;gap:14px;padding-top:14px}.route[hidden]{display:none}.route .why{margin:0}
 /* start and destination: two fields on one road */
 .rbox{position:relative;border:2px solid var(--ink);border-radius:12px;background:var(--field);padding-right:50px}
+.rbox.one{padding-right:0}.rbox.one::before{display:none}.rbox.one .rlist{right:-2px}.roammode #auto{display:none}
 .rbox::before{content:"";position:absolute;left:17px;top:25px;bottom:25px;width:8px;background:var(--road);border:solid var(--ink);border-width:0 1.5px}
 .rin{position:relative;padding-left:44px}.rin+.rin{border-top:1.5px solid var(--line)}
 .rin::before{content:"";position:absolute;z-index:1;left:12px;top:50%;width:18px;height:18px;margin-top:-9px;border-radius:50%;background:var(--field);border:4px solid var(--ink)}.rin+.rin::before{background:var(--ink);border-radius:50% 50% 50% 0;transform:rotate(-45deg);margin-top:-12px;box-shadow:inset 0 0 0 3px var(--ink),inset 0 0 0 9px var(--road)}
@@ -109,19 +110,20 @@ details summary{cursor:pointer;list-style:none;min-height:50px;display:flex;alig
 .rlog{list-style:none;margin:0 0 24px;padding:0}.rlog li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-top:1.5px solid var(--line)}.rlog li:first-child{border:0}.rlog span{white-space:nowrap}.towns i{display:inline-block;font-style:normal;border:1.5px solid var(--line);border-radius:6px;padding:3px 10px;margin:0 6px 6px 0;font-size:14px}
 .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:24px}.shots button{border-radius:3px;border:4px solid var(--field);box-shadow:0 0 0 1.5px var(--line);overflow:hidden;aspect-ratio:16/10;background:var(--sea)}.shots img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}#shots{margin-bottom:24px}
 /* online */
-.onhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.onhead span{font-size:14px;color:var(--ink2)}
-#tip{margin:0 0 20px;border:2px solid var(--ink);border-radius:12px;padding:14px 16px}#tip p{margin:0;font-weight:700;line-height:1.35}#tip .why{margin:6px 0 12px;font-weight:600}#fullwhy{grid-column:1/-1;margin:0 0 6px}
-.onrow{display:flex;gap:8px}.onrow input{flex:1;min-height:50px;padding:0 14px;border-radius:10px;border:2px solid var(--ink);background:var(--field);font-weight:700;font-size:16px;user-select:text;-webkit-user-select:text}
-.ingame{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}.games{margin-top:14px;display:grid}
+.onhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.onhead span{font-size:14px;color:var(--ink2)}.online h2{margin:22px 0 8px}.onhead h2{margin-bottom:2px}
+.oname{display:flex;align-items:center;gap:12px;font-weight:700}.oname input{flex:1;min-width:0}#tip{margin:0 0 20px}#tip .why{margin:6px 0 12px;font-weight:600}#fullwhy{grid-column:1/-1;margin:0 0 6px}.oname input,.olink{min-height:46px;padding:0 14px;border-radius:10px;border:2px solid var(--ink);background:var(--field);font-weight:700;font-size:16px;user-select:text;-webkit-user-select:text}.olink{width:100%;margin-top:8px}
+.obox{border:2px solid var(--ink);border-radius:12px;padding:14px 16px;margin-top:16px}.obox p{margin:0;font-weight:700;line-height:1.35}.obtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.obtns small{display:block;font-weight:600;font-size:13px;opacity:.75}
+.solid{min-height:50px;padding:9px 18px;border-radius:8px;background:var(--ink);color:var(--paper);font-weight:800;border:1.5px solid var(--ink)}.solid:disabled,.gjoin:disabled{opacity:.45}#create{margin-top:12px;width:100%}#owhere .route{padding-top:4px}#owhere .attr,#owhere .jobs,#owhere #rgo{display:none}#opaste{margin-top:12px}#okind+#owhere:not(:empty){margin-top:6px}#oplace{margin:8px 0}#onopen{margin-top:14px}#onew .ideas{margin-bottom:2px}#onew+.attr,#oroom~.attr{margin-top:22px}
+.games{display:grid}
 .grow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1.5px solid var(--line)}
 .ginfo{display:grid}.ginfo b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ginfo span{font-size:13.5px;color:var(--ink2)}
-.gempty{margin:2px 0 0;font-size:14.5px;color:var(--ink2)}.onmsg{margin:8px 0 0;font-size:14.5px;color:var(--alert)}.onmsg:empty{display:none}
+.gempty{margin:2px 0 0;font-size:14.5px;color:var(--ink2)}.onmsg{margin:10px 0 0;font-size:14.5px;font-weight:700;color:var(--alert)}.onmsg:empty{display:none}
 /* radio list, on paper in the menu and on glass in play */
 .rl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}.rs{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px;padding:6px 12px;border-radius:8px;border:1.5px solid var(--line);text-align:left}.rs b{font-weight:700;font-size:15px;line-height:1.2;overflow-wrap:anywhere}.rs i{font-style:normal;font-size:13px;flex:none}.rs.sel{background:var(--ink);border-color:var(--ink);color:var(--paper)}.rs.mini{display:inline-flex;min-height:38px;padding:2px 12px}.rh{margin:16px 0 7px;font-size:14px;font-weight:700;color:var(--ink2)}
 #rbox{--ink2:rgba(255,255,255,.72);--line:rgba(255,255,255,.22);--ink:var(--road);--paper:var(--navy);position:absolute;left:50%;top:calc(var(--st) + 10px);transform:translateX(-50%);width:min(400px,calc(100% - 28px));max-height:calc(100% - var(--st) - var(--sb) - 20px);display:flex;flex-direction:column;background:rgba(13,28,42,.96);border:1px solid var(--gline);border-radius:12px;z-index:30;pointer-events:auto}#rbox header{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 16px;border-bottom:1px solid var(--gline)}#rbox header b{font-size:18px;font-weight:800}#rbox header button{width:48px;height:48px;display:grid;place-content:center}#rlist{overflow-y:auto;padding:12px 12px 14px;touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 
 body.touch .desk{display:none!important}body:not(.touch) .mob{display:none!important}
-body.inplay .menuonly{display:none!important}body:not(.inplay) .playonly{display:none!important}
+body.inplay .menuonly:not(.roomtoo),body.inplay:not(.inroom) .roomtoo{display:none!important}body:not(.inplay) .playonly{display:none!important}
 body.inplay #intro{background:rgba(8,20,31,.4)}
 
 /* hud */
@@ -136,24 +138,22 @@ body.inplay #intro{background:rgba(8,20,31,.4)}
 #tools{position:absolute;right:var(--sr);top:var(--st);display:flex;gap:6px;pointer-events:auto}
 .ib{width:44px;height:44px;border-radius:50%;background:rgba(13,28,42,.34);display:grid;place-items:center}
 .ib svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ib:active{background:rgba(255,255,255,.25)}#moreb svg{stroke-width:3.4}
-body:not(.touch) #moreb,body.trackmode #auto{display:none}body.touch #tools:not(.open) :is(#auto:not(.lit),#radio,#reset){display:none}body.touch #tools.stuck #reset{display:grid;background:var(--road);color:var(--navy)}#moreb[aria-expanded=true]{background:rgba(255,255,255,.24)}
+body:not(.touch) #moreb{display:none}body.touch #tools:not(.open) :is(#auto:not(.lit),#radio,#reset){display:none}body.touch #tools.stuck #reset{display:grid;background:var(--road);color:var(--navy)}#moreb[aria-expanded=true]{background:rgba(255,255,255,.24)}
 #auto.lit{background:var(--road);color:var(--navy)}#radio.lit{color:var(--road)}
 /* the speed limit hangs on the edge of the small map */
-#jlim{position:absolute;display:grid;place-items:center;width:42px;height:42px;left:calc(var(--sl) + 140px);bottom:calc(var(--sb) + 2px);border-radius:50%;background:#fff;border:5px solid #c8202a;color:#111;font-weight:800;font-size:16px;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}#jlim:empty,body.trackmode #jlim,body.trackmode #jfuel{display:none}#jlim.over{background:#ffd0cd;box-shadow:0 0 0 3px rgba(255,60,60,.65)}
+#jlim{position:absolute;display:grid;place-items:center;width:42px;height:42px;left:calc(var(--sl) + 140px);bottom:calc(var(--sb) + 2px);border-radius:50%;background:#fff;border:5px solid #c8202a;color:#111;font-weight:800;font-size:16px;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}#jlim:empty{display:none}#jlim.over{background:#ffd0cd;box-shadow:0 0 0 3px rgba(255,60,60,.65)}
 #jlim.free{color:transparent;border:1.5px solid #9aa0a6;background:linear-gradient(135deg,transparent 39%,#111 39% 42.500%,transparent 42.500% 46.500%,#111 46.500% 50%,transparent 50% 54%,#111 54% 57.500%,transparent 57.500%),#fff}
 #jfuel{position:absolute;left:calc(var(--sl) + 192px);bottom:calc(var(--sb) + 8px);width:62px;height:5px;border-radius:3px;background:rgba(255,255,255,.28);overflow:hidden}#jfuel i{display:block;height:100%;background:var(--road)}#jfuel.low i{background:#ff5a4a}#jfuel.fill i{background:#59e08a}
-.now{display:flex;flex-wrap:wrap;gap:4px 26px;margin:-2px 0 14px}.now dt{font-size:13px;font-weight:600;color:var(--ink2)}.now dd{margin:0;font-weight:800;font-size:16px;font-variant-numeric:tabular-nums}body.trackmode .now .onroad{display:none}
+.now{display:flex;flex-wrap:wrap;gap:4px 26px;margin:-2px 0 14px}.now dt{font-size:13px;font-weight:600;color:var(--ink2)}.now dd{margin:0;font-weight:800;font-size:16px;font-variant-numeric:tabular-nums}
 #sos{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);padding:17px 24px;font-weight:800;font-size:17px;background:var(--road);color:var(--navy);border-color:var(--navy);pointer-events:auto}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9}#flash.go{animation:fl .5s ease-out}@keyframes fl{0%{opacity:.95}100%{opacity:0}}
 #fps{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);font-size:12px;opacity:.8;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000;white-space:nowrap}
 #tach{position:absolute;right:var(--sr);bottom:var(--sb);width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,rgba(13,28,42,.78) 55%,rgba(13,28,42,.36) 72%,transparent 73%)}
 #map{position:absolute;left:var(--sl);bottom:var(--sb);width:180px;height:180px;padding:0;border-radius:50%}
-body.trackmode #map{width:150px;height:150px;border-radius:10px}
-#lap{display:none;position:absolute;left:var(--sl);top:calc(var(--st) + 66px);padding:8px 13px;font-weight:700;font-size:15px;white-space:pre;line-height:1.35}body.trackmode #lap{display:block}
 #way{display:none;position:absolute;left:var(--sl);top:var(--st);max-width:230px;line-height:1.28;text-shadow:var(--tsh);font-variant-numeric:tabular-nums}#way b,#way span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#way b{font-weight:800;font-size:15px}#way span{font-weight:600;font-size:13px;opacity:.88}#way span:empty,#way span[hidden]{display:none}#way #jjob{color:var(--gold);opacity:1}#way #jjob.low{color:#ffa092}body.routemode #way{display:block}
 #nav{display:none;position:absolute;left:var(--sl);top:var(--st);padding:4px 12px 4px 5px;align-items:center;gap:8px;min-height:36px;max-width:240px;background:rgba(13,28,42,.42);border:0}body.offroute.routemode #way{display:none}body.offroute.routemode #nav{display:flex}#navarrow{width:28px;height:28px;flex:none;fill:var(--road)}#nav b{display:block;font-weight:800;font-size:14.5px;line-height:1.2}#navname{display:block;font-size:12.5px;line-height:1.2;opacity:.88}
 #board{position:absolute;left:var(--sl);top:calc(var(--st) + 76px);min-width:150px;max-width:210px;padding:6px 10px;font-size:13px;display:grid;gap:2px}
-.brow{display:flex;justify-content:space-between;gap:10px}.brow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brow b{font-variant-numeric:tabular-nums}.brow.me{color:var(--gold)}.brow.away{opacity:.5}
+.brow{display:grid;grid-template-columns:8px minmax(0,1fr) auto auto;align-items:center;gap:7px}.brow i{width:8px;height:8px;border-radius:50%}.brow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brow b,.brow small{font-variant-numeric:tabular-nums}.brow small{font-size:.88em;opacity:.8}.brow.me{color:var(--gold)}.brow.away{opacity:.5}
 
 /* touch controls: sizes follow the "button size" setting */
 #pad{display:none}body.touch #pad{display:block}
@@ -164,6 +164,7 @@ body.trackmode #map{width:150px;height:150px;border-radius:10px}
 #bg{right:calc(var(--sr) + 4px);bottom:calc(var(--sb) + 6px);width:calc(108px*var(--bs));height:calc(108px*var(--bs));background:rgba(255,194,28,.16);border-color:rgba(255,205,70,.75)}#bg.on{background:rgba(255,194,28,.62)}
 #bb{right:calc(var(--sr) + 4px + 120px*var(--bs));bottom:calc(var(--sb) + 4px);width:calc(82px*var(--bs));height:calc(82px*var(--bs))}
 #bh{right:calc(var(--sr) + 4px + 20px*var(--bs));bottom:calc(var(--sb) + 6px + 118px*var(--bs));width:calc(78px*var(--bs));height:calc(78px*var(--bs));font-size:calc(13px*var(--bs))}
+#bf{left:calc(var(--sl) + 4px + 18px*var(--bs));bottom:calc(var(--sb) + 6px + 108px*var(--bs));width:calc(62px*var(--bs));height:calc(62px*var(--bs))}#bf svg{width:56%;height:56%;fill:none;stroke:rgba(255,255,255,.88);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#bf.on{background:rgba(120,180,255,.5);border-color:#cfe4ff}body.slide #bf{bottom:calc(var(--sb) + 6px + 122px*var(--bs))}
 .gb{display:none;width:calc(58px*var(--bs));height:calc(58px*var(--bs));font-size:26px}body.manual .gb{display:grid}
 #gu{right:calc(var(--sr) + 4px + 116px*var(--bs));bottom:calc(var(--sb) + 6px + 146px*var(--bs))}#gd{right:calc(var(--sr) + 4px + 128px*var(--bs) + 58px*var(--bs));bottom:calc(var(--sb) + 6px + 100px*var(--bs))}
 #sw{position:absolute;left:var(--sl);bottom:var(--sb);width:min(calc(250px*var(--bs)),calc(50vw - 84px));height:calc(120px*var(--bs));pointer-events:auto;touch-action:none;display:none}
@@ -177,8 +178,8 @@ body.touch #jlim{bottom:auto;left:calc(var(--sl) + 68px);top:calc(var(--st) + 62
 body.touch #jfuel{bottom:auto;left:calc(var(--sl) + 15px);top:calc(var(--st) + 100px)}
 body.touch #way,body.touch #nav{left:calc(var(--sl) + 106px);top:calc(var(--st) + 2px)}body.touch #way{max-width:min(210px,25vw)}
 @media (orientation:portrait){#msgs{top:calc(var(--st) + 104px)}#sos{top:52%!important;z-index:6;width:max-content;max-width:86vw}body.touch #way,body.touch #nav{top:calc(var(--st) + 50px);max-width:56vw}}
-body.touch #lap{left:calc(var(--sl) + 104px);top:var(--st);background:none;border:0;padding:2px 0;text-shadow:var(--tsh)}
-body.touch #board{left:calc(var(--sl) + 116px);max-width:170px;font-size:12px}
+
+body.touch #board{left:calc(var(--sl) + 116px);max-width:170px;font-size:12px}@media (orientation:portrait){body.touch #board{left:var(--sl);top:calc(var(--st) + 122px)}}
 body.touch #fps{bottom:auto;top:2px}
 /* on foot */
 #out{position:absolute;left:50%;bottom:calc(var(--sb) + 62px);transform:translateX(-50%);padding:14px 22px;font-weight:800;font-size:17px;pointer-events:auto;white-space:nowrap}
@@ -203,7 +204,7 @@ body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:no
 /* phone on its side */
 @media (max-height:520px) and (orientation:landscape){
   :root{--rail:84px;--pane:min(410px,calc(58vw - 84px))}
-  #tabs{padding:8px 6px;gap:2px;justify-content:space-between}#tabs button{min-height:min(56px,calc((100dvh - 26px)/6));font-size:12.5px;gap:3px}body.inplay #tabs{justify-content:flex-start}
+  #tabs{padding:8px 6px;gap:2px;justify-content:space-between}#tabs button{min-height:min(56px,calc((100dvh - 26px)/5));font-size:12.5px;gap:3px}body.inplay #tabs{justify-content:flex-start}
   #panes{padding:14px 18px 22px}.ideas{margin-inline:-18px;padding-inline:18px}#panes h1{font-size:21px;margin-bottom:11px}.sec{margin-bottom:20px}.place{min-height:70px;font-size:14.5px}
   .go{flex-direction:column;align-items:flex-end;gap:10px}.go .sum b{font-size:20px}.go .sum span{font-size:13.5px}#start{min-height:60px;padding:0 32px;font-size:22px}#brand{width:176px;padding:10px 12px}
   .opt{padding:7px 10px}.line .opt{padding:6px 10px;font-size:14px}
@@ -227,7 +228,7 @@ body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:no
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./ads.js":"./ads.js?v=7f273782","./album.js":"./album.js?v=434db4b0","./atmos.js":"./atmos.js?v=e6609581","./bake.js":"./bake.js?v=d539c8b6","./brand.js":"./brand.js?v=4c5668e6","./canyon.js":"./canyon.js?v=6ba52a90","./cars.js":"./cars.js?v=ff993362","./city.js":"./city.js?v=0f7de995","./cockpit.js":"./cockpit.js?v=cb3dc524","./country.js":"./country.js?v=a6135556","./crossings.js":"./crossings.js?v=df78bef9","./facade.js":"./facade.js?v=898369ae","./farland.js":"./farland.js?v=dfc51b24","./flora.js":"./flora.js?v=f6b5f300","./fx.js":"./fx.js?v=f5cb6a53","./game.js":"./game.js?v=37e91dc1","./glb.js":"./glb.js?v=64d17a0e","./ground.js":"./ground.js?v=342290cc","./hairpin.js":"./hairpin.js?v=ff5ca8a8","./highway.js":"./highway.js?v=75093923","./houses.js":"./houses.js?v=c8076e2c","./journey.js":"./journey.js?v=5c032519","./junction.js":"./junction.js?v=d3c27b29","./landmarks.js":"./landmarks.js?v=384d3628","./life.js":"./life.js?v=5f6f8d54","./limits.js":"./limits.js?v=ec7184ee","./look.js":"./look.js?v=7f48b075","./mods.js":"./mods.js?v=154a6d0a","./mvt.js":"./mvt.js?v=b3eebe84","./net.js":"./net.js?v=f5ff8b19","./openmap.js":"./openmap.js?v=36bf2710","./parquet.js":"./parquet.js?v=156407d5","./peel.js":"./peel.js?v=c9a67ceb","./physics.js":"./physics.js?v=0025982d","./pickmap.js":"./pickmap.js?v=1eac11fd","./quick.js":"./quick.js?v=d4e0c0d5","./radio.js":"./radio.js?v=aac2a8b9","./real.js":"./real.js?v=16e99840","./roofs.js":"./roofs.js?v=bd06d1f1","./route-data.js":"./route-data.js?v=a7b5292d","./route.js":"./route.js?v=c0c02ea7","./routemap.js":"./routemap.js?v=0961fcd3","./routeside.js":"./routeside.js?v=2efbee10","./scenery.js":"./scenery.js?v=421521d5","./scenic.js":"./scenic.js?v=6512e1eb","./sideroads.js":"./sideroads.js?v=82092daa","./signs.js":"./signs.js?v=88a6b734","./station.js":"./station.js?v=262c94cb","./styles.js":"./styles.js?v=c019e73f","./synth.js":"./synth.js?v=11c7bfbf","./towns.js":"./towns.js?v=a1cdffe1","./track.js":"./track.js?v=0a6c5ad8","./trafficcars.js":"./trafficcars.js?v=64122cf9","./trip.js":"./trip.js?v=60a79849","./trystero.js":"./trystero.js?v=4878226c","./tuner.js":"./tuner.js?v=da0d4011","./urban.js":"./urban.js?v=4613f794","./vehicles.js":"./vehicles.js?v=2b6010a4","./views.js":"./views.js?v=b8821893","./walk.js":"./walk.js?v=ee10bb64","./wonders.js":"./wonders.js?v=c9696e19","./world.js":"./world.js?v=97027902","./yard.js":"./yard.js?v=92394b73"}}
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./ads.js":"./ads.js?v=7f273782","./album.js":"./album.js?v=434db4b0","./atmos.js":"./atmos.js?v=0e162ecf","./bake.js":"./bake.js?v=d539c8b6","./brand.js":"./brand.js?v=4c5668e6","./canyon.js":"./canyon.js?v=28805fd5","./cars.js":"./cars.js?v=ff993362","./city.js":"./city.js?v=c12d00c2","./cockpit.js":"./cockpit.js?v=cb3dc524","./country.js":"./country.js?v=a6135556","./crew.js":"./crew.js?v=6b0ef5b5","./crossings.js":"./crossings.js?v=d2d8b889","./facade.js":"./facade.js?v=898369ae","./farland.js":"./farland.js?v=dfc51b24","./flora.js":"./flora.js?v=f6b5f300","./fx.js":"./fx.js?v=f5cb6a53","./game.js":"./game.js?v=73a2c7b0","./geo.js":"./geo.js?v=f4ae485d","./glb.js":"./glb.js?v=64d17a0e","./ground.js":"./ground.js?v=342290cc","./guide.js":"./guide.js?v=ffef2f82","./guidesigns.js":"./guidesigns.js?v=5ea83b41","./hairpin.js":"./hairpin.js?v=ff5ca8a8","./highway.js":"./highway.js?v=75093923","./houses.js":"./houses.js?v=c8076e2c","./journey.js":"./journey.js?v=5c032519","./junction.js":"./junction.js?v=d3c27b29","./landmarks.js":"./landmarks.js?v=384d3628","./life.js":"./life.js?v=5f6f8d54","./limits.js":"./limits.js?v=ec7184ee","./look.js":"./look.js?v=7f48b075","./mods.js":"./mods.js?v=154a6d0a","./mvt.js":"./mvt.js?v=176899a1","./net.js":"./net.js?v=95eb48d5","./online.js":"./online.js?v=e08a29d3","./openmap.js":"./openmap.js?v=55ca0c50","./openwork.js":"./openwork.js?v=8847c475","./parquet.js":"./parquet.js?v=156407d5","./peel.js":"./peel.js?v=c9a67ceb","./physics.js":"./physics.js?v=0025982d","./pickmap.js":"./pickmap.js?v=1eac11fd","./quick.js":"./quick.js?v=d4e0c0d5","./radio.js":"./radio.js?v=aac2a8b9","./real.js":"./real.js?v=16e99840","./recipe.js":"./recipe.js?v=045b8ccd","./roads.js":"./roads.js?v=2a3b759b","./roadtraffic.js":"./roadtraffic.js?v=bb65d43f","./roam.js":"./roam.js?v=ea780c8b","./roamcity.js":"./roamcity.js?v=e48d3229","./roamopen.js":"./roamopen.js?v=b91d8100","./roamsignals.js":"./roamsignals.js?v=b5797c24","./roamtraffic.js":"./roamtraffic.js?v=9abe24ad","./roamtrip.js":"./roamtrip.js?v=2394901e","./roofs.js":"./roofs.js?v=bd06d1f1","./route-data.js":"./route-data.js?v=9f44729e","./route.js":"./route.js?v=5915cb64","./routemap.js":"./routemap.js?v=0961fcd3","./routeside.js":"./routeside.js?v=2efbee10","./scenery.js":"./scenery.js?v=421521d5","./scenic.js":"./scenic.js?v=6512e1eb","./share.js":"./share.js?v=f80503a5","./sideroads.js":"./sideroads.js?v=d0a34c64","./signs.js":"./signs.js?v=88a6b734","./station.js":"./station.js?v=262c94cb","./styles.js":"./styles.js?v=c019e73f","./synth.js":"./synth.js?v=11c7bfbf","./towns.js":"./towns.js?v=a1cdffe1","./trafficcars.js":"./trafficcars.js?v=64122cf9","./trip.js":"./trip.js?v=a842295e","./trystero.js":"./trystero.js?v=4878226c","./tuner.js":"./tuner.js?v=da0d4011","./urban.js":"./urban.js?v=4613f794","./vehicles.js":"./vehicles.js?v=2b6010a4","./views.js":"./views.js?v=b8821893","./walk.js":"./walk.js?v=ee10bb64","./wonders.js":"./wonders.js?v=c9696e19","./world.js":"./world.js?v=d99f42c1","./yard.js":"./yard.js?v=92394b73"}}
 </script>
 </head>
 <body>
@@ -243,17 +244,17 @@ body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:no
 <div id="intro" hidden>
   <div class="menu">
     <nav id="tabs" role="tablist">
-      <button role="tab" data-tab="pause" class="playonly"><svg class="i" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>Paused</button>
+      <button role="tab" data-tab="pause" class="playonly"><svg class="i" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg><span id="ptab">Paused</span></button>
       <button role="tab" data-tab="drive" class="menuonly"><svg class="i" viewBox="0 0 24 24"><path d="M10 3 4 21M14 3l6 18M12 4v2.500M12 10.500v3M12 17.500V21"/></svg>Drive</button>
-      <button role="tab" data-tab="garage" class="menuonly"><svg class="i" viewBox="0 0 24 24"><path d="M3 16v-3.500l3-1.5 2.5-4h7l2.5 4 3 1.500V16M3 16h2M9.5 16h5M19 16h2M6 11h12"/><circle cx="7.2" cy="16.5" r="2.2"/><circle cx="16.8" cy="16.5" r="2.2"/></svg>Garage</button>
+      <button role="tab" data-tab="garage" class="menuonly roomtoo"><svg class="i" viewBox="0 0 24 24"><path d="M3 16v-3.500l3-1.5 2.5-4h7l2.5 4 3 1.500V16M3 16h2M9.5 16h5M19 16h2M6 11h12"/><circle cx="7.2" cy="16.5" r="2.2"/><circle cx="16.8" cy="16.5" r="2.2"/></svg>Garage</button>
       <button role="tab" data-tab="book"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6"/></svg>Logbook</button>
-      <button role="tab" data-tab="online" class="menuonly"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6M16 5.300a3.5 3.5 0 0 1 0 6.400M18 14.500c2 .8 3.2 2.6 3.5 5.5"/></svg>Online</button>
+      <button role="tab" data-tab="online"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6M16 5.300a3.5 3.5 0 0 1 0 6.400M18 14.500c2 .8 3.2 2.6 3.5 5.5"/></svg>Online</button>
       <button role="tab" data-tab="settings"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.8"/><circle cx="8" cy="17" r="2.8"/></svg>Settings</button>
       <button role="tab" data-tab="help"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.500A2.7 2.7 0 1 1 12 12.600v1.200M12 17v.1"/></svg>Help</button>
     </nav>
     <div id="panes">
       <section data-pane="pause">
-        <h1>Paused</h1>
+        <h1 id="ptitle">Paused</h1>
         <dl class="now"><div><dt>Points</dt><dd id="total">0</dd></div><div><dt>Best drift</dt><dd id="best">0</dd></div><div class="onroad"><dt>Wallet</dt><dd id="jcash"></dd></div><div class="onroad"><dt>Time and weather</dt><dd id="jinfo"></dd></div></dl>
         <div class="pbtns">
           <button class="ghost" id="reset2">Back on the road<small>If the car is stuck</small></button>
@@ -262,7 +263,7 @@ body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:no
           <button class="ghost" id="full" hidden>Full screen<small></small></button>
           <p class="why" id="fullwhy" hidden>In this browser, tap Share (in newer Safari it is behind the three dots) and choose Add to Home Screen. Then start Driveatlas from your Home Screen: it opens without the bars of the browser. It keeps its own settings there, so pick your car once more.</p>
           <button class="ghost" id="restart">Start over<small>From where you set off</small></button>
-          <button class="ghost" id="garage">Main menu<small>Change car or place</small></button>
+          <button class="ghost" id="garage">Main menu<small id="gsub">Change car or place</small></button>
         </div>
         <div class="rmap" hidden><canvas id="rmapP" role="img" aria-label="Map of the route"></canvas><div class="rkey"><span><i style="background:#0d7a45"></i>Toll</span><span><i style="background:#1c5fc4"></i>Rest area</span><span><i style="background:#d9731a"></i>Fuel</span><span><i style="background:#7b4a22"></i>Viewpoint</span></div></div>
       </section>
@@ -271,9 +272,16 @@ body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:no
         <h1>Where do you want to drive?</h1>
         <div class="sec"><div class="places">
           <button class="place" data-l="route"><svg class="i" viewBox="0 0 24 24"><circle cx="5.5" cy="18.5" r="2.5"/><path d="M8 18.500h7.500a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H13M18.5 9s3-2.7 3-5a3 3 0 0 0-6 0c0 2.3 3 5 3 5z"/></svg>Real route</button>
+          <button class="place" data-l="roam"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.500 8.500 13.600 13.600 8.500 15.500 10.400 10.400z"/></svg>Free roam</button>
           <button class="place" data-l="canyon"><svg class="i" viewBox="0 0 24 24"><path d="M2 14l5-7 4 5 3-4 8 9M9 21c0-3 6-2.5 6-5s-3-2-3-3.5"/></svg>Free drive</button>
-          <button class="place" data-l="track"><svg class="i" viewBox="0 0 24 24"><path d="M7 5h8a5 5 0 0 1 2 9.500c-2 .8-2 1.5-2.5 3S13 19.5 11 19.500H7A4.5 4.5 0 0 1 4 12c1.5-1.2.5-2 0-3.500A2.7 2.7 0 0 1 7 5zM10 3v4"/></svg>Harbour circuit</button>
         </div><p class="why" id="placewhy"></p>
+          <div id="roam" class="route" hidden>
+            <button id="scont" class="ghost" hidden></button>
+            <div class="rbox one"><div class="rin"><input id="sfrom" placeholder="Start" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Start"><button class="rpin" id="sfromm" aria-label="Pick the start on the map"><svg class="i"><use href="#i-pin"/></svg>Map</button><div id="sfroml" class="rlist" hidden></div></div></div>
+            <p id="smsg" class="why" aria-live="polite"></p>
+            <div class="ideas" id="sideas"></div>
+            <p class="attr">Map data © OpenStreetMap contributors. All sources are listed in Help.</p>
+          </div>
           <div id="route" class="route" hidden>
             <button id="rcont" class="ghost" hidden></button>
             <div class="rbox"><div class="rin"><input id="rfrom" placeholder="From" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="From"><button class="rpin" id="rfromm" aria-label="Pick the start on the map"><svg class="i"><use href="#i-pin"/></svg>Map</button><div id="rfroml" class="rlist" hidden></div></div>
@@ -308,6 +316,7 @@ body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:no
         <div class="line"><span>Spoken directions<small>Tolls, rest areas, speed cameras, sharp bends and towns</small></span><button class="tog" role="switch" id="voiceBtn" aria-label="Spoken directions"></button></div>
         <div class="line"><span>Fuel<small>The tank empties on a route. Stop next to a pump to fill it</small></span><button class="tog" role="switch" id="fuelBtn" aria-label="Fuel"></button></div>
         <div class="line"><span>Motion blur<small>The edges streak at speed, with graphics on High</small></span><button class="tog" role="switch" id="blurBtn" aria-label="Motion blur"></button></div>
+        <div class="line"><span>Traffic<small id="trafwhy"></small></span><input type="range" id="traf" min="0" max="6" step="1" aria-label="Traffic"></div>
         <div class="line stack"><span>Graphics<small id="qwhy"></small></span><div class="seg" id="qRow"></div></div>
         <div class="line mob"><span>Steering<small>With Slide, the car turns as far as you push</small></span><div class="seg" id="steerRow"></div></div>
         <div class="line mob"><span>Button size</span><div class="seg" id="sizeRow"></div></div>
@@ -320,15 +329,31 @@ body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:no
         <div class="line"><span>Advert counter<small id="adsmsg"></small></span><button class="ghost" id="adsZero" style="flex:none">Reset</button></div>
         <div class="line"><span>Show frame rate</span><button class="tog" role="switch" id="fpsBtn" aria-label="Show frame rate"></button></div>
       </section>
-      <section data-pane="online"><h1>Play with friends</h1><div id="online" class="online">
-        <div class="onrow"><input id="nick" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Your name"><button id="create" class="ghost">Host a game</button></div>
-        <div id="ingame" class="ingame" hidden><span id="ingtxt"></span><button id="leave" class="ghost">Leave game</button></div>
-        <div id="games" class="games"></div><p id="onmsg" class="onmsg" aria-live="polite"></p><div class="onhead"><span id="onstat">connecting…</span></div>
+      <section data-pane="online"><h1>Drive with friends</h1><div class="online">
+        <label class="oname"><span>Your name</span><input id="nick" maxlength="16" autocomplete="nickname" enterkeyhint="done"></label>
+        <p id="onmsg" class="onmsg" aria-live="polite"></p>
+        <div id="oinv" class="obox" hidden><p id="oinvt"></p><div class="obtns"><button id="ojoin" class="solid">Join</button><button id="onot" class="ghost">Not now</button></div></div>
+        <div id="oroom" hidden>
+          <div class="onhead"><h2>In this server</h2><span id="ocount"></span></div><p class="why" id="oplace"></p><div id="omates" class="games"></div>
+          <div class="obtns"><button id="oshare" class="solid">Invite friends<small>Send the link</small></button><button id="leave" class="ghost">Leave<small>You keep driving alone</small></button></div><input id="olink" class="olink" readonly hidden aria-label="Link to this server">
+          <div class="sec"><h2>Who can join</h2><div class="seg" id="oopen"></div><p class="why" id="oopenwhy"></p></div>
+          <div class="sec"><div id="oworld"><h2>Traffic</h2><div class="seg" id="otraf"></div><h2>Time of day</h2><div class="seg" id="otod"></div><h2>Weather</h2><div class="seg" id="owx"></div></div><p class="why" id="oworldwhy"></p></div>
+        </div>
+        <div id="opaste" class="oname" hidden><input id="ocode" placeholder="Paste an invite link" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Invite link"><button id="ogo" class="solid">Join</button></div>
+        <div id="olist"><div class="onhead"><h2>Open servers</h2><span id="onstat"></span></div><div id="games" class="games"></div></div>
+        <div id="onew">
+          <h2>Open a server</h2><div class="seg" id="okind"></div><div id="owhere"></div><p class="why" id="ohere"></p>
+          <div class="seg" id="onopen"></div><p class="why" id="onopenwhy"></p><button id="create" class="solid">Open server</button>
+        </div>
+        <p class="attr">A server runs on the players' own phones. When the host leaves, the best placed player takes over and the drive goes on. Your phone connects directly to the others, so their devices can see your internet address. Playing online uses mobile data.</p>
       </div></section>
       <section data-pane="help" class="help">
         <h1>Help</h1>
-        <dl class="keys desk"><dt>W or ↑</dt><dd>Gas</dd><dt>S or ↓</dt><dd>Brake, and reverse when stopped</dd><dt>A D or ← →</dt><dd>Steer</dd><dt>Space</dt><dd>Handbrake</dd><dt>E, Q</dt><dd>Gear up, gear down</dd><dt>C</dt><dd>Camera</dd><dt>R</dt><dd>Back on the road</dd><dt>L, M, G</dt><dd>Headlights, sound, gearbox</dd><dt>Esc</dt><dd>Pause</dd></dl>
-        <dl class="keys mob"><dt>Left thumb</dt><dd>Steer</dd><dt>Right thumb</dt><dd>Gas, brake, handbrake</dd><dt>Top right</dt><dd>Camera and pause. The three dots hold autopilot, radio and back on the road</dd></dl>
+        <dl class="keys desk"><dt>W or ↑</dt><dd>Gas</dd><dt>S or ↓</dt><dd>Brake, and reverse when stopped</dd><dt>A D or ← →</dt><dd>Steer</dd><dt>Space</dt><dd>Handbrake</dd><dt>E, Q</dt><dd>Gear up, gear down</dd><dt>C</dt><dd>Camera</dd><dt>R</dt><dd>Back on the road</dd><dt>H</dt><dd>Flash the headlights: hold for longer</dd><dt>L, M, G</dt><dd>Headlights, sound, gearbox</dd><dt>Esc</dt><dd>Pause</dd></dl>
+        <dl class="keys mob"><dt>Left thumb</dt><dd>Steer. The lamp above flashes the headlights, and a slow car in the passing lane ahead moves over</dd><dt>Right thumb</dt><dd>Gas, brake, handbrake</dd><dt>Top right</dt><dd>Camera and pause. The three dots hold autopilot, radio and back on the road</dd></dl>
+        <details><summary>Free roam</summary><p>Type a place or pick it on the map, and drive wherever you like from there. The map loads around the car as you go, so you need a connection. If it is slow, the haze comes closer until the next piece is there. Houses, water and the sides of bridges and tunnels are the only things that stop you.</p></details>
+        <details><summary>Driving with friends</summary><p>Open the Online page and open a server, or join one from the list. "Open to everyone" puts yours in the list. "Friends only" lets in whoever has your link: tap Invite friends to send it. Up to 8 can play.</p><p>It works on a real route and in free roam. Everybody sees the same roads, lights and cars, so you can weave through the same traffic. "Go to" puts you behind a friend. The host sets the traffic, the time and the weather. If the host leaves, the best placed player takes over and the drive goes on. The menu does not stop the game while you are in a server.</p><p>If you cannot reach each other, the mobile network is often the reason. Try Wi-Fi.</p></details>
+        <details><summary>How much traffic?</summary><p>Settings has a Traffic slider, from an empty road to rush hour. The further to the right, the closer the cars drive, and the tighter the gaps to weave through. In free roam they stop at red lights, give way at junctions and turn off where the map lets them. More cars ask more of the phone.</p></details>
         <details open><summary>Driving a real route</summary><p>Type two places, or tap Map and slide the map until the pin sits on the road you want. The game fetches the real road between them, with its bends, hills, towns and signs. The side of a motorway you pin is the side you set off from.</p><p>You can leave the route and turn into any street. The yellow arrow shows the way back. Arriving does not end the drive.</p></details>
         <details><summary>Money, fuel and jobs</summary><p>Driving a route earns credits and uses fuel. Stop next to a pump to fill up. Speed cameras fine you if you are over the limit and reward you if you are not. A job is paid when you arrive. Places you pass and badges you earn go into the logbook.</p></details>
         <details><summary>Radio and your own music</summary><p>The note button, behind the three dots, lists the 10 most played stations of the country your route runs through. Cross a border and the radio changes with it. To stay with one country, choose it in Settings.</p><p>For your own music, open Spotify or YouTube Music from the list, start a song and come back. If it stops, check that "Music on this phone" is selected.</p></details>
@@ -350,7 +375,6 @@ body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:no
 <div id="hud" hidden>
   <div id="foot" hidden><div id="fpad"></div><div id="joy"><i></i></div><button id="fact" hidden></button><button id="fcar">Back to the car</button><button id="fcam" aria-label="Take a photo"><svg class="i" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div>
   <button id="out" class="panel" hidden>Get out</button>
-  <div id="lap" class="panel"></div>
   <div id="way"><b id="waytop"></b><span id="waysub"></span><span id="jjob" hidden></span></div>
   <div id="nav" class="panel"><svg id="navarrow" viewBox="0 0 24 24"><path d="M12 2l8 18-8-4.500L4 20z"/></svg><div><b id="navtop"></b><span id="navname"></span></div></div>
   <div id="drift"><div id="dpts">0</div><div class="meta"><span id="dmult">×1</span><span id="dang">0°</span></div></div>
@@ -370,6 +394,7 @@ body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:no
     <div class="btn" id="bg" data-k="gas">Gas</div>
     <div class="btn" id="bb" data-k="brake">Brake</div>
     <div class="btn" id="bh" data-k="hand">Hand-<br>brake</div>
+    <div class="btn" id="bf" aria-label="Flash the headlights"><svg viewBox="0 0 24 24"><path d="M13 5h1.500a7 7 0 0 1 0 14H13c1.300-2 2-4.300 2-7s-.7-5-2-7z"/><path d="M10.500 7H3M11.500 10.400H3M11.500 13.700H3M10.500 17H3"/></svg></div>
     <div class="btn gb" id="gu" aria-label="Gear up">+</div>
     <div class="btn gb" id="gd" aria-label="Gear down">−</div>
   </div>
@@ -393,6 +418,6 @@ body.glass #photo::before{content:"";position:absolute;inset:0;pointer-events:no
 <div id="shot" hidden><img id="shotimg" alt=""><p id="shotcap"></p><div class="row"><button class="ghost" id="sprev">Previous</button><button class="ghost" id="snext">Next</button><button id="sshare">Share</button><button class="ghost" id="sdel">Delete</button><button class="ghost" id="sclose">Close</button></div></div>
 <div id="photo" hidden><button class="ghost" id="pshare" hidden><img id="pthumb" alt="">Share</button><div class="pbar"><div class="seg" id="plook"><button class="opt sel" data-v="0">Natural</button><button class="opt" data-v="1">Warm</button><button class="opt" data-v="2">Black and white</button><button class="opt" data-v="3">Film</button><button class="opt" data-v="4">Vivid</button></div><label>Zoom<input type="range" id="pfov" min="14" max="75" value="45"></label><div class="pgo"><button class="ghost" id="pself" hidden>Selfie</button><button class="ghost" id="pclose">Close</button><button id="pshot">Take photo</button></div></div></div>
 
-<script type="module" src="./game.js?v=37e91dc1"></script>
+<script type="module" src="./game.js?v=73a2c7b0"></script>
 </body>
 </html>

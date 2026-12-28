@@ -36,3 +36,13 @@ export function readTile(buf, want) {
   });
   return out;
 }
+// The same, one feature at a time, for whoever has to stop now and then (squares.js): { name, extent, type, props, rings }
+export function* walkTile(buf, want) {
+  const root = new PB(new Uint8Array(buf));
+  while (root.p < root.e) {
+    const t = root.num(); if (Math.floor(t / 8) !== 3) { root.skip(t & 7); continue; } const L = root.sub(), keys = [], vals = [], feats = []; let name = '', extent = 4096;
+    L.each((k) => { if (k === 1) name = L.str(); else if (k === 2) feats.push(L.sub()); else if (k === 3) keys.push(L.str()); else if (k === 4) vals.push(value(L.sub())); else if (k === 5) extent = L.num(); else return false; });
+    if (!want.includes(name)) continue;
+    for (const p of feats) { let type = 0, tags = [], geo = []; p.each((k) => { if (k === 2) tags = p.sub().all(); else if (k === 3) type = p.num(); else if (k === 4) geo = p.sub().all(); else return false; }); const props = {}; for (let i = 0; i < tags.length; i += 2) props[keys[tags[i]]] = vals[tags[i + 1]]; yield { name, extent, type, props, rings: rings(geo) }; }
+  }
+}
