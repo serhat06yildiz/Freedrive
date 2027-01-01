@@ -45,7 +45,7 @@ export function styleOf(cc, lon, lat, alt, region) {
 // One entry for each way of building. wall: [plaster, the colour that goes with it]; kinds: which fronts (facade.js) small houses and blocks of flats have,
 // with their shares; low: the front of the ground floor, where that differs; roof: up to how many storeys it is a pitched one, how steep (rise over run), how
 // far the eaves reach out (metres), share of gables, colours (they go over red tile); on: what stands on the roofs, as shares; timber: colours of wooden walls
-const W1 = [0.95, 0.94, 0.9], CLAY = [1, 1, 1], DARK = [0.23, 0.78, 1.95], BROWN = [0.44, 0.76, 1.2], GREY = [0.5, 1.7, 4.3], SLATE = [0.15, 0.53, 1.5], RED = [1.16, 0.96, 0.9];
+const W1 = [0.95, 0.94, 0.9], CLAY = [1, 1, 1], DARK = [0.25, 0.64, 1.16], BROWN = [0.5, 0.7, 0.84], GREY = [0.52, 1.35, 2.5], SLATE = [0.17, 0.45, 0.92], RED = [1.1, 0.94, 0.9];
 const WOOD = [[0.42, 0.26, 0.15], [0.5, 0.33, 0.2], [0.33, 0.2, 0.12], [0.6, 0.43, 0.27]];
 export const STYLE = {
   alp: { wall: [[W1, WOOD[0]], [[0.96, 0.93, 0.84], WOOD[2]], [[0.95, 0.9, 0.76], WOOD[0]], [[0.93, 0.93, 0.92], WOOD[3]], [[0.94, 0.85, 0.72], WOOD[2]]], timber: WOOD, small: [[9, 0.7], [0, 0.22], [8, 0.08]], flats: [[9, 0.42], [14, 0.16], [0, 0.42]], low: 0.72, roof: { max: 6, run: 0.42, out: 1.15, gable: 0.94, tint: [BROWN, DARK, [0.85, 0.95, 1], GREY, BROWN] }, on: { stack: 0.95, pv: 0.12, dish: 0.12 }, deck: 0.85 },

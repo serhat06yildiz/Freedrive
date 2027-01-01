@@ -1,0 +1,55 @@
+// Shop windows. The glass is clear and mirrors a little of the sky; behind it lies a room five metres deep with shelves, goods or tables at the back,
+// a display close to the pane and lamps under the ceiling. None of it is geometry: the line of sight is followed into the room (as facade.js does for flats).
+// Texture coordinates: along the wall one unit is half a shop (some 3.2 m), whole pairs of units tell one shop from another; upwards 0..1 is 2.6 m.
+import * as THREE from 'three';
+import { detail } from './look.js';
+
+const S = 256;      // four kinds of shop side by side: groceries, clothes, a cafe, a pharmacy; above what stands at the back, below what stands in the window (on nothing)
+function picture() {
+  const c = document.createElement('canvas'); c.width = S * 4; c.height = S * 2; const g = c.getContext('2d'); let q = 733; const r = () => ((q = (q * 16807) % 2147483647) / 2147483647), R = (k, x, y, w, h) => { g.fillStyle = k; g.fillRect(x, y, w, h); }, pick = (L) => L[Math.floor(r() * L.length)], oval = (k, x, y, a, b, t = 0) => { g.fillStyle = k; g.beginPath(); g.ellipse(x, y, a, b, t, 0, 7); g.fill(); };
+  const room = (i, f) => { g.save(); g.beginPath(); g.rect((i % 4) * S, i > 3 ? S : 0, S, S); g.clip(); g.translate((i % 4) * S, i > 3 ? S : 0); f(); g.restore(); };
+  const wall = (a, b) => { const l = g.createLinearGradient(0, 0, 0, S); l.addColorStop(0, a); l.addColorStop(1, b); R(l, 0, 0, S, S); };
+  room(0, () => { wall('#9a9182', '#6f675a'); const C = ['#8d3a2c', '#b98f45', '#59694a', '#3f5570', '#c5b798', '#7d4a63', '#a9a79e', '#96592f']; for (let x = 4; x < S; x += 84) { R('#56493b', x - 4, 52, 84, S - 78); for (let y = 86; y < 232; y += 29) { R('#2b2520', x, y - 25, 76, 25); for (let u = x + 1; u < x + 72;) { const w = 5 + r() * 7, h = 10 + r() * 11, k = pick(C), n = 1 + Math.floor(r() * 3); for (let e = 0; e < n && u < x + 72; e++) { R(k, u, y - h, w - 1, h); R('rgba(255,255,255,.18)', u, y - h * 0.7, w - 1, h * 0.3); u += w; } } R('#8c7c66', x, y, 76, 3); } } });
+  room(1, () => { wall('#c9c2b6', '#9b9285'); for (const [x, w] of [[12, 92], [128, 112]]) { R('#4a4540', x, 74, w, 3); for (let u = x + 4; u < x + w - 8; u += 7 + r() * 3) { const h = 50 + r() * 34, k = pick(['#2d3340', '#6a5a4c', '#8c8579', '#3c2f2f', '#b3a58e', '#56616b', '#713f38', '#1f2124']); R(k, u, 78, 7, h); R('rgba(0,0,0,.28)', u + 5, 78, 2, h); } } for (const x of [40, 160]) { R('#7d6b55', x, 184, 64, 5); R('#5c4f40', x + 4, 188, 56, 44); for (let e = 0; e < 5; e++) R(pick(['#c9c0ae', '#55606c', '#8b5a4a', '#2f3238']), x + 4 + e * 12, 176 - r() * 6, 10, 9); } R('#dfe3e4', 108, 84, 15, 120); R('#98a4a8', 110, 86, 11, 116); });
+  room(2, () => { wall('#7a5b42', '#4b3728'); for (let x = 0; x < S; x += 16) R('rgba(0,0,0,.14)', x, 120, 1.5, 120); R('#2b211a', 20, 62, 120, 42); for (let e = 0; e < 15; e++) { const u = 25 + e * 7.6; R(pick(['#7c4a24', '#3f5b3c', '#b48a4a', '#8d2f26', '#c7bba4']), u, 72 - r() * 5, 5, 20); } R('#8d6a47', 18, 92, 124, 3); R('#3c2c20', 10, 158, 140, 78); R('#a27c52', 6, 152, 148, 7); oval('#2b2f33', 60, 138, 20, 14); R('#a9b0b3', 42, 134, 36, 17); for (const x of [176, 220]) { R('#b6a88f', x, 64, 30, 38); R(pick(['#6d7f74', '#a86f4b', '#5f7080']), x + 3, 67, 24, 32); } for (const x of [172, 216]) { R('#5b4029', x, 182, 34, 4); R('#3a2a1e', x + 15, 186, 4, 48); R('#32251b', x - 5, 168, 4, 64); R('#32251b', x - 5, 198, 14, 4); } });
+  room(3, () => { wall('#dfe3e1', '#b9c0be'); for (let x = 6; x < S; x += 62) { R('#f3f4f2', x, 54, 56, 140); for (let y = 80; y < 194; y += 22) { for (let u = x + 2; u < x + 50;) { const w = 5 + r() * 6, h = 8 + r() * 9; R(pick(['#e9e6de', '#9cc0b0', '#d9a79a', '#8fb0cc', '#f0e9c8', '#c6d3d6', '#5f9480']), u, y - h, w, h); u += w + 1; } R('#aeb7b6', x, y, 56, 2); } } R('#e8ebe9', 30, 168, 190, 66); R('#3f7d64', 30, 168, 190, 6); R('#20262a', 150, 146, 26, 20); });
+  // in the window
+  room(4, () => { for (const x of [14, 62, 150, 200]) { R('#6d5335', x, 196, 42, 44); R('rgba(0,0,0,.35)', x, 211, 42, 2); R('rgba(0,0,0,.35)', x, 226, 42, 2); const k = pick(['#a83a22', '#c98a24', '#5f7f2c', '#c2b04a', '#7d2f4a']); for (let e = 0; e < 22; e++) oval(k, x + 4 + r() * 34, 194 - r() * 8, 4.6, 4.4); for (let e = 0; e < 8; e++) oval('rgba(255,255,255,.25)', x + 4 + r() * 34, 190 - r() * 5, 1.5, 1.2); } });
+  room(5, () => { for (const [x, k, l] of [[34, '#3b4656', '#23262c'], [84, '#a79980', '#5b4636'], [176, '#6e2f33', '#1f2228'], [226, '#c7c1b4', '#39424c']]) { oval('#8b8174', x, 88, 7, 10); R('#8b8174', x - 3, 96, 6, 9); g.fillStyle = k; g.beginPath(); g.moveTo(x - 17, 107); g.lineTo(x + 17, 107); g.lineTo(x + 13, 164); g.lineTo(x - 13, 164); g.fill(); R(k, x - 21, 109, 7, 46); R(k, x + 14, 109, 7, 46); R(l, x - 12, 163, 11, 66); R(l, x + 1, 163, 11, 66); R('rgba(0,0,0,.25)', x + 6, 108, 8, 120); R('#85796a', x - 17, 229, 34, 11); } });
+  room(6, () => { for (const x of [36, 176]) { R('#5d4430', x, 180, 52, 4); R('#2d2520', x + 24, 184, 4, 54); for (const u of [x - 18, x + 58]) { R('#3b2a1d', u, 160, 4, 78); R('#3b2a1d', u > x ? u - 12 : u, 198, 16, 4); R('#3b2a1d', u > x ? u - 12 : u + 12, 200, 3, 38); } R('#e4ddd0', x + 10, 173, 8, 7); R('#e4ddd0', x + 34, 173, 8, 7); } for (let e = 0; e < 26; e++) oval(pick(['#33492c', '#44602f', '#2a3b25']), 118 + (r() - 0.5) * 36, 168 + (r() - 0.5) * 66, 5, 11, r() * 6); R('#6f4a35', 106, 204, 26, 34); });
+  room(7, () => { R('#e6e8e6', 10, 206, 108, 34); for (let e = 0; e < 9; e++) { const h = 14 + r() * 16; R(pick(['#8fb8a4', '#e6d3ca', '#dfe7ea', '#7fa2c0', '#f2efe4']), 15 + e * 11, 206 - h, 8, h); } R('#cfd6d4', 160, 84, 74, 104); R('#5f927b', 160, 84, 74, 26); R('#f4f5f3', 168, 120, 58, 5); R('#f4f5f3', 168, 132, 46, 5); oval('#d9b7a4', 197, 160, 13, 15); });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+
+let M = null;
+export function shopfront() {
+  if (M) return M; const one = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); one.needsUpdate = true;
+  M = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveMap: one, emissiveIntensity: 1 }); detail(M, { macro: 0.05, macroScale: 1 / 9, fine: 0.04, fineScale: 1 / 1.3 }); const prev = M.onBeforeCompile, key = M.customProgramCacheKey(), U = { sT: { value: picture() } };
+  M.onBeforeCompile = (sh, r) => {
+    prev.call(M, sh, r); Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying highp vec2 vSu; varying highp vec3 vSw;').replace('#include <uv_vertex>', '#include <uv_vertex>\n vSu = uv;').replace('#include <fog_vertex>', '#include <fog_vertex>\n vSw = vWPd - cameraPosition;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying highp vec2 vSu; varying highp vec3 vSw; uniform sampler2D sT;
+vec4 shopPic(vec2 q, float k, float low, vec2 gx, vec2 gy){ vec2 s = vec2(.125, .5), a = vec2(fract(q.x * .5), clamp(q.y, .006, .994)); return textureGrad(sT, vec2((k + clamp(a.x, .004, .996)) * .25, (a.y + 1. - low) * .5), gx * s, gy * s); }`).replace('/*surface*/', `
+  float gGl = 0.; vec3 gIn = vec3(0.);
+  { vec2 t = vSu, gx = dFdx(t), gy = dFdy(t); vec3 wx = dFdx(vSw), wy = dFdy(vSw); float id = floor(t.x), f = t.x - id, sp = floor(id * .5 + .01), od = id - sp * 2., h = fract(sin(sp * 12.9898 + 4.1) * 43758.5453), h2 = fract(h * 57.31), h3 = fract(h * 311.7), kd = floor(h * 3.999), px = max(fwidth(t.x), .002), py = max(fwidth(t.y), .002), gd = length(vSw);
+    vec3 fr = h2 < .4 ? vec3(.028, .03, .033) : h2 < .62 ? vec3(.33, .34, .345) : h2 < .8 ? vec3(.085, .045, .025) : vec3(.02, .05, .042), foot = h3 < .5 ? vec3(.16, .15, .14) : fr * 1.3;
+    float door = step(.5, od) * step(.54, f) * step(f, .88), e = min(f, 1. - f), m = 1. - smoothstep(.016, .016 + px, e); m = max(m, 1. - smoothstep(.014, .014 + py, 1. - t.y)); m = max(m, 1. - smoothstep(.01, .01 + py, abs(t.y - .83)));
+    float dm = min(abs(f - .54), abs(f - .88)); m = max(m, step(.5, od) * (1. - smoothstep(.016, .016 + px, dm)) * step(t.y, .83)); m = max(m, door * (1. - smoothstep(.05, .05 + py, t.y))); m = max(m, (1. - step(.5, od)) * (1. - smoothstep(.007, .007 + px, abs(f - .5))) * step(t.y, .83));
+    float pl = (1. - door) * (1. - smoothstep(.15, .15 + py, t.y)), hd = door * step(abs(f - .59), .008) * step(.34, t.y) * step(t.y, .5); diffuseColor.rgb = mix(fr, foot, pl) * (.7 + .5 * nF4.b); diffuseColor.rgb *= 1. - .45 * exp(-t.y * 16.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.45), hd);
+    float night = smoothstep(.25, .8, emissive.r), roll = step(h3, .14) * night; gGl = (1. - max(max(m, pl), hd));
+    if (roll > .5) { diffuseColor.rgb = vec3(.2, .205, .21) * (.72 + .4 * smoothstep(.1, .5, abs(fract(t.y * 26.) - .5) * 2.)) * (.75 + .5 * nM); gGl = 0.; }
+    if (gGl > .01) {
+      vec3 n = normalize(vWNd), c; e = 0.; vec3 v = vSw / gd; if (dot(v, n) > 0.) n = -n; vec3 T = vec3(n.z, 0., -n.x); vec2 ax = vec2(dot(wx, T), dot(wy, T)), ay = vec2(wx.y, wy.y), k = vec2(dot(vec2(gx.x, gy.x), ax) / max(dot(ax, ax), 1e-9), dot(vec2(gx.y, gy.y), ay) / max(dot(ay, ay), 1e-9)); float en = max(-dot(v, n), .05);
+      vec3 lc = kd < .5 ? vec3(1., .84, .64) : kd < 1.5 ? vec3(1., .86, .7) : kd < 2.5 ? vec3(1., .66, .38) : vec3(.5, .57, .58); float on = mix(.5, step(.27, h3) * .95 + .05, night), z = 1., lamp = 0.;
+      if (gd < 90. && wxQ.y > .05) {
+        vec3 r = vec3(vec2(dot(v, T), v.y) * k, en * .2), p = vec3(t, 0.); float tz = 1. / r.z, ty = (r.y > 0. ? 1.03 - t.y : .03 - t.y) / (abs(r.y) < 1e-4 ? 1e-4 : r.y); vec3 q = p + r * min(tz, ty); z = clamp(q.z, 0., 1.);
+        if (ty < tz) { if (r.y > 0.) { c = vec3(.5, .49, .47); vec2 a = vec2(fract(q.x * (kd > 2.5 ? 1. : 2.)) - .5, fract(q.z * 3.) - .5); lamp = kd > 2.5 ? step(abs(a.x), .3) * step(abs(a.y), .16) : smoothstep(.16, .1, length(a * vec2(1., .8))); } else { vec2 a = abs(fract(vec2(q.x * 5., q.z * 8.)) - .5); c = (kd < .5 ? vec3(.3, .27, .23) : kd < 2.5 ? vec3(.2, .13, .08) : vec3(.5, .52, .52)) * (1. - .25 * step(.46, max(a.x, a.y))); } } else c = shopPic(q.xy, kd, 0., gx, gy).rgb;
+        vec3 d = p + r * (.15 / r.z); if (d.y > 0. && d.y < 1. && .15 / r.z < ty) { vec4 s = shopPic(d.xy, kd, 1., gx, gy); c = mix(c, s.rgb * .9, smoothstep(.35, .65, s.a)); z = mix(z, .15, step(.5, s.a)); }
+      } else c = shopPic(t, kd, 0., gx, gy).rgb * .8;
+      vec3 day = (wxS * .4 + wxH * .35) * exp(-z * 2.1) * (1. - night); gIn = c * (day + lc * on * mix(.17, emissive.r * .5, night) * (1.15 - .45 * z)) + lamp * lc * on * mix(.35, 1.5 * emissive.r, night);
+      vec3 rf = reflect(v, n); float fn = .045 + .8 * pow(1. - en, 4.); gIn = gIn * (1. - fn) * .88 + mix(mix(wxH * .16, wxH * .8, smoothstep(.02, .22, rf.y + (nM - .5) * .2)), wxS * 1.1, smoothstep(.15, .6, rf.y)) * fn; gIn *= gGl; diffuseColor.rgb *= 1. - gGl; }
+  }`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = gIn;');
+  };
+  M.customProgramCacheKey = () => key + '|shop'; return M;
+}

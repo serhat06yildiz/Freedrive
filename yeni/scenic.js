@@ -79,9 +79,9 @@ function mats(cy) {
   for (let y = 0; y < S;) { const h = Math.min(S - y, 16 + rnd() * 20); let x = -rnd() * 40; while (x < S) { const w = 22 + rnd() * 58; stones.push([x, y, w, h, rnd(), rnd()]); x += w; } y += h; }
   const speck = (g, n, a) => { for (let i = 0; i < n; i++) { const v = rnd() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v * 0.9 | 0},${v * 0.7 | 0},${rnd() * a})`; g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 3, 1 + rnd() * 2); } };
   const wallC = canvas(S, S, (g) => {
-    g.fillStyle = '#d6c6a4'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#c9bea6'; g.fillRect(0, 0, S, S);
     for (const [x, y, w, h, a, b] of stones) for (const ox of [0, S]) {
-      g.fillStyle = `hsl(${35 + a * 9}, ${18 + b * 20}%, ${54 + a * b * 20 + b * 7}%)`;
+      g.fillStyle = `hsl(${35 + a * 9}, ${11 + b * 15}%, ${52 + a * b * 20 + b * 7}%)`;
       g.beginPath(); g.roundRect(x + 1.5 - ox + (ox ? 0 : 0), y + 1.5, w - 3, h - 3, 4); g.fill();
       g.fillStyle = 'rgba(255,240,205,0.16)'; g.fillRect(x + 3 - ox, y + 2, w - 6, 2); g.fillStyle = 'rgba(60,35,10,0.2)'; g.fillRect(x + 3 - ox, y + h - 4, w - 6, 2);
     }

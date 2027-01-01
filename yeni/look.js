@@ -93,6 +93,7 @@ export function detail(m, opt = {}) {
 // The haze brightens towards the sun. Both numbers are plain arrays on purpose: three.js copies a Vector into every material,
 // but passes an array on as it is, so one change here reaches every material that has fog.
 export const FOGSUN = new Float32Array([0, 1, 0, 0]), FOGGLOW = new Float32Array(3);
+export const BOUNCE = new Float32Array(3);      // what sunlit ground and the houses across the street throw back onto a wall
 export const HAZEFN = `uniform vec4 fogSun; uniform vec3 fogGlow;
 vec3 hazeGlow(vec3 d){ float s = max(dot(d, fogSun.xyz), 0.); s *= s; s *= s; return fogGlow * s * (.35 + .65 * s * s); }
 `;
@@ -100,7 +101,7 @@ export const HAZEU = { fogSun: { value: FOGSUN }, fogGlow: { value: FOGGLOW } };
 { const C = THREE.ShaderChunk;
   C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogW;\n#endif'; C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogW = mvPosition.xyz * mat3( viewMatrix );\n#endif';
   C.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogW; uniform float fogNear, fogFar;\n' + HAZEFN + '#endif';
-  C.fog_fragment = '#ifdef USE_FOG\n float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );\n gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor + hazeGlow( normalize( vFogW ) ), fogFactor );\n#endif';
+  C.fog_fragment = '#ifdef USE_FOG\n float fogFactor = max( smoothstep( fogNear, fogFar, vFogDepth ), .42 * ( 1. - exp( - vFogDepth * .00085 ) ) );\n gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor + hazeGlow( normalize( vFogW ) ), fogFactor );\n#endif';
   for (const L of [THREE.UniformsLib.fog, ...Object.values(THREE.ShaderLib).map((q) => q.uniforms).filter((u) => u.fogColor)]) Object.assign(L, { fogSun: { value: FOGSUN }, fogGlow: { value: FOGGLOW } });
   // the light probe (real.js, SkyLight) only ever holds two bands
   const A = 'vec3 shGetIrradianceAt( in vec3 normal, in vec3 shCoefficients[ 9 ] ) {', P = C.lights_pars_begin, a = P.indexOf(A), b = P.indexOf('}', a);

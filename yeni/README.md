@@ -130,6 +130,14 @@ Sunucu yok: her oda oyuncuların kendi telefonlarında yaşar. En çok 8 kişi (
 
 Yayına göndermeden önce: `cd yeni && node ../src/stamp.mjs`
 
+## Binalar
+- Bütün dünyalarda (sonsuz yol, rotalar, serbest sürüş, Nordschleife) evleri aynı kod çizer: `houses.js` `dress()` + `facade.js` (cephe) + `roofs.js` (çatı) + `shopfront.js` (vitrin). Sonsuz yolun kasaba ve şehirleri `urban.js`: `place()` binayı yola oturtur, `erect()` çizdirir, `hand()` ekrana verir, `rear()` arka sıradaki ev ve kuleler (`canyon.js` `_buildings` yerlerini söyler).
+- **Renk**: köşe renkleri doğrusal (linear) değerdir, 0,9 kar beyazı demektir. Sıva `dull()` ile donuklaştırılır (renk ×0,72, parlaklık ×0,74); tuğla, kiremit ve tabela tonları da buna göre. Kiremit dokusunun ortalaması (.165 .057 .028); gri çatı isteyen tint bunu dengelemeli (`styles.js`).
+- **Eskime** (`facade.js`): her evin yaşı var; yağmur izi, lekeler ve dipteki toz yaşa göre artar. Örnekleme duvar boyunca yapılır (`P.x` = duvar yönü), yoksa izler yatay çıkar.
+- **Çevreye oturma**: `BOUNCE` (`look.js`, `game.js farLight`) güneşli yolun duvara geri attığı ışık; `golge` şeritleri saçak altı ve duvar dibi; sis formülündeki ikinci terim uzaktaki her şeye ince hava perdesi verir.
+- **Gece**: pencerelerin yaklaşık üçte biri yanar, çoğu sıcak ve loş. Vitrinlerin bir kısmı karanlık, bir kısmında kepenk iner (`shopfront.js`, `h3`).
+- Cami `houses.js` `mosque()`; saat kulesi ve ahır `urban.js`.
+
 ## Gece görüntüsü ve kokpit kamerası (`cine.js`)
 
 Görünüm hedefi gece çekilmiş bir film: kabin siyaha yakın, göstergeler arkadan ışıklı, dışarısı akıyor, lambalar mercekte yatay çizgi bırakıyor. Kod ve çizimlerin tümü bu depoya aittir.

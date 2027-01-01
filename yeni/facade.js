@@ -3,7 +3,7 @@
 // sky mirrors in the pane is worked out window by window, so no two houses are the same and a whole block costs one draw call.
 // A wall carries in its texture coordinates: how many bays and storeys along, plus 256 x the kind of front, plus 64 x the house's number.
 import * as THREE from 'three';
-import { detail, FOGSUN } from './look.js';
+import { detail, BOUNCE, FOGSUN } from './look.js';
 
 // A second, smaller picture says how far each spot lies behind the wall (red, 1 = 1.275 m) and what keeps its own colour whatever the wall is painted (green)
 // and what is painted in the second colour of the house, its shutters (blue).
@@ -77,7 +77,7 @@ vec3 room(vec2 f, vec3 r, vec4 h, float lit){
   float day = exp(-q.z * 1.7), d = distance(q, vec3(.5, .93, .5)); return c * mix(day, .3 + .5 / (1. + 5. * d * d), lit * .55);
 }
 `;
-let M = null; const U = { fT: { value: null }, fD: { value: null }, fR: { value: 2 }, fSun: { value: FOGSUN } };
+let M = null; const U = { fT: { value: null }, fD: { value: null }, fR: { value: 2 }, fSun: { value: FOGSUN }, fB: { value: BOUNCE } };
 // all: the kinds of front that stand in other countries as well (16 instead of 8): only a road that needs them pays for the larger picture
 export function fronts(all) { const n = all ? 16 : 8; if (U.fT.value && U.fR.value >= n / 4) return; U.fT.value?.dispose(); U.fD.value?.dispose(); [U.fT.value, U.fD.value] = picture(n); U.fR.value = n / 4; }
 export function facade() {
@@ -87,13 +87,13 @@ export function facade() {
   M.onBeforeCompile = (sh, r) => {
     prev.call(M, sh, r); Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying highp vec4 vFu; varying highp vec3 vFw;').replace('#include <uv_vertex>', '#include <uv_vertex>\n { float kd = floor((uv.x + .02) / 256.), sd = floor((uv.y + .02) / 64.); vFu = vec4(uv.x - kd * 256., uv.y - sd * 64., kd, sd); }').replace('#include <fog_vertex>', '#include <fog_vertex>\n vFw = vWPd - cameraPosition;');      // small numbers only: large ones are too coarse to take differences of
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying highp vec4 vFu; varying highp vec3 vFw; uniform sampler2D fT, fD; uniform float fR; uniform vec4 fSun;' + ROOM).replace('/*surface*/', `
-  float fMask = 0., fLit = 0., fH = 0., fRk = 0.; vec3 fRoom = vec3(0.);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying highp vec4 vFu; varying highp vec3 vFw; uniform sampler2D fT, fD; uniform float fR; uniform vec4 fSun; uniform vec3 fB;' + ROOM).replace('/*surface*/', `
+  float fMask = 0., fLit = 0., fH = 0., fRk = 0., fGl = 0.; vec3 fRoom = vec3(0.);
   { vec2 gx = dFdx(vFu.xy), gy = dFdy(vFu.xy); vec3 wx = dFdx(vFw), wy = dFdy(vFw); float kd = floor(vFu.z + .5);
     if (kd > .5) { float sd = floor(vFu.w + .5); vec2 t = vFu.xy, id = floor(t + 1e-4), f = clamp(t - id, .004, .996); vec2 q = vec2(1. / 16., .25 / fR);
       float hc = fract(sin(id.x * 12.9898 + sd * 7.131) * 43758.5453), h = fract(sin(dot(id, vec2(39.346, 11.135)) + sd * 3.17) * 24634.6345); fH = fract(h * 91.7);
       vec2 o = vec2(mod(kd - 1., 4.) * 4. + mod(floor(hc * 2.) * 2. + mod(id.x, 2.), 4.), floor((kd - 1.) / 4.) * 4. + floor(h * 3.999));
-      vec2 gu = gx * q, gv = gy * q; vec3 dp = textureGrad(fD, (o + f) * q, gu, gv).rgb; float own = dp.g, sh = 1.; fLit = step(.56, fract(h * 37.3));
+      vec2 gu = gx * q, gv = gy * q; vec3 dp = textureGrad(fD, (o + f) * q, gu, gv).rgb; float own = dp.g, sh = 1.; fLit = step(.63, fract(h * 37.3)); { vec2 g = f - vec2(.5 + .3 * (fract(h * 19.1) - .5), .7); fGl = .3 + 1.05 * exp(-dot(g, g) * 9.); }
       vec3 e = vFw; float gd = length(e), nr = wxQ.y * smoothstep(75., 48., gd); vec4 a; vec3 r = vec3(0.);
       if (nr > .01) {      // close by: windows sit back in the wall. The line of sight goes in at f and meets the pane further on, or the side of the opening
         vec3 n = normalize(vWNd); e /= gd; if (dot(e, n) > 0.) n = -n; vec3 T = vec3(n.z, 0., -n.x); vec2 px = vec2(dot(wx, T), dot(wy, T)), py = vec2(wx.y, wy.y), k = vec2(dot(vec2(gx.x, gy.x), px) / max(dot(px, px), 1e-9), dot(vec2(gx.y, gy.y), py) / max(dot(py, py), 1e-9)); float en = max(-dot(e, n), .04);
@@ -106,15 +106,20 @@ export function facade() {
       } else a = textureGrad(fT, (o + f) * q, gu, gv);
       if (dp.b > .02) { float c = fract(sd * .6180); a.rgb *= mix(vec3(1.), c < .2 ? vec3(.05, .13, .075) : c < .38 ? vec3(.16, .075, .035) : c < .54 ? vec3(.05, .15, .27) : c < .68 ? vec3(.2, .27, .2) : c < .8 ? vec3(.27, .05, .04) : c < .92 ? vec3(.16, .21, .24) : vec3(.1, .22, .24), dp.b); }      // the shutters: one colour for the whole house
       fMask = a.a; fRk = nr * smoothstep(.62, .95, a.a); if (fRk > .01) { fRoom = room(f, r, vec4(h, fH, fract(h * 61.3), fract(fH * 17.9)), fLit); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.), fRk); }      // behind the pane a room as wide as the bay and 4.6 m deep
-      diffuseColor.rgb *= mix(a.rgb, a.rgb / max(vColor.rgb, vec3(mix(.35, .06, own))), max(own, a.a * .8)) * sh; diffuseColor.rgb *= 1. - .3 * exp(-t.y * 3.2) * (1. - fMask); }
-    float fd = length(vFw); if (fd < 150.) {      // runs of dirt and stains, as far as one can tell them
-      float st = textureGrad(nT, vec2((vWPd.x + vWPd.z) * .055, vWPd.y * .006 + .3), vec2((wx.x + wx.z) * .055, wx.y * .006), vec2((wy.x + wy.z) * .055, wy.y * .006)).a, gr = textureGrad(nT, vec2((vWPd.x - vWPd.z) * .31, vWPd.y * .19), vec2((wx.x - wx.z) * .31, wx.y * .19), vec2((wy.x - wy.z) * .31, wy.y * .19)).b;
-      diffuseColor.rgb *= 1. - (.3 * smoothstep(.5, .8, st) + .22 * smoothstep(.5, .85, gr * .6 + nM * .5)) * smoothstep(150., 110., fd) * (1. - fMask) * (1. - wUp0); } else diffuseColor.rgb *= 1. - .085 * (1. - fMask) * (1. - wUp0); }`)
+      diffuseColor.rgb *= mix(a.rgb, a.rgb / max(vColor.rgb, vec3(mix(.35, .06, own))), max(own, a.a * .8)) * sh; }
+    // what years do to a wall: rain draws lines down it, damp and dust stand at its foot, one patch is paler than the next. Every house has its own age
+    float fd = length(vFw), wl = (1. - fMask) * (1. - wUp0), age = kd > .5 ? fract(floor(vFu.w + .5) * .6180 + .31) : .45, ft = kd > .5 ? exp(-vFu.y * 4.2) : 0.;
+    if (wl > .01) { vec2 T = normalize(vec2(vWNd.z + 1e-4, -vWNd.x)); vec3 P = vec3(dot(vWPd.xz, T), vWPd.y, 1.), Px = vec3(dot(wx.xz, T), wx.y, 0.), Py = vec3(dot(wy.xz, T), wy.y, 0.); float br = textureGrad(nT, P.xy * vec2(.021, .034), Px.xy * vec2(.021, .034), Py.xy * vec2(.021, .034)).a, d = .1 * age;
+      if (fd < 160.) { float st = textureGrad(nT, P.xy * vec2(.13, .011), Px.xy * vec2(.13, .011), Py.xy * vec2(.13, .011)).a, gr = textureGrad(nT, P.xy * vec2(.27, .21), Px.xy * vec2(.27, .21), Py.xy * vec2(.27, .21)).b; d = mix(d, .42 * smoothstep(.5, .74, st) * (.25 + .9 * age) + .2 * smoothstep(.52, .8, gr) * (.3 + .8 * age), smoothstep(160., 110., fd));
+        if (fd < 34.) diffuseColor.rgb *= 1. + (textureGrad(nT, P.xy * 1.7, Px.xy * 1.7, Py.xy * 1.7).a - .5) * .34 * wl * smoothstep(34., 9., fd); }
+      float l = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l) * vec3(1.03, 1., .93), wl * .22 * age) * (1. + (br - .5) * .3 * wl); diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(.3, .28, .25), d * wl); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.1, .088, .07) * (.5 + l), ft * wl * (.25 + .4 * age)); } }`)
       .replace('float nM = fbm2(vWPd.xz * dS.x);', 'float nM = fbm2(vWPd.xz * dS.x + vWPd.y * .013), wUp0 = abs(normalize(vWNd + vec3(0., 1e-4, 0.)).y);')
       .replace('#include <emissivemap_fragment>', `
-  totalEmissiveRadiance *= fMask * fLit * mix(vec3(1., .62, .3), fH < .8 ? vec3(1., .8, .55) : vec3(.7, .85, 1.), step(.45, fH)) * (.32 + .6 * fract(fH * 7.7)) * mix(vec3(1.), fRoom * 2.1, fRk);
+  float fBk = (1. - wUp0) * (1. - fMask) * (floor(vFu.z + .5) > .5 ? mix(1., .6, clamp(vFu.y * .12, 0., 1.)) : .85);
+  { float w = fract(fH * 7.7); totalEmissiveRadiance *= fMask * fLit * (fH < .58 ? vec3(1., .55, .25) : fH < .9 ? vec3(1., .72, .43) : vec3(.5, .68, 1.) * .6) * (.13 + .5 * w * w) * fGl * mix(.4 + .6 * diffuseColor.rgb, fRoom * 2.6, fRk); }      // most lamps are warm and dim, a few rooms are bright, here and there only a television
   if (fMask > .02) { vec3 e = normalize(vWPd - cameraPosition), n = normalize(vWNd); if (dot(e, n) > 0.) n = -n; n.xz += (vec2(fH, fract(fH * 13.7)) - .5) * .05; vec3 r = reflect(e, n); float fr = .10 + .8 * pow(1. - max(0., -dot(e, n)), 3.);
-    totalEmissiveRadiance += (mix(mix(wxH * .28, wxH, smoothstep(-.12, .03, r.y)), wxS * 1.15, smoothstep(.05, .5, r.y)) * fr + fRoom * (wxS * .12 + dot(wxH, vec3(.09)) + dot(wxS, vec3(.05))) * fRk) * fMask; }`);
+    totalEmissiveRadiance += (mix(mix(wxH * .22, wxH * .9, smoothstep(-.12, .03, r.y)), wxS * 1.15, smoothstep(.05, .5, r.y)) * fr + fRoom * (wxS * .12 + dot(wxH, vec3(.09)) + dot(wxS, vec3(.05))) * fRk) * fMask; }
+  totalEmissiveRadiance += diffuseColor.rgb * fB * fBk;`);
   };
   M.customProgramCacheKey = () => key + '|fac'; return M;
 }

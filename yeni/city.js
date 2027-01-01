@@ -8,7 +8,7 @@ import { TX, TY } from './route-data.js';
 import { covered, deckOpen, under } from './sideroads.js';
 import { goreAt, goreOf, hug } from './peel.js';
 import { mats as urbanMats, SHOPS } from './urban.js';
-import { boxOf, read, parts, dress, church, ship, told, nameBoard, mats as houseMats } from './houses.js';
+import { boxOf, read, parts, dress, church, mosque, ship, told, nameBoard, mats as houseMats } from './houses.js';
 import { STYLE } from './styles.js';
 import { poly } from './roofs.js';
 import { claim, landmark, landMats } from './landmarks.js';
@@ -273,20 +273,14 @@ export class City {
     }
     if (K.has('ad')) { const B = K.get('ad'), c = yield* sheet.draw(); for (let i = 0; i < B.u.length; i += 2) { B.u[i] /= c.width; B.u[i + 1] = 1 - B.u[i + 1] / c.height; } MT0.ad = sheetMat(U.sign, c); yield; }
     // ---- to the graphics chip
-    const MT = { road: [M.road, { order: 2 }], pave: [U.pave, { order: 2, near: 420 }], dirt: [M.gravel, { order: 2, near: 420 }], white: [M.paintW, { order: 3, near: 160 }], concrete: [M.concrete, { shadow: true }], post: [M.post, { near: 260 }], lampHead: [M.lampHead, { near: 420 }], pool: [M.pool, { near: 300 }], tas: [landMats(cy).tas, { shadow: true }], saatyuz: [landMats(cy).saatyuz, { near: 800 }], pan: [HM.pan, { shadow: true }], rib: [HM.rib, { shadow: true }], leaf: [HM.leaf, { near: 260 }], shop: [U.shop, { near: 420 }], sign: [U.sign, { near: 260 }], tile: [T.tile, {}] };
+    const MT = { road: [M.road, { order: 2 }], pave: [U.pave, { order: 2, near: 420 }], dirt: [M.gravel, { order: 2, near: 420 }], white: [M.paintW, { order: 3, near: 160 }], concrete: [M.concrete, { shadow: true }], post: [M.post, { near: 260 }], lampHead: [M.lampHead, { near: 420 }], pool: [M.pool, { near: 300 }], tas: [landMats(cy).tas, { shadow: true }], saatyuz: [landMats(cy).saatyuz, { near: 800 }], pan: [HM.pan, { shadow: true }], rib: [HM.rib, { shadow: true }], leaf: [HM.leaf, { near: 260 }], shop: [U.shop, { near: 420 }], sign: [U.sign, { near: 260 }], tile: [T.tile, { shadow: true }] };
     return yield* ship(cy, K, MT, MT0);
   }
   // the street a building faces: its direction from the building, and whether it is one with shops
   _front(b) { if (b.fr !== undefined) return b.fr; const rt = this.rt, x = b.cx - rt.ox, z = b.cz - rt.oz, C = rt.cells2; const reach = b.r > 30 ? 45 + b.r : 45, m = Math.ceil(reach / 48); let d = reach * reach, o = null; for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (const q of C.get((Math.floor(x / 48) + i) * 100003 + Math.floor(z / 48) + j) || []) { const e = (q.x - x) ** 2 + (q.z - z) ** 2; if (e < d) { d = e; o = q; } } // the road one travels on counts as well; a mall keeps its door to the side street
     if (!o || b.kind !== 'avm') { const w = rt.ownAt2(x, z); if (w && Math.abs(w.lat) < Math.min(reach + 12, Math.sqrt(d) * (o ? 0.8 : 9) + 6) && rt.lay(rt.motw, w.s) < 0.5 && !rt.onBridge(w.s)) { const t = rt.heading(w.s), k = -(Math.sign(w.lat) || 1); return (b.fr = { nx: Math.cos(t) * k, nz: -Math.sin(t) * k, big: true, own: w.s }); } }
     if (!o) return (b.fr = null); const l = Math.sqrt(d) || 1; return (b.fr = { nx: (o.x - x) / l, nz: (o.z - z) / l, big: ['primary', 'secondary', 'tertiary'].includes(o.r.cls) }); }
-  _mosque(b, Q, y0, dn, buf) {
-    const rt = this.rt, B = buf('plain'), n = Q.length, H = Math.min(9, 4.5 + Math.sqrt(b.area) * 0.18), w = [0.86, 0.84, 0.78], cx = b.cx - rt.ox, cz = b.cz - rt.oz, quad = (p, q, ya, yb, k = 1) => { B.p.push(p[0], ya, p[1], p[0], yb, p[1], q[0], ya, q[1], q[0], yb, q[1]); B.u.push(0, 0, 0, 0, 0, 0, 0, 0); for (let i = 0; i < 4; i++) B.c.push(w[0] * k, w[1] * k, w[2] * k); B.i.push(B.n, B.n + 1, B.n + 2, B.n + 2, B.n + 1, B.n + 3); B.n += 4; };
-    for (let i = 0; i < n; i++) quad(Q[i], Q[(i + 1) % n], dn, y0 + H); const o = B.n; for (const p of Q) { B.p.push(p[0], y0 + H, p[1]); B.u.push(0, 0); B.c.push(0.7, 0.68, 0.62); } for (const f of THREE.ShapeUtils.triangulateShape(Q.map((p) => new THREE.Vector2(p[0], p[1])), [])) B.i.push(o + f[0], o + f[2], o + f[1]); B.n += n;
-    const turn = (x, z, prof, seg, col) => { const s = B.n; for (const [r, y] of prof) for (let k = 0; k <= seg; k++) { const a = k / seg * Math.PI * 2; B.p.push(x + Math.cos(a) * r, y, z + Math.sin(a) * r); B.u.push(0, 0); B.c.push(...col); } for (let i = 0; i < prof.length - 1; i++) for (let k = 0; k < seg; k++) { const a = s + i * (seg + 1) + k, e = a + seg + 1; B.i.push(a, e, a + 1, a + 1, e, e + 1); } B.n += prof.length * (seg + 1); };
-    const r = Math.min(9, -this._dist(b, b.cx, b.cz) * 0.85), y = y0 + H; if (r > 2) { const D = [[r * 1.04, y], [r * 1.04, y + 1.4]]; turn(cx, cz, D, 16, w); turn(cx, cz, [0, 0.2, 0.4, 0.6, 0.8, 0.95, 1].map((t) => [Math.max(0.02, r * Math.cos(t * Math.PI / 2)), y + 1.4 + r * 0.82 * Math.sin(t * Math.PI / 2)]), 16, [0.42, 0.47, 0.5]); turn(cx, cz, [[0.09, y + 1.3 + r * 0.82], [0.09, y + 2.9 + r * 0.82], [0.01, y + 3 + r * 0.82]], 5, [0.75, 0.6, 0.25]); }
-    const p = Q[0], d = Math.hypot(p[0] - cx, p[1] - cz) || 1, mx = p[0] - (p[0] - cx) / d * 1.5, mz = p[1] - (p[1] - cz) / d * 1.5, h = y0 + H + 15 + r * 0.8; turn(mx, mz, [[1.25, y0 - 1], [1.25, y + 1], [0.85, y + 2.4], [0.8, h - 5], [1.45, h - 4.6], [1.45, h - 3.6], [0.72, h - 3.6], [0.7, h]], 10, w); turn(mx, mz, [[0.85, h], [0.02, h + 5.2]], 10, [0.42, 0.47, 0.5]);
-  }
+  _mosque(b, Q, y0, dn, buf) { const rt = this.rt, f = this._front(b), x = b.cx - rt.ox, z = b.cz - rt.oz; mosque(buf, Q, x, z, Math.min(9, -this._dist(b, b.cx, b.cz) * 0.85), b.area, y0, dn, { gr: (e, g) => rt.ground(e, g, 4), face: f ? [f.nx, f.nz] : null, two: b.area > 700, seed: b.seed }); }
   // on the small map: the streets around, and the way back when one has left the route
   draw(g, X, Z, me, R, back) {
     const C = this.rt.cells2, seen = new Set(), k = Math.ceil(R / 48); g.lineCap = 'round'; const by = [[], []]; for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) for (const q of C.get((Math.floor(me.x / 48) + i) * 100003 + Math.floor(me.z / 48) + j) || []) if (q.r.city && q.i < q.r.x.length - 1) { const id = q.r.g0 + q.i; if (seen.has(id)) continue; seen.add(id); by[q.r.cls === 'minor' || q.r.cls === 'service' ? 0 : 1].push(q); }

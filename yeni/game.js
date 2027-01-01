@@ -11,7 +11,7 @@ import { Crew } from './crew.js';
 import { Online, far } from './online.js';
 import { Car, CAR } from './physics.js';
 import { makeSky } from './world.js';
-import { envGround, shadowOnlyHooks, shadowTarget } from './look.js';
+import { BOUNCE, envGround, shadowOnlyHooks, shadowTarget } from './look.js';
 import { makeTrafficCar, MODERN, streetPick } from './trafficcars.js';
 import { CARS, COLORS, LIVERIES, STAGES, tune, buildCar, loadCarModel, carModelReady, loadRoadModel, roadModelReady, setGloss, carWheel, CUSTOM } from './cars.js';
 import { parseModel, modSave, modDelete, modLoadAll } from './mods.js';
@@ -90,7 +90,7 @@ scene.add(sky);
 const C3 = (r, g, b) => new THREE.Color(r, g, b);
 const TOD = {
   day: { sky: { cTop: C3(0.1, 0.25, 0.58), cMid: C3(0.33, 0.5, 0.76), cHor: C3(0.86, 0.87, 0.86), cHz: C3(0.66, 0.74, 0.84), cLow: C3(0.32, 0.31, 0.3), cGlow: C3(1, 0.95, 0.85), stars: 0, glow: 0.35, moonA: 0, hazeY: 0.35, cloud: 0.5, cloudC: C3(0.97, 0.97, 0.98) },
-    sunDir: [-0.5, 0.72, -0.36], sunCol: 0xfff0d8, sunI: 4.2, hemi: [0xb4cdef, 0x6e604c, 0.95], amb: [0x5a5a5a, 0.12], fill: [0xcfe0ff, 0.22], fog: 0xb3c3d2, fogK: 0.5, exp: 1.14, sat: 1.2, glowAt: 1.75, win: 0.06, base: 0.22, pools: 0 },
+    sunDir: [-0.5, 0.72, -0.36], sunCol: 0xfff0d8, sunI: 4.2, hemi: [0xb4cdef, 0x6e604c, 0.95], amb: [0x5a5a5a, 0.12], fill: [0xcfe0ff, 0.22], fog: 0xb3c3d2, fogK: 0.5, exp: 1.14, sat: 1.08, glowAt: 1.75, win: 0.06, base: 0.22, pools: 0 },
   dusk: { sky: { cTop: C3(0.012, 0.016, 0.06), cMid: C3(0.17, 0.08, 0.21), cHor: C3(1.0, 0.42, 0.18), cHz: C3(0.42, 0.2, 0.3), cLow: C3(0.08, 0.05, 0.08), cGlow: C3(1.0, 0.55, 0.25), stars: 1, glow: 0.8, moonA: 1, hazeY: 0.22, cloud: 0.45, cloudC: C3(0.42, 0.26, 0.34) },
     sunDir: [-0.94, 0.44, -0.28], sunCol: 0xffa060, sunI: 2.7, hemi: [0x7a68b0, 0x2a1d1c, 0.85], amb: [0x3c2c3c, 0.14], fill: [0x9fb0ff, 0.38], fog: 0x3f2c42, fogK: 1, exp: 1.12, glowAt: 1.15, win: 1, base: 1, pools: 1 },
   night: { sky: { cTop: C3(0.004, 0.007, 0.028), cMid: C3(0.02, 0.03, 0.075), cHor: C3(0.09, 0.1, 0.16), cHz: C3(0.05, 0.06, 0.11), cLow: C3(0.02, 0.02, 0.03), cGlow: C3(0.5, 0.6, 0.8), stars: 1.4, glow: 0, moonA: 1.3, hazeY: 0.18, cloud: 0.3, cloudC: C3(0.05, 0.06, 0.09) },
@@ -120,14 +120,14 @@ function todMaterials(root, envOnly = false) {
 const MOOD = {
   coast: {
     day: { sky: { cTop: C3(0.02, 0.17, 0.6), cMid: C3(0.1, 0.4, 0.92), cHz: C3(0.5, 0.74, 0.98), cHor: C3(0.84, 0.9, 0.93), hazeY: 0.3, cloud: 0.36, cloudC: C3(1, 1, 1), cloudS: C3(0.62, 0.7, 0.82), glow: 0.5 },
-      dir: [0.62, 0.78, -0.35], sunCol: 0xfff1da, sunI: 4.9, hemi: [0xa9ccf5, 0x7d7458, 1.05], fill: [0xcfe4ff, 0.2], fog: 0x93bbe0, exp: 1.12, sat: 1.38, bloom: 0.4, glowAt: 2.0 },
+      dir: [0.62, 0.78, -0.35], sunCol: 0xfff1da, sunI: 4.9, hemi: [0xa9ccf5, 0x7d7458, 1.05], fill: [0xcfe4ff, 0.2], fog: 0x93bbe0, exp: 1.12, sat: 1.2, bloom: 0.4, glowAt: 2.0 },
     dusk: { sky: { cTop: C3(0.03, 0.05, 0.17), cMid: C3(0.3, 0.17, 0.32), cHz: C3(0.75, 0.36, 0.3), cHor: C3(1.2, 0.56, 0.2), hazeY: 0.3, cloud: 0.52, cloudC: C3(1.0, 0.46, 0.3), cloudS: C3(0.2, 0.11, 0.2), glow: 1.1, stars: 0.4 },
       dir: [0.8, 0.2, 0.5], sunCol: 0xff9a50, sunI: 3.6, hemi: [0x9c84c0, 0x4a3430, 1.05], fog: 0x9a5f5c, exp: 1.12, sat: 1.14, glowAt: 1.45 },
     night: { sky: { cloud: 0.2 }, dir: [0.7, 0.5, 0.4], sunI: 1.5, hemi: [0x3a4c80, 0x15151e, 1.1], fog: 0x101a2a, sat: 1.05 },
   },
   stone: {
     day: { sky: { cTop: C3(0.13, 0.27, 0.55), cMid: C3(0.42, 0.52, 0.7), cHz: C3(0.86, 0.64, 0.52), cHor: C3(1.05, 0.74, 0.46), hazeY: 0.34, cloud: 0.6, cloudC: C3(1.08, 0.66, 0.46), cloudS: C3(0.36, 0.33, 0.42), glow: 0.7 },
-      dir: [0.72, 0.42, -0.5], sunCol: 0xffc58c, sunI: 4.4, hemi: [0xa9bdf0, 0xa8937c, 1.75], fill: [0xc9d4ff, 0.45], fog: 0xb9b3c2, exp: 1.06, sat: 1.22, glowW: 0.75, bloom: 0.36, glowAt: 1.9 },
+      dir: [0.72, 0.42, -0.5], sunCol: 0xffc58c, sunI: 4.4, hemi: [0xa9bdf0, 0xa8937c, 1.75], fill: [0xc9d4ff, 0.45], fog: 0xb9b3c2, exp: 1.06, sat: 1.12, glowW: 0.75, bloom: 0.36, glowAt: 1.9 },
     dusk: { sky: { cTop: C3(0.02, 0.035, 0.13), cMid: C3(0.17, 0.13, 0.3), cHz: C3(0.5, 0.27, 0.34), cHor: C3(1.0, 0.5, 0.26), cloud: 0.55, cloudC: C3(0.7, 0.34, 0.34), cloudS: C3(0.12, 0.1, 0.19), glow: 0.8 },
       dir: [0.7, 0.3, -0.5], sunCol: 0xffa468, sunI: 2.4, hemi: [0x7f86c8, 0x4a3b40, 0.85], fog: 0x4e4560, exp: 1.12, sat: 1.12, glowW: 1 },
     night: { sky: { cloud: 0.35 }, dir: [0.5, 0.6, 0.4], sunI: 1.3, hemi: [0x43548a, 0x1f1c26, 1.1], fog: 0x141a2a, sat: 1.05, glowW: 1.05 },
@@ -186,6 +186,7 @@ function applyMood(kc, kv, force) {
 }
 // the light of the hour, for what works out its own shading: the far mountains and the grass
 function farLight() {
+  { const k = baseLight.sun / Math.PI * Math.max(0, mood.dir.y) * 0.2 * (1 - 0.3 * WX.wxA.value.z); BOUNCE[0] = sun.color.r * k; BOUNCE[1] = sun.color.g * k * 0.95; BOUNCE[2] = sun.color.b * k * 0.86; }
   smoke.mesh.material.uniforms.tint.value.setRGB(0.56, 0.52, 0.58).multiplyScalar(1 - 0.8 * atm.n - 0.25 * atm.d * (1 - atm.n));
   farU.sun.value.copy(mood.dir); farU.sunC.value.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI * (1 - 0.25 * WX.wxA.value.z)); farU.amb.value.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.15); farU.haze.value.copy(scene.fog.color).lerp(HAZE, 0.6 * Math.max(0, 1 - atm.n - atm.d) * (1 - atm.now.gloom)); farU.snow.value = atm.white;
   const f = scene.fog, x = Math.min(viewRange(), f.far); farU.hz.value.set(x, Math.min(1, Math.max(0, (x - f.near) / (f.far - f.near))), 21000 * (1 - 0.9 * Math.min(1, atm.now.fog + atm.now.rain * 0.6)) + 250, 1 - atm.n * 0.7);

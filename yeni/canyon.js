@@ -6,7 +6,7 @@ import { STYLES } from './towns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { knockable, slide } from './vehicles.js';
 import { signsIn, buildPlaza, buildRest, warm as warmHighway } from './highway.js';
-import { buildTown, warm as warmUrban } from './urban.js';
+import { buildTown, rear, warm as warmUrban } from './urban.js';
 import { detail, asphaltTex, crackTex, SHADOW_ONLY } from './look.js';
 import { eifel, Flora, floraMat, floraFar, ID } from './flora.js';
 import { groundMaterial, poured, roadSurface, wornPaint } from './ground.js';
@@ -393,34 +393,6 @@ const ZP = {
   far: { lat: [-62, -70, -78, -90, -108, -135], amp: [1, 3, 5, 6, 6, 4],
     h: { canyon: [-30, -12, 14, 42, 70, 84], plains: [0.4, 0.6, 1, 2, 4, 8], town: [0.3, 0.5, 0.8, 1.5, 3, 6], bridge: [-40, -25, 0, 25, 50, 65], viaduct: [-33, -25, -10, 10, 30, 45], city: [0.3, 0.5, 0.8, 1.5, 3, 6], coast: [-22, -26, -30, -36, -42, -50], stone: [4.2, 5.6, 7.5, 11, 18, 33] } },
 };
-// building facades: one tile is 3 m x 3 m; window glow lives in the emissive map so it follows the time of day
-function facadeMat(kind, env) {
-  const N = 4, S = 64, cv = document.createElement('canvas'), ce = document.createElement('canvas');
-  cv.width = cv.height = ce.width = ce.height = N * S;
-  const g = cv.getContext('2d'), e = ce.getContext('2d');
-  g.fillStyle = kind === 'house' ? '#ffffff' : '#c9ccd0'; g.fillRect(0, 0, N * S, N * S);
-  e.fillStyle = '#000'; e.fillRect(0, 0, N * S, N * S);
-  let seed = kind === 'house' ? 7 : 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const x = i * S, y = j * S;
-    if (kind === 'house') {
-      if (i === 0 && j === 0) continue;   // the corner tile stays plain wall (roofs and tops sample it)
-      g.fillStyle = '#5b4636'; g.fillRect(x + 18, y + 14, 28, 36);
-      g.fillStyle = '#1c2530'; g.fillRect(x + 21, y + 17, 22, 30);
-      g.fillStyle = '#e8e2d6'; g.fillRect(x + 31, y + 17, 2, 30); g.fillRect(x + 21, y + 30, 22, 2);
-      if (rnd() < 0.55) { e.fillStyle = rnd() < 0.5 ? '#ffcf8a' : '#ffe2b0'; e.fillRect(x + 21, y + 17, 22, 30); }
-    } else {
-      if (i === 0 && j === 0) continue;
-      g.fillStyle = '#26323e'; g.fillRect(x + 4, y + 8, S - 8, S - 16);
-      g.fillStyle = '#3c4c5c'; g.fillRect(x + 4, y + 8, S - 8, 6);
-      if (rnd() < 0.45) { e.fillStyle = ['#fff1c8', '#d8e8ff', '#ffd79a'][Math.floor(rnd() * 3)]; e.globalAlpha = 0.6 + rnd() * 0.4; e.fillRect(x + 4, y + 8, S - 8, S - 16); e.globalAlpha = 1; }
-    }
-  }
-  const tex = (c) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / N, 1 / N); t.colorSpace = c === cv ? THREE.SRGBColorSpace : THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-  const m = new THREE.MeshStandardMaterial({ map: tex(cv), emissiveMap: tex(ce), emissive: 0xffffff, emissiveIntensity: kind === 'house' ? 1.4 : 0.95, vertexColors: true, roughness: kind === 'house' ? 0.9 : 0.35, metalness: kind === 'house' ? 0 : 0.35 });
-  if (env) { m.envMap = env; m.envMapIntensity = 0.8; }
-  return m;
-}
 function poolTex() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
   const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -455,7 +427,6 @@ export class Canyon {
       truss: new THREE.MeshStandardMaterial({ color: 0x4f6f7f, metalness: 0.5, roughness: 0.5, envMap: env, side: THREE.DoubleSide }),
       lampHead: new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xffd9a0, emissiveIntensity: 2.2 }),
       pool: new THREE.MeshBasicMaterial({ map: poolTex(), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xffc98a }),
-      house: facadeMat('house'), roof: new THREE.MeshLambertMaterial({ color: 0x9c4a32 }), tower: facadeMat('tower', env),
       paintW: new THREE.MeshStandardMaterial({ color: 0xc6c6c0, roughness: 0.65, polygonOffset: true, polygonOffsetFactor: -2 }),
       paintY: new THREE.MeshStandardMaterial({ color: 0xd0a035, roughness: 0.65, polygonOffset: true, polygonOffsetFactor: -2 }),
     };
@@ -904,29 +875,8 @@ export class Canyon {
     }
   }
   // buildings: houses in towns, towers in the city; kept off the inside of tight bends
-  _buildings(k0, L) {
-    const tmp = [0, 0, 0, 0];
-    const HOUSE = [[0.93, 0.88, 0.78], [0.95, 0.93, 0.88], [0.86, 0.74, 0.6], [0.92, 0.82, 0.66], [0.8, 0.84, 0.86], [0.96, 0.9, 0.82]];
-    const TOWER = [[0.85, 0.9, 0.98], [0.75, 0.8, 0.86], [0.9, 0.88, 0.84], [0.7, 0.78, 0.82]];
-    const block = (s0, d, along, dep, h, roof, out, tint) => {
-      this.at(s0, d, tmp);
-      const th = tmp[3], cx = tmp[0], cy = tmp[1], cz = tmp[2];
-      const g = new THREE.BoxGeometry(dep, h, along).toNonIndexed();
-      // facade UVs in metres (3 m per window tile); the roof samples the plain corner tile
-      const uv = g.attributes.uv, P = g.attributes.position, Nn = g.attributes.normal, n = uv.count, col = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        const nx = Math.abs(Nn.getX(i)), ny = Math.abs(Nn.getY(i));
-        const u = nx > 0.5 ? P.getZ(i) + along / 2 : P.getX(i) + dep / 2;
-        if (ny > 0.5) uv.setXY(i, 0.1, 0.1); else uv.setXY(i, u / 3 + 0.001, (P.getY(i) + h / 2) / 3 + 0.001);
-        const ao = 0.7 + 0.3 * Math.min(1, (P.getY(i) + h / 2) / 3);
-        col.set([tint[0] * ao, tint[1] * ao, tint[2] * ao], i * 3);
-      }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      g.rotateY(th); g.translate(cx, cy + h / 2 - 0.3, cz); out.push(g);
-      if (roof) {
-        const r = new THREE.CylinderGeometry(0.01, 0.75, 2.2, 4, 1); r.rotateY(Math.PI / 4); r.scale(dep * 0.96, 1, along * 0.96); r.rotateY(th); r.translate(cx, cy + h + 0.8, cz); this._put(L.roof, r);
-      }
-    };
+  *_buildings(k0, grp) {
+    const list = [], block = (...a) => list.push(a);
     for (let r = 0; r < CH; r++) {
       const k = k0 + r, sv = this.sAt(k), w = this._zw(k);
       let ks = 0; for (let q = -20; q <= 20; q += 5) ks += this.kapK(k + q); ks /= 9;
@@ -937,16 +887,17 @@ export class Canyon {
         if (h0 < 0.15) continue;
         const dep = 8 + h0 * 4, d = side * (this.railS(sv, side) + 4 + dep / 2 + h0 * 3);
         if (Math.abs(d) + dep / 2 > room(side)) continue;
-        block(sv + 6.5, d, 9 + h0 * 3, dep, 3 * (2 + Math.floor(h0 * 2.99)), true, L.wall, HOUSE[Math.floor(hash(slot * 9.1 + side) * HOUSE.length)]);
+        block(sv + 6.5, d, 9 + h0 * 3, dep, h0 > 0.8 ? 'apt' : 'villa', h0 > 0.8 ? 4 : 1 + Math.floor(h0 * 2.9), slot * 9.1 + side);
       }
       if (w[Z.city] > 0.6) for (const side of [1, -1]) {
         if (((sv % 24) + 24) % 24 >= DS) continue;
         const slot = Math.floor(sv / 24), h0 = hash(slot * 5.3 + side * 2.9);
         const dep = 14 + h0 * 10, d = side * (this.railS(sv, side) + 6 + dep / 2 + hash(slot + 1) * 6);
         if (Math.abs(d) + dep / 2 > room(side)) continue;
-        block(sv + 12, d, 18 + h0 * 4, dep, 3 * (7 + Math.floor(h0 * h0 * 26)), false, L.glass, TOWER[Math.floor(hash(slot * 4.7 + side) * TOWER.length)]);
+        block(sv + 12, d, 18 + h0 * 4, dep, hash(slot * 4.7 + side) < 0.4 ? 'ofis' : 'apt', 7 + Math.floor(h0 * h0 * 26), slot * 4.7 + side);
       }
     }
+    yield* rear(this, grp, list);
   }
   _river(k0, side = RIVER) {
     const rows = CH + 1, pos = [], idx = [], col = [];
@@ -1003,11 +954,10 @@ export class Canyon {
     if (!scenicNear(this.sAt(k0) + CH, -60)) { add(this._river(k0, RIVER), this.mats.water, false); add(this._river(k0, RIVER_L), this.mats.water, false); }
     yield 'farm';
     const L = yield* this._side(k0); yield 'side';
-    this._buildings(k0, L); yield 'buildings';
+    yield* this._buildings(k0, grp); yield 'buildings';
     add(merge(L.steel), this.mats.rail); add(merge(L.post), this.mats.post); add(merge(L.refl), this.mats.refl, false);
     add(merge(L.concrete), this.mats.concrete); add(merge(L.truss), this.mats.truss); add(merge(L.fence), this.mats.post, false);
     add(merge(L.lampPole), this.mats.post); add(merge(L.lampHead), this.mats.lampHead, false); add(merge(L.pool), this.mats.pool, false);
-    add(merge(L.wall), this.mats.house); add(merge(L.roof), this.mats.roof); add(merge(L.glass), this.mats.tower);
     add(merge(L.white), this.mats.paintW, false); add(merge(L.yellow), this.mats.paintY, false);
     add(this._lot(k0), this.mats.road, false);
     yield 'merge';
@@ -1082,7 +1032,7 @@ export class Canyon {
     const sh = this.shade || { x, z, r: 14 }, shR = (sh.r + 14) ** 2;
     for (const [, g] of this.chunks) for (const m of g.children) {
       if (!m.geometry) {   // a group (sign, toll plaza, rest-area building, parked car, person): cull by its centre
-        const c = m.userData.c || [m.position.x, m.position.z]; m.visible = this.noCull || Math.hypot(c[0] - x, c[1] - z) < V + 60;
+        const c = m.userData.c || [m.position.x, m.position.z]; const dc = Math.hypot(c[0] - x, c[1] - z); m.visible = this.noCull || dc < V + 60; if (m.visible && m.userData.nearby) for (const [q, r] of m.userData.nearby) q.visible = this.noCull || dc < r + 30;
         continue;
       }
       if (m.userData.cs === undefined) m.userData.cs = m.castShadow;

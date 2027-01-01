@@ -4,6 +4,8 @@ import { RouteLand } from './route.js';
 import { EIFEL, ID, sizeOf } from './flora.js';
 import { hash, ss } from './ring.js';
 import { soil } from './ringroad.js';
+import { facade } from './facade.js';
+import { scenicMats } from './scenic.js';
 
 const { broad: BR, spruce: SP } = EIFEL;
 export class RingLand extends RouteLand {
@@ -21,18 +23,18 @@ export class RingLand extends RouteLand {
     yield; return { L, city: this._homes(x0, z0, x0 + S, z0 + S) };
   }
   _wood(x, z) { const r = this.r, w = r.photo, i = Math.floor((w.M.cx - x) / 10), j = Math.floor((z + w.M.cz) / 10); return i < 0 || j < 0 || i >= 700 || j >= 570 ? 0 : r.wood[j * 700 + i] / 255; }
-  // houses: walls with windows, roofs in the colour they have from above
+  // houses: fronts as everywhere else (facade.js), tiled roofs in the colour they have from above
   _homes(x0, z0, x1, z1) {
-    const H = this.r.houses, L = H.in(x0, z0, x1, z1); if (!L.length) return []; const p = [], u = [], c = [], q = [], v = [], V = H.v, m = H.m, A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0]; void q; void v;
+    const H = this.r.houses, L = H.in(x0, z0, x1, z1); if (!L.length) return []; const W = { p: [], u: [], c: [] }, R = { p: [], u: [], c: [] }, V = H.v, m = H.m, A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0], take = (h, t) => { const o = h.at + t * 3; for (const [P, k] of [[A, 0], [B, 1], [C, 2]]) { P[0] = h.x - V[o + k] / 40; P[1] = h.y + V[m + o + k] / 40; P[2] = h.z + V[2 * m + o + k] / 40; } };
     for (const h of L) {
-      const wall = [[0.8, 0.77, 0.69], [0.78, 0.78, 0.76], [0.74, 0.66, 0.52], [0.82, 0.8, 0.74], [0.62, 0.6, 0.57]][Math.floor(hash(h.id, 2) * 5)], base = Math.min(0, this.r.dem.at(h.x, h.z) - h.y);
+      const wall = [[0.56, 0.535, 0.475], [0.55, 0.55, 0.53], [0.5, 0.445, 0.355], [0.58, 0.565, 0.52], [0.42, 0.405, 0.38], [0.3, 0.17, 0.12]][Math.floor(hash(h.id, 2) * 6)], brick = wall[0] < 0.31, base = Math.min(0, this.r.dem.at(h.x, h.z) - h.y), kind = ((brick ? 7 : hash(h.id, 5) < 0.75 ? 0 : 4) + 1) * 256, num = Math.floor(hash(h.id, 7) * 63) * 64;
+      let vol = 0; for (let t = 0; t < h.n; t++) { take(h, t); const [a, b, c] = [A, B, C].map((P) => [P[0] - h.x, P[1] - h.y, P[2] - h.z]); vol += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]); } const inside = vol < 0, span = new Map(), plane = () => { const e = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], f = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n) || 1, tl = Math.hypot(n[0], n[2]) / l; return { n, l, tl: tl || 1e-6, top: Math.abs(n[1] / l) > 0.3, T: [n[2] / l / (tl || 1), -n[0] / l / (tl || 1)] }; }, at = (q, P) => (P[0] - h.x) * q.T[0] + (P[2] - h.z) * q.T[1], name = (q) => Math.round(Math.atan2(q.n[0], q.n[2]) * 20) * 1000 + Math.round(((A[0] - h.x) * q.n[0] + (A[2] - h.z) * q.n[2]) / q.l * 2);
+      for (let t = 0; t < h.n; t++) { take(h, t); const q = plane(); if (q.top) continue; const k = name(q); let s = span.get(k); if (!s) span.set(k, s = [1e9, -1e9]); for (const P of [A, B, C]) { const v = at(q, P); s[0] = Math.min(s[0], v); s[1] = Math.max(s[1], v); } }      // how long each wall is, so that its windows come out even
       for (let t = 0; t < h.n; t++) {
-        const o = h.at + t * 3; for (const [P, k] of [[A, 0], [B, 1], [C, 2]]) { P[0] = h.x - V[o + k] / 40; P[1] = h.y + V[m + o + k] / 40; P[2] = h.z + V[2 * m + o + k] / 40; }
-        const e = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], f = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n) || 1, top = Math.abs(n[1] / l) > 0.3, T = [n[2] / l, -n[0] / l], tl = Math.hypot(...T) || 1;
-        for (const P of (top ? n[1] : 1) < 0 ? [A, C, B] : [A, B, C]) { const low = P[1] - h.y < 0.05; p.push(P[0], P[1] + (low && !top ? base - 0.4 : 0), P[2]); if (top) { u.push(0.1, 0.1); const k = 2.1; c.push(h.roof[0] * k + 0.02, h.roof[1] * k + 0.02, h.roof[2] * k + 0.02); } else { u.push((P[0] * T[0] + P[2] * T[1]) / tl / 3, (P[1] - h.y) / 2.9 + 0.02); const s = 0.8 + 0.2 * Math.min(1, (P[1] - h.y) / 3); c.push(wall[0] * s, wall[1] * s, wall[2] * s); } }
+        take(h, t); const q = plane(), K = q.top ? R : W, sp = q.top ? null : span.get(name(q)), len = sp ? sp[1] - sp[0] : 1, bays = len < 2.2 ? 0 : Math.max(1, Math.round(len / 3.1));
+        for (const P of (q.top ? q.n[1] < 0 : inside) ? [A, C, B] : [A, B, C]) { const low = P[1] - h.y < 0.05, v = at(q, P); K.p.push(P[0], P[1] + (low && !q.top ? base - 0.4 : 0), P[2]); if (q.top) { K.u.push(v / 3, q.tl < 0.15 ? ((P[0] - h.x) * q.T[1] - (P[2] - h.z) * q.T[0]) / 3 : (P[1] - h.y) / q.tl / 3); const d = (c, k) => Math.min(0.3, c * 0.95) * k * 0.86 + 0.12; K.c.push(d(h.roof[0], 6.1), d(h.roof[1], 17), d(h.roof[2], 32)); } else { if (bays) K.u.push((v - sp[0]) / len * bays + kind, Math.max(0, (P[1] - h.y) / 2.9) + num); else K.u.push(0, 0); K.c.push(...wall); } }
       }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return [[g, RingLand.wall(this.cy), { shadow: true }]];
+    const mesh = (K, mt) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(K.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(K.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(K.c, 3)); g.computeVertexNormals(); return [g, mt, { shadow: true }]; }; return [W.p.length && mesh(W, facade()), R.p.length && mesh(R, scenicMats(this.cy).tile)].filter(Boolean);
   }
-  static wall(cy) { let m = RingLand._m; if (!m) { m = RingLand._m = cy.mats.house.clone(); m.side = THREE.DoubleSide; cy.registerMats([m]); } return m; }
 }
