@@ -6,9 +6,10 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // Everything that travels with the eye (the cabin, and the own car's body, which is the only thing with clipping planes) leaves a 0 in the picture's alpha:
-// that is how the output pass knows what must not smear. It costs nothing, no depth has to be read.
-THREE.ShaderChunk.dithering_fragment += '\n#if defined( OPAQUE ) && ( defined( CABIN ) || NUM_CLIPPING_PLANES > 0 )\n\tgl_FragColor.a = 0.;\n#endif';
-export const cabinMask = (m) => { m.defines = { ...(m.defines || {}), CABIN: '' }; return m; };
+// that is how the output pass knows what must not smear. It costs nothing, no depth has to be read. What is the car's but lies beyond the glass (bonnet, mirrors, wipers) leaves 0.4:
+// it does not smear either, but the rain on the glass is in front of it.
+THREE.ShaderChunk.dithering_fragment += '\n#ifdef OPAQUE\n#ifdef CABIN\n\tgl_FragColor.a = 0.;\n#elif defined( CABOUT ) || NUM_CLIPPING_PLANES > 0\n\tgl_FragColor.a = .4;\n#endif\n#endif';
+export const cabinMask = (m, out = false) => { m.defines = { ...(m.defines || {}), [out ? 'CABOUT' : 'CABIN']: '' }; return m; };
 
 // ---------------------------------------------------------------- the driver's head
 // Springs, one per direction. The body pulls the head along late, it overshoots a little and settles: that, more than any blur, is what makes a cockpit view alive.
@@ -36,12 +37,12 @@ export class Head {
 export const SMEAR = {
   uniforms: () => ({ mbK: { value: 0 }, mbV: { value: new THREE.Vector3() }, mbW: { value: new THREE.Vector3() }, mbU: { value: new THREE.Vector4(0, 1, 0, 1) }, mbS: { value: new THREE.Vector4(1, 0, 0, 7) }, mbF: { value: new THREE.Vector2(1, 1) } }),
   pars: 'uniform float mbK; uniform vec3 mbV, mbW; uniform vec4 mbU, mbS; uniform vec2 mbF;\n',
-  glsl: `if (mbK > .002 && gl_FragColor.a > .02) {
+  glsl: `if (mbK > .002 && gl_FragColor.a > .42) {
           vec2 q = vUv * 2. - 1.; vec3 d = vec3(q * mbF, -1.); float dn = -dot(d, mbU.xyz), sd = abs(dot(d, mbS.xyz));
           float z = min(90., min(dn > 1e-3 ? mbU.w / dn : 1e4, sd > 1e-3 ? mbS.w / sd : 1e4)); vec3 P = d * z; P += mbV + cross(mbW, P);
           vec2 s = P.z < -.3 ? (P.xy / (-P.z) / mbF - q) * .5 * mbK : vec2(0.); float l = length(s * vec2(asp, 1.)); s *= min(1., .16 / max(l, 1e-4));
-          if (l > .0016) { float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + t * 5.588, vec2(.06711056, .00583715)))) - .5, m = gl_FragColor.a; vec4 a = vec4(gl_FragColor.rgb * m, m) * .6;
-            for (int i = 0; i < 9; i++) { vec4 c = texture2D(tDiffuse, uv + s * ((float(i) + .5 + j) / 9. - .5)); a += vec4(c.rgb * c.a, c.a); }
+          if (l > .0016) { float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + t * 5.588, vec2(.06711056, .00583715)))) - .5, m = clamp((gl_FragColor.a - .4) * 1.667, 0., 1.); vec4 a = vec4(gl_FragColor.rgb * m, m) * .6;
+            for (int i = 0; i < 9; i++) { vec4 c = texture2D(tDiffuse, uv + s * ((float(i) + .5 + j) / 9. - .5)); c.a = clamp((c.a - .4) * 1.667, 0., 1.); a += vec4(c.rgb * c.a, c.a); }
             gl_FragColor.rgb = mix(gl_FragColor.rgb, a.rgb / max(a.a, .01), smoothstep(.02, .7, m)); } }
         `,
   q0: new THREE.Quaternion(), dq: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(), iq: new THREE.Quaternion(), on: false,
@@ -55,35 +56,18 @@ export const SMEAR = {
   },
 };
 
-// ---------------------------------------------------------------- what lands on the glass, and the wipers
-// Drawn in the output pass: each point of the picture is followed to the plane of the windscreen (or a side window), and there are the drops, the snow and the
-// wiper blades. Every place on the glass knows from its angle to the wiper when it was last wiped; the longer ago, the more has landed on it.
-export const GLASS = {
-  uniforms: () => ({ gK: { value: new THREE.Vector4(0, 0, 0, 1) }, gS: { value: new THREE.Vector2(0, 1.2) }, gO: { value: new THREE.Vector3() }, gX: { value: new THREE.Vector3(1, 0, 0) }, gY: { value: new THREE.Vector3(0, 1, 0) }, gF: { value: new THREE.Vector3(0, 0, -1) }, gU: { value: new THREE.Vector3(0, 1, 0) }, gM: { value: new THREE.Vector4(0.8, 0.8, 0.7, 0) }, gA: { value: new THREE.Color(0.1, 0.1, 0.12) } }),
-  // gK: rain, snow, clock, how fast it builds up; gS: seconds into the wipe, length of a cycle; gO: foot of the windscreen; gM: half width, height, eye from the middle line
-  pars: `uniform vec4 gK, gM; uniform vec2 gS; uniform vec3 gO, gX, gY, gF, gU, gA;
-      float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(gh0(i), gh0(i + vec2(1., 0.)), f.x), mix(gh0(i + vec2(0., 1.)), gh0(i + 1.), f.x), f.y); }
-      const float WA = 1.86, WD = 1.15;
-      float gTh(){ return gS.x < WD ? WA * (.5 - .5 * cos(6.2832 * gS.x / WD)) : 0.; }
-      float gAge(vec2 q, float len){ float r = length(q), a = atan(q.y, -q.x); if (r > len || r < .1 || a > WA || a < 0.) return 60.; float t1 = WD / 6.2832 * acos(1. - 2. * a / WA), t2 = WD - t1, s = gS.x; return s > t2 ? s - t2 : s > t1 ? s - t1 : s + gS.y - t2; }
-      float gArm(vec2 q, float len){ float h = gTh(); vec2 d = vec2(-cos(h), sin(h)); float l = dot(q, d), w = abs(q.x * d.y - q.y * d.x), b = abs(q.x * d.y - q.y * d.x + .012); return max(smoothstep(.0065, .0035, w) * step(0., l) * step(l, len * .72), smoothstep(.0055, .0025, b) * step(len * .18, l) * step(l, len)); }
-      vec4 gDrop(vec2 p, float age, float cell, float rate, float sn){ vec2 g = p / cell, id = floor(g), f = fract(g) - .5; float n = gh0(id + cell * 910.), n2 = gh0(id + 17.3), n3 = gh0(id * 1.7 + 5.1), a = min(age, fract(gK.z / 11. + n2) * 11.), on = step(n, min(.8 - .38 * sn, a * rate)), r = (.09 + .3 * n3 * n3) * (1. - .34 * sn) * on; vec2 o = f - (vec2(n2, n3) - .5) * .36; o.y *= .86; float l = length(o) / max(r, .001) * (1. + sn * (gn(p * 190.) - .5) * .8); return vec4(o / max(r, .001), smoothstep(1., .72, l), n3); }
-`,
-  glsl: `if (gK.x + gK.y > .01 && gl_FragColor.a > .5) {
-          vec3 d = vec3((vUv * 2. - 1.) * mbF, -1.), N = cross(gX, gY); vec3 P = d * (dot(gO, N) / dot(d, N)) - gO; vec2 p = vec2(dot(P, gX), dot(P, gY)); float age = 60., arm = 0., edge = 0.;
-          if (p.y > -.05 && p.y < gM.y + .03 && abs(p.x) < gM.x + .02) { vec2 a = p - vec2(.56, -.03), b = p - vec2(-.1, -.03); age = min(gAge(a, .64), gAge(b, .6)); arm = max(gArm(a, .64), gArm(b, .6)); edge = 1. - min(min(gM.y - p.y, gM.x - .09 * p.y / gM.y - abs(p.x)), p.y + .05) / .1; }
-          else { float s = dot(d, gX) > 0. ? 1. : -1., z = (gM.x - s * gM.z) / max(.02, abs(dot(d, gX))); P = d * z; p = vec2(dot(P, gF) + gK.z * .012, dot(P, gU)) * 1.45 + s * 3.; }
-          vec3 c = gl_FragColor.rgb; float wet = min(1., gK.x + gK.y * .55), R = gK.w;
-          for (int i = 0; i < 2; i++) { vec4 o = gDrop(p, age, i < 1 ? .034 : .015, R * (i < 1 ? .05 : .14), min(1., gK.y)); if (o.z > .01) { float l = min(1., dot(o.xy, o.xy)), sn = step(.62 - gK.y * .3, o.w * .6 + gh0(floor(p * 9.)) * .4) * step(.02, gK.y); vec2 q = uv - o.xy * vec2(1. / asp, 1.) * (i < 1 ? .075 : .04) * (.35 + l); vec3 g = texture2D(tGlow, clamp(q, .002, .998)).rgb; vec3 k = texture2D(tDiffuse, clamp(q, .002, .998)).rgb; k = min(k, vec3(3.)) * (1.06 - .5 * l * l) + g * .5; c = mix(c, mix(k, gA * .9 + g * .9 + k * .3, sn), (sn > .5 ? o.z * .8 * smoothstep(1., .25, l) : o.z * .9) * min(1., wet * 3.)); } }
-          if (gK.y > .05 && age > 30.) { float k = smoothstep(.55, .95, edge + (gn(p * 34.) - .5) * .7 + (gn(p * 90.) - .5) * .35) * min(1., gK.y * 1.5); c = mix(c, gA * (.8 + .4 * gn(p * 60.)) + texture2D(tGlow, vUv).rgb * .6, k * .93); }
-          gl_FragColor.rgb = mix(c, c * .02, arm * .97); }
+// ---------------------------------------------------------------- one's own headlights in the fog
+// From the seat they are a wall of light with wisps blowing through it. Six steps along each line of sight, no further than the road, and the wisps come towards the car as it drives.
+export const BEAM = {
+  uniforms: () => ({ bmK: { value: 0 }, bmD: { value: 0 }, bmH: { value: 0.06 }, bmO: { value: new THREE.Vector3() }, bmA: { value: new THREE.Vector3(0, 0, -1) } }),
+  pars: 'uniform float bmK, bmD, bmH; uniform vec3 bmO, bmA;\n',
+  glsl: `if (bmK > .004 && gl_FragColor.a > .42) { vec3 d = normalize(vec3((vUv * 2. - 1.) * mbF, -1.)); float dn = -dot(d, mbU.xyz), e = dn > 1e-3 ? mbU.w / dn : 90., j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + t * 5.588, vec2(.06711056, .00583715)))), s = 0., z = 2.2 * (1. + .45 * j);
+          for (int i = 0; i < 8; i++) { if (z > e) break; vec3 P = d * z - bmO; float al = dot(P, bmA); if (al > .2) { vec3 q = P - bmA * al; float u = dot(q, mbU.xyz), l = dot(q, mbS.xyz) / (.9 + al * .34), h = max(0., u) / (.22 + al * bmH); vec2 c = vec2(al * .3 + bmD * .3, l * 1.1 + u * .8); s += exp(-l * l * 1.5 - h * h * 1.6) / (1. + al * .09) * exp(-z * .02) * z * .37 * (.25 + 1.5 * gn(c) * (.4 + .9 * gn(c * 2.6 + vec2(u * 1.5, 9.)))); } z *= 1.45; }
+          gl_FragColor.rgb += vec3(1., .96, .87) * bmK * s; }
         `,
-  s: 0, T: 1.4, m: new THREE.Matrix4(), q: new THREE.Matrix3(), on: false,
-  set(U, camera, body, pane, rain, snow, speed, dt, amb) {
-    const k = rain + snow; if (!body || !pane || k < 0.02) { U.gK.value.x = U.gK.value.y = 0; this.s = 9; return; }
-    this.T = 1.15 + (k > 1.05 ? 0 : k > 0.55 ? 0.55 : 2.2) + (snow > rain ? 0.9 : 0); this.s += dt; if (this.s >= this.T) this.s = this.s > this.T + 1 ? 0 : this.s - this.T; const M = this.m.multiplyMatrices(camera.matrixWorldInverse, body.matrixWorld), R = this.q.setFromMatrix4(M);
-    U.gK.value.set(rain, snow, (U.gK.value.z + dt) % 1100, (0.35 + 0.9 * Math.min(1.3, k)) * (1 + Math.min(1, speed / 30))); U.gS.value.set(this.s, this.T); U.gO.value.copy(pane.o).applyMatrix4(M); U.gX.value.set(1, 0, 0).applyMatrix3(R); U.gY.value.copy(pane.y).applyMatrix3(R); U.gF.value.set(0, 0, 1).applyMatrix3(R); U.gU.value.set(0, 1, 0).applyMatrix3(R); U.gM.value.set(pane.w, pane.h, pane.eye, 0); U.gA.value.copy(amb);
-  },
+  p: new THREE.Vector3(), q: new THREE.Quaternion(),
+  // O: where the lamps are, A: where they point; run: metres driven
+  set(U, camera, k, O, A, run, high) { U.bmK.value = k; if (k < 0.004) return; U.bmH.value = high ? 0.17 : 0.07; U.bmO.value.set(O.x, O.y, O.z).applyMatrix4(camera.matrixWorldInverse); U.bmA.value.copy(A).transformDirection(camera.matrixWorldInverse); U.bmD.value = run % 1000; },
 };
 
 // ---------------------------------------------------------------- a lamp drawn out across the lens
@@ -125,12 +109,21 @@ export class LampSpots {
 // Two street lamps and one pair of headlights. The roof is in the way of a lamp overhead, so its light comes in through the windscreen, slides down the
 // dashboard into the lap, and is gone: where the ray meets the height of the roof decides it, no shadow map is needed.
 export const CABIN = {
-  uniforms: () => ({ uLa: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 9, 0, 0)) }, uLc: { value: [0, 1, 2].map(() => new THREE.Color(0, 0, 0)) }, uVB: { value: new THREE.Matrix4() }, uBx: { value: new THREE.Vector4(0.8, 1.4, 0.9, 1) }, uBz: { value: new THREE.Vector2(0.3, 0.9) }, uSh: { value: 1 } }),
-  pars: `uniform vec4 uLa[3]; uniform vec3 uLc[3]; uniform mat4 uVB; uniform vec4 uBx; uniform vec2 uBz; uniform float uSh;
+  uniforms: () => ({ uLa: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 9, 0, 0)) }, uLc: { value: [0, 1, 2].map(() => new THREE.Color(0, 0, 0)) }, uVB: { value: new THREE.Matrix4() }, uBx: { value: new THREE.Vector4(0.8, 1.4, 0.9, 1) }, uBz: { value: new THREE.Vector2(0.3, 0.9) }, uSh: { value: 1 }, uSun: { value: new THREE.Vector4(0, 1, 0, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSo: { value: new THREE.Vector3() }, uSky: { value: new THREE.Color(0, 0, 0) } }),
+  // uSun: towards the sun, seen from the car, and how strong it is; uSo: from a point in the cabin to one outside above it, in the shadow map's own measure
+  pars: `uniform vec4 uSun; uniform vec3 uSunC, uSo, uSky;
+  // daylight comes in through the glass: most of it from ahead, some from either side, hardly any from behind
+  vec3 cabSky(vec3 N){ return uSky * (.16 + .62 * max(0., N.z * .94 + N.y * .34) + .34 * abs(N.x) + .1 * max(0., -N.z)); }
+  uniform vec4 uLa[3]; uniform vec3 uLc[3]; uniform mat4 uVB; uniform vec4 uBx; uniform vec2 uBz; uniform float uSh;
   vec3 cabLight(vec3 P, vec3 N, vec3 E, vec3 col, float ro){ vec3 s = vec3(0.); for (int i = 0; i < 3; i++) { float I = uLa[i].w; if (I < .004) continue; vec3 D = uLa[i].xyz - P; float d2 = dot(D, D); vec3 L = D * inversesqrt(d2); float k = 1.;
       if (uLa[i].y > uBx.y + .3) { vec3 X = P + D * max(0., (uBx.y - P.y) / D.y); k = 1. - smoothstep(uBx.x + .03, uBx.x - .05, abs(X.x)) * smoothstep(uBz.x + .05, uBz.x - .07, X.z); }
       float tx = abs(D.x) > 1e-3 ? (sign(D.x) * uBx.x - P.x) / D.x : 1e3, tz = abs(D.z) > 1e-3 ? ((D.z > 0. ? uBz.y : uBz.x - 1.5) - P.z) / D.z : 1e3; k *= smoothstep(uBx.z - .02, uBx.z + .05, P.y + D.y * max(0., min(tx, tz))) * (D.z < 0. && tz < tx ? .25 : 1.);
       float nl = dot(N, L), g = 1. - ro; vec3 H = normalize(L + E); s += uLc[i] * I * k / (1. + d2 * .018) * (col * max(0., nl * .85 + .15) + vec3(pow(max(dot(N, H), 0.), 6. + 90. * g * g) * g * .35 * step(0., nl))); } return s; }
+  // the sun: edges as sharp as real ones, cut by the roof, the pillars and the sill of the door
+  vec3 cabSun(vec3 P, vec3 N, vec3 E, vec3 col, float ro){ vec3 L = uSun.xyz; float nl = dot(N, L); if (nl <= 0.) return vec3(0.); float k = 1.; if (L.y > .03 && P.y < uBx.y) { vec3 X = P + L * ((uBx.y - P.y) / L.y); k = 1. - smoothstep(uBx.x + .012, uBx.x - .012, abs(X.x)) * smoothstep(uBz.x + .015, uBz.x - .015, X.z) * smoothstep(-1.45, -1.4, X.z); if (k < .01) return vec3(0.); }
+    float tx = abs(L.x) > 1e-3 ? (sign(L.x) * uBx.x - P.x) / L.x : 1e3, tz = abs(L.z) > 1e-3 ? ((L.z > 0. ? uBz.y : uBz.x - 1.6) - P.z) / L.z : 1e3, t = max(0., min(tx, tz)), y = P.y + L.y * t; k *= smoothstep(uBx.z, uBx.z + .03, y);
+    if (tx < tz) { float z = P.z + L.z * t, f = clamp((y - uBx.z) / (uBx.y - uBx.z), 0., 1.); k *= smoothstep(.03, .05, abs(z - mix(uBz.y, uBz.x, f))) * smoothstep(.06, .08, abs(z - uBx.w)); } else if (L.z < 0.) k *= .55;
+    float g = 1. - ro; vec3 H = normalize(L + E); return uSunC * uSun.w * k * (col * nl + vec3(pow(max(dot(N, H), 0.), 8. + 160. * g * g) * g * .5)); }
 `,
 };
 

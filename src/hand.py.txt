@@ -1,0 +1,140 @@
+# The driver's hand: a leather glove closed round a rim, worked out as one distance field (bones with flesh, palm pads, seams, folds), meshed, thinned out,
+# with shading from the field itself and a skeleton so that it can let go. Left hand; x: away from the middle of the wheel, y: along the rim towards the thumb, z: away from the driver.
+import numpy as np, struct, json, sys
+from skimage import measure
+import fast_simplification as fs
+RIM=.0166
+mm=.001
+def ang(a): return np.array([-np.sin(a),0,np.cos(a)])      # direction in the plane across the rim; 0: away from the driver, positive: curling inwards
+def smin(a,b,k): h=np.clip(.5+.5*(b-a)/k,0,1); return b+(a-b)*h-k*h*(1-h)
+def smax(a,b,k): return -smin(-a,-b,k)
+def cone(P,a,b,ra,rb):      # a limb with a round end at either side
+    a=np.asarray(a,float); b=np.asarray(b,float); ab=b-a; t=np.clip(((P-a)@ab)/(ab@ab),0,1); return np.linalg.norm(P-a-t[:,None]*ab,axis=1)-(ra+(rb-ra)*t)
+def ell(P,c,r,R=None):
+    q=P-np.asarray(c,float)
+    if R is not None: q=q@R.T
+    r=np.asarray(r,float); k0=np.linalg.norm(q/r,axis=1); k1=np.linalg.norm(q/(r*r),axis=1); return k0*(k0-1)/np.maximum(k1,1e-9)
+# ---- skeleton in the grip
+F=[  # name, y of knuckle, lengths, radii (knuckle, middle joint, end joint, tip), where the first bone touches the rim
+ ('index', .0315,(.0455,.0265,.0235),(.0112,.0099,.0091,.0078),np.radians(23)),
+ ('middle',.0100,(.0500,.0300,.0245),(.0115,.0101,.0093,.0080),np.radians(25)),
+ ('ring', -.0108,(.0460,.0280,.0240),(.0110,.0097,.0089,.0077),np.radians(27)),
+ ('little',-.0300,(.0370,.0215,.0215),(.0101,.0087,.0079,.0069),np.radians(31))]
+fing=[]
+for n,y,L,r,psi in F:
+    d1=RIM+(r[0]+r[1])/2-.0008; d2=RIM+(r[1]+r[2])/2-.0008; d3=RIM+(r[2]+r[3])/2-.0006
+    c=np.array([np.cos(psi),0,np.sin(psi)])*d1; t=ang(psi); mcp=c-t*L[0]*.5; pip=c+t*L[0]*.5
+    def nxt(p,d,l):      # from p along the line that just touches the circle of radius d
+        R=np.hypot(p[0],p[2]); ph=np.arctan2(p[2],p[0]); a=np.arccos(min(1,d/R)); q=ph+a; return p+ang(q)*l,q
+    dip,a2=nxt(pip,d2,L[1]); tip,a3=nxt(dip,d3,L[2]); sk=.0012
+    J=[mcp,pip,dip,tip]; J=[j+np.array([0,y-sk*i*(1 if n!='little' else -.4),0]) for i,j in enumerate(J)]; fing.append((n,J,r,(psi,a2,a3)))
+ma=np.radians(-3); base=[]
+for (n,J,r,a),L in zip(fing,(.062,.061,.055,.050)): b=J[0]-ang(ma)*L; b[1]=J[0][1]*.62-.002; base.append(b)
+wr=np.mean(base,0)-ang(ma)*.012; wr[1]=-.004; fd=np.array([.18,-.16,-.97]); fd/=np.linalg.norm(fd)      # the forearm goes on from the wrist
+TH=[np.array([.0215,.0165,-.0600]),np.array([.0165,.0445,-.0335]),np.array([.0020,.0705,-.0278]),np.array([-.0070,.0955,-.0262])]; TR=(.0135,.0118,.0110,.0092)
+bones=[('palm',wr,-1)]
+for i,(n,J,r,a) in enumerate(fing):
+    for k in range(3): bones.append((n+str(k),J[k],0 if k==0 else len(bones)-1))
+for k in range(3): bones.append(('thumb'+str(k),TH[k],0 if k==0 else len(bones)-1))
+rng=np.random.RandomState(3); NG=rng.rand(40,40,40)
+def noise(P,f):
+    q=P*f+100; i=np.floor(q).astype(int); u=q-i; u=u*u*(3-2*u); g=lambda a,b,c: NG[(i[:,0]+a)%40,(i[:,1]+b)%40,(i[:,2]+c)%40]; l=lambda a,b,t:a+(b-a)*t
+    return l(l(l(g(0,0,0),g(1,0,0),u[:,0]),l(g(0,1,0),g(1,1,0),u[:,0]),u[:,1]),l(l(g(0,0,1),g(1,0,1),u[:,0]),l(g(0,1,1),g(1,1,1),u[:,0]),u[:,1]),u[:,2])
+def along(P,a,b): ab=b-a; return ((P-a)@ab)/(ab@ab)
+DORS=[]      # the three raised seams on the back of the hand
+def parts(P):
+    D=[]; out=None
+    for n,J,r,a in fing:
+        seg=[]
+        for k in range(3):
+            d=cone(P,J[k],J[k+1],r[k],r[k+1]); seg.append(d)
+        D.append(seg)
+    T=[cone(P,TH[k],TH[k+1],TR[k],TR[k+1]) for k in range(3)]
+    M=[cone(P,base[i]+ang(ma)*-.006,fing[i][1][0],.0125-.0008*i,fing[i][2][0]*1.02) for i in range(4)]
+    return D,T,M
+def field(P,detail=True):
+    D,T,M=parts(P); fs_=[]
+    for (n,J,r,a),seg in zip(fing,D):
+        d=seg[0]
+        for k in (1,2): d=smin(d,seg[k],.0035)
+        for k,(q,e) in enumerate(((J[1],.0007),(J[2],.0004))):      # the joints stand out on the back
+            o=ang((a[k]+a[k+1])/2-np.pi/2); d=smin(d,np.linalg.norm(P-(q-o*-.0016),axis=1)-(r[k+1]*.93+e),.004)
+        if detail:
+            for k,q in ((1,J[1]),(2,J[2])):      # folds in the leather where a finger bends
+                w=np.linalg.norm(P-q,axis=1); s=(P-q)@ang((a[k-1]+a[k])/2); d=d+.00042*np.sin(s*2*np.pi/.0034+noise(P,160)*3)*np.exp(-(w/.0105)**2)
+        fs_.append(d)
+    f=fs_[0]
+    for d in fs_[1:]: f=smin(f,d,.0011)
+    palm=M[0]
+    for m in M[1:]: palm=smin(palm,m,.016)
+    palm=smin(palm,ell(P,[.0225,.018,-.047],[.0165,.0165,.026]),.012); palm=smin(palm,ell(P,[.0265,-.0215,-.046],[.0145,.0135,.026]),.012)
+    for (n,J,r,a),b in zip(fing,base):      # knuckles
+        k=J[0]+np.array([.0032,0,-.001]); palm=smin(palm,np.linalg.norm(P-k,axis=1)-r[0]*.96,.006)
+    th=T[0]
+    for k in (1,2): th=smin(th,T[k],.004)
+    th=smin(th,np.linalg.norm(P-(TH[2]+np.array([.0008,0,-.0014])),axis=1)-.0108,.004)
+    if detail:
+        for q,dr in ((TH[2],TH[3]-TH[1]),(TH[1],TH[2]-TH[0])): w=np.linalg.norm(P-q,axis=1); th=th+.00042*np.sin((P-q)@(dr/np.linalg.norm(dr))*2*np.pi/.0037+noise(P,150)*3)*np.exp(-(w/.011)**2)
+    web=ell(P,[.0235,.0345,-.0235],[.010,.0115,.0155]); palm=smin(palm,web,.010)
+    h=smin(palm,th,.0085); h=smin(h,f,.0042)
+    # wrist and cuff: an oval, opening towards the sleeve
+    q=P-wr; s=q@fd; ax=np.array([0,1,0])-fd*fd[1]; ax/=np.linalg.norm(ax); nx=np.cross(fd,ax); u=q@ax; v=q@nx; w=np.clip(s/.05,0,1)
+    a_=.0285+.0035*w; b_=.0205+.0045*w; e=np.sqrt((u/a_)**2+(v/b_)**2); cuff=(e-1)*np.minimum(a_,b_); cuff=np.maximum(cuff,np.maximum(-s-.006,s-.046)); h=smin(h,cuff,.012)
+    if detail:
+        h=h-.0011*np.exp(-((s-.0435)/.0016)**2)*(np.abs(e-1)<.25)      # the hem
+        st=np.clip(1-np.abs(s-.012)/.0072,0,1); h=h-.0013*np.clip(st*4,0,1)*(s>-.002)*(np.abs(e-1)<.3)      # the strap
+        h=h+.0005*np.sin(s*2*np.pi/.0062+noise(P,70)*4)*np.exp(-((s+.004)/.010)**2)      # folds at the wrist
+        for i in range(3):      # raised seams between the bones of the hand
+            a=(fing[i][1][0]+fing[i+1][1][0])/2; b=(base[i]+base[i+1])/2; a=a*.72+b*.28; b=a*.35+b*.65; off=np.array([.0135,0,0]); h=smin(h,cone(P,a+off,b+off,.0008,.0008),.0016) if False else h-.0008*np.exp(-(np.clip(cone(P,a+off,b+off,0,0)-.0005,0,9)/.0011)**2)*(P[:,0]>a[0]-.002)
+        h=h-.00045*(noise(P,120)-.5)-.0009*(noise(P,42)-.5)
+    rim=np.hypot(P[:,0],P[:,2])-RIM; return smax(h,-rim,.0016)      # where it presses against the rim the leather gives way
+def grad(P,e=.0006):
+    G=np.stack([field(P+np.eye(3)[i]*e)-field(P-np.eye(3)[i]*e) for i in range(3)],1); return G/np.maximum(np.linalg.norm(G,axis=1,keepdims=True),1e-9)
+if __name__=='__main__':
+    h=.00115; lo=np.array([-.045,-.055,-.145]); hi=np.array([.072,.112,.052]); n=np.ceil((hi-lo)/h).astype(int); X=[lo[i]+np.arange(n[i])*h for i in range(3)]; V=np.zeros(n,np.float32)
+    for i in range(n[0]): g=np.stack(np.meshgrid([X[0][i]],X[1],X[2],indexing='ij'),-1).reshape(-1,3); V[i]=field(g).reshape(n[1],n[2])
+    v,f,_,_=measure.marching_cubes(V,0,spacing=(h,h,h)); v=v+lo; print('raw',len(v),len(f))
+    import trimesh; m=trimesh.Trimesh(v,f,process=True); c=max(m.split(only_watertight=False),key=lambda q:len(q.faces)); v,f=np.asarray(c.vertices),np.asarray(c.faces)
+    # the inside of the cuff is open to the sleeve: drop the closing disc
+    TRI=int(sys.argv[1]) if len(sys.argv)>1 else 7600; v,f=fs.simplify(v.astype(np.float32),f.astype(np.int32),target_count=TRI,agg=4); v=v.astype(float)
+    for _ in range(3): d=field(v); v-=grad(v)*d[:,None]*.9
+    N=grad(v); cr=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]]); fl=(cr*N[f].mean(1)).sum(1)<0; 
+    f=np.array(f); f[fl]=f[fl][:,::-1]      # every face looks the way its normals do
+    print('thin',len(v),len(f),'flipped',min(fl.mean(),1-fl.mean()))
+    # how much light gets there
+    ao=np.ones(len(v)); 
+    for s,w in ((.002,.5),(.005,.35),(.010,.3),(.018,.2)): ao-=w*np.clip((s-field(v+N*s,False))/s,0,1)
+    ao=np.clip(ao,.12,1)
+    # skin: each point follows the bones of its own finger
+    D,T,M=parts(v); S=[np.min(M,0)]+[d for seg in D for d in seg]+T; S=np.stack(S,1); own=np.argmin(np.stack([np.min(M,0)]+[np.min(seg,0) for seg in D]+[np.min(T,0)],1),1); W=np.zeros_like(S)
+    for i in range(len(v)):
+        g=own[i]; ids=[0]+([1+(g-1)*3+k for k in range(3)] if g else []); 
+        if g==0:      # on the palm only the roots of the fingers pull a little
+            ids=[0]+[1+k*3 for k in range(5)]
+        s=S[i,ids]; w=np.exp(-(s-s.min())/(.0042 if g else .0026)); W[i,ids]=w
+    W[:,0]*=1.0; o=np.argsort(-W,1)[:,:4]; w=np.take_along_axis(W,o,1); w/=w.sum(1,keepdims=True); wq=np.round(w*255).astype(int); wq[:,0]+=255-wq.sum(1)
+    # texture: along and round the nearest bone, in metres
+    seg=[(wr,np.mean([j[1][0] for j in fing],0))]+[(J[k],J[k+1]) for n_,J,r,a in fing for k in range(3)]+[(TH[k],TH[k+1]) for k in range(3)]; near=np.argmin(S,1); uv=np.zeros((len(v),2)); 
+    for i in range(len(v)):
+        an=np.abs(N[i]); k=an.argmax(); uv[i]=(v[i][1],v[i][2]) if k==0 else (v[i][0],v[i][2]) if k==1 else (v[i][0],v[i][1])
+    # the stitches on the raised seams and round the cuff
+    st=[]
+    for i in range(3):
+        a=(fing[i][1][0]+fing[i+1][1][0])/2; b=(base[i]+base[i+1])/2; a=a*.72+b*.28; b=a*.35+b*.65; off=np.array([.0135,0,0])
+        for t in np.linspace(.02,.98,13): p=((a+off)*(1-t)+(b+off)*t)[None]; 
+        for t in np.linspace(.02,.98,13):
+            p=((a+off)*(1-t)+(b+off)*t)[None].copy(); p[0,0]+=.008
+            for _ in range(14): p-=grad(p)*field(p)[:,None]*.9
+            st.append((p[0],grad(p)[0],(b-a)/np.linalg.norm(b-a)))
+    ax=np.array([0,1,0])-fd*fd[1]; ax/=np.linalg.norm(ax); nx=np.cross(fd,ax)
+    for sv in (.0405,):
+        for t in np.linspace(0,2*np.pi,46,endpoint=False):
+            p=(wr+fd*sv+ax*np.cos(t)*.036+nx*np.sin(t)*.030)[None].copy()
+            for _ in range(14): p-=grad(p)*field(p)[:,None]*.9
+            st.append((p[0],grad(p)[0],-ax*np.sin(t)+nx*np.cos(t)))
+    st=np.array([np.concatenate(q) for q in st])
+    L0,H0=v.min(0),v.max(0); q=np.round((v-L0)/(H0-L0)*65535).astype(np.uint16); uvl=uv.min(0); uvh=uv.max(0); uq=np.round((uv-uvl)/(uvh-uvl)*65535).astype(np.uint16)
+    head=dict(v=len(v),f=len(f),lo=L0.tolist(),hi=H0.tolist(),uvlo=uvl.tolist(),uvhi=uvh.tolist(),bones=[[b[0],[round(float(x),5) for x in b[1]],b[2]] for b in bones],tips=[[round(float(x),5) for x in J[3]] for n_,J,r,a in fing]+[[round(float(x),5) for x in TH[3]]],wrist=[float(x) for x in wr],arm=[float(x) for x in fd],stitch=np.round(st,5).tolist()); hb=json.dumps(head,separators=(',',':')).encode(); hb+=b' '*((4-len(hb)%4)%4)
+    blob=struct.pack('<I',len(hb))+hb+q.tobytes(); blob+=b'\0'*((4-len(blob)%4)%4); off=lambda b: b+b'\0'*((4-len(b)%4)%4)
+    for a in (uq,np.round(N*127).astype(np.int8),np.round(ao*255).astype(np.uint8),o.astype(np.uint8),wq.astype(np.uint8),f.astype(np.uint16)): blob=off(blob)+a.tobytes()
+    open('hand.bin','wb').write(blob); print('bytes',len(blob)); np.savez('hand.npz',v=v,f=f,N=N,ao=ao)
