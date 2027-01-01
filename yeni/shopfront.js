@@ -48,7 +48,7 @@ vec4 shopPic(vec2 q, float k, float low, vec2 gx, vec2 gy){ vec2 s = vec2(.125, 
         vec3 d = p + r * (.15 / r.z); if (d.y > 0. && d.y < 1. && .15 / r.z < ty) { vec4 s = shopPic(d.xy, kd, 1., gx, gy); c = mix(c, s.rgb * .9, smoothstep(.35, .65, s.a)); z = mix(z, .15, step(.5, s.a)); }
       } else c = shopPic(t, kd, 0., gx, gy).rgb * .8;
       vec3 day = (wxS * .4 + wxH * .35) * exp(-z * 2.1) * (1. - night); gIn = c * (day + lc * on * mix(.17, emissive.r * .5, night) * (1.15 - .45 * z)) + lamp * lc * on * mix(.35, 1.5 * emissive.r, night);
-      vec3 rf = reflect(v, n); float fn = .045 + .8 * pow(1. - en, 4.); gIn = gIn * (1. - fn) * .88 + mix(mix(wxH * .16, wxH * .8, smoothstep(.02, .22, rf.y + (nM - .5) * .2)), wxS * 1.1, smoothstep(.15, .6, rf.y)) * fn; gIn *= gGl; diffuseColor.rgb *= 1. - gGl; }
+      vec3 rf = reflect(v, n); float fn = .045 + .8 * pow(clamp(1. - en, 0., 1.), 4.); gIn = gIn * (1. - fn) * .88 + mix(mix(wxH * .16, wxH * .8, smoothstep(.02, .22, rf.y + (nM - .5) * .2)), wxS * 1.1, smoothstep(.15, .6, rf.y)) * fn; gIn *= gGl; diffuseColor.rgb *= 1. - gGl; }
   }`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = gIn;');
   };
   M.customProgramCacheKey = () => key + '|shop'; return M;

@@ -73,7 +73,7 @@ export function detail(m, opt = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>
   if (wxA.y > .01) { sN = min(1., wxA.y * dK.y) * smoothstep(.5, .8, wUp + (nM - .5) * .5) * sK; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .85, .92), sN); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  if (wWet > .01) { vec3 vv = normalize(cameraPosition - vWPd); float fr = .025 + .85 * pow(1. - max(vv.y, 0.), 5.); totalEmissiveRadiance += mix(wxH, wxS, clamp(vv.y * 2.2, 0., 1.)) * fr * wWet * (.35 + .75 * wPud) * wUp * (.86 + .28 * vN(vWPd.xz * 7. + wxA.w * 5.)); }
+  if (wWet > .01) { vec3 vv = normalize(cameraPosition - vWPd); float fr = .025 + .85 * pow(clamp(1. - vv.y, 0., 1.), 5.); totalEmissiveRadiance += mix(wxH, wxS, clamp(vv.y * 2.2, 0., 1.)) * fr * wWet * (.35 + .75 * wPud) * wUp * (.86 + .28 * vN(vWPd.xz * 7. + wxA.w * 5.)); }
   if (wxL.w > .01) { vec3 q = vWPd - wxL.xyz; float al = dot(q, wxD); if (al > .2 && al < 130.) { vec3 si = q - wxD * al; float up = si.y; si.y = 0.; float w = length(si) / (2. + al * .4), h = up / (al + 1.5);
     float b = exp(-w * w * 1.7) * smoothstep(.2, 4., al) * (exp(-al * .021) * 2.3 + .15) * mix(1., .2, smoothstep(-.01, .09, h)) * smoothstep(130., 80., al);
     // light that grazes over snow: every clod has a bright side and a shadow behind it
@@ -97,12 +97,17 @@ export const BOUNCE = new Float32Array(3);      // what sunlit ground and the ho
 export const HAZEFN = `uniform vec4 fogSun; uniform vec3 fogGlow;
 vec3 hazeGlow(vec3 d){ float s = max(dot(d, fogSun.xyz), 0.); s *= s; s *= s; return fogGlow * s * (.35 + .65 * s * s); }
 `;
+export const SOUND = 'vec4 sound(sampler2D s, vec2 u){ vec4 c = texture2D(s, u); uvec3 b = floatBitsToUint(c.rgb) & 0x7f800000u; return b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u ? vec4(0., 0., 0., 1.) : c; }\n';
 export const HAZEU = { fogSun: { value: FOGSUN }, fogGlow: { value: FOGGLOW } };
 { const C = THREE.ShaderChunk;
   C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogW;\n#endif'; C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogW = mvPosition.xyz * mat3( viewMatrix );\n#endif';
   C.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogW; uniform float fogNear, fogFar;\n' + HAZEFN + '#endif';
   C.fog_fragment = '#ifdef USE_FOG\n float fogFactor = max( smoothstep( fogNear, fogFar, vFogDepth ), .42 * ( 1. - exp( - vFogDepth * .00085 ) ) );\n gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor + hazeGlow( normalize( vFogW ) ), fogFactor );\n#endif';
   for (const L of [THREE.UniformsLib.fog, ...Object.values(THREE.ShaderLib).map((q) => q.uniforms).filter((u) => u.fogColor)]) Object.assign(L, { fogSun: { value: FOGSUN }, fogGlow: { value: FOGGLOW } });
+  // A pixel that is not a number (a root or a power of something a hair below nothing; PCs are strict about it, most phones are not) spreads in the glow
+  // over the whole picture and blacks it out for a moment. None gets out of a material, and the two passes behind it let none in (sound, below).
+  // It is told by its bits: compilers are free to leave out a comparison of a number with itself.
+  C.opaque_fragment = C.opaque_fragment + '\n if ( any( equal( floatBitsToUint( gl_FragColor.rgb ) & 0x7f800000u, uvec3( 0x7f800000u ) ) ) ) gl_FragColor.rgb = vec3( 0. ); gl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 8000. ) );\n';
   // the light probe (real.js, SkyLight) only ever holds two bands
   const A = 'vec3 shGetIrradianceAt( in vec3 normal, in vec3 shCoefficients[ 9 ] ) {', P = C.lights_pars_begin, a = P.indexOf(A), b = P.indexOf('}', a);
   if (a >= 0) C.lights_pars_begin = P.slice(0, a) + A + ' return max( vec3( 0. ), shCoefficients[ 0 ] * 0.886227 + ( shCoefficients[ 1 ] * normal.y + shCoefficients[ 2 ] * normal.z + shCoefficients[ 3 ] * normal.x ) * 1.023328 ); ' + P.slice(b); }

@@ -19,7 +19,7 @@ export const CARS = [
     accent: '#f2f2f2',
     wheels: { f: 1.18, r: -1.27, R: 0.31, track: 0.713, tw: 0.725, w: 0.215, rimColor: 0xc9a050 },
     exhaust: [[-0.475, 0.255, -2.2]],
-    phys: { lim: { type: 'fuel', hyst: 250, Ie: 0.21, vd: 2.5, soft: 0, ncyl: 6 }, m: 1250, a: 1.12, b: 1.37, Iz: 1880, mu: 1.04, R: 0.31, gears: [3.3, 2.15, 1.55, 1.18, 0.95], final: 3.9, rpmIdle: 950, rpmLimit: 7600, maxSteer: 0.63, hcg: 0.54, ch: { rollF: 0.57, wF: 205, wR: 215, saF: 0.15, saR: 0.165, w: 9.5, lsdR: 0.4, pre: 80, coast: 0.6 },
+    phys: { lim: { type: 'fuel', hyst: 250, Ie: 0.21, vd: 2.5, soft: 0, ncyl: 6 }, m: 1250, a: 1.12, b: 1.37, Iz: 1880, mu: 1.04, R: 0.31, gears: [3.3, 2.15, 1.55, 1.18, 0.95], final: 3.9, rpmIdle: 950, rpmLimit: 7600, maxSteer: 0.63, hcg: 0.54, dr: { a: 1.18, b: 1.27, Iz: 1750, mu: 0.04, maxSteer: 0.62 }, ch: { rollF: 0.57, wF: 205, wR: 215, saF: 0.15, saR: 0.165, w: 9.5, lsdR: 0.4, pre: 80, coast: 0.6 },
       torque: [[1000, 200], [2000, 260], [3000, 340], [4500, 425], [5500, 436], [6500, 400], [7600, 350]], turbo: { spool: 3000, tau: 0.35, base: 0.62 } },
     sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 2.5, cr: 9.5, heat: 15, boost: 0.8, cam: { ex: [136, 374], in: [346, 584], ae: 5.4, ai: 6.6 }, run: [0.3, 0.24, 0.28, 0.27, 0.23, 0.31], runD: 41, coll: [0.18, 0.21], collD: 50, turbine: 9, turbLP: 0.42,
       pipe: [[1.7, 76, 0.7, 0.03], [0.45, 112, 0.4, 0.14], [1.2, 72, 0.7, 0.03], [0.5, 126, 0.38, 0.18], [0.35, 72, 0.8, 0.01]], irun: [0.38, 0.36, 0.35, 0.35, 0.36, 0.38], irunD: 44, plen: 4, throttle: 66, tract: [2.2, 66], mix: { ex: 22, in: 0.35, bl: 0.5, tick: 0.4, bright: 1, body: [165, 1.0, 4], air: [300, 1.2, 4] } },
@@ -33,7 +33,7 @@ export const CARS = [
     accent: '#f2c200',
     wheels: { f: 1.33, r: -1.22, R: 0.335, track: 0.755, tw: 0.775, w: 0.262, rimColor: 0xd9dde2 },
     exhaust: [[-0.375, 0.305, -2.25], [0.375, 0.305, -2.25]],
-    phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.23, vd: 3.0, soft: 0, ncyl: 6 }, m: 1510, a: 1.2, b: 1.35, Iz: 2400, mu: 1.12, R: 0.335, gears: [3.83, 2.36, 1.69, 1.31, 1.0, 0.79], final: 3.27, rpmIdle: 800, rpmLimit: 7000, maxSteer: 0.62, hcg: 0.49, ch: { rollF: 0.54, wF: 235, wR: 255, saF: 0.128, saR: 0.133, w: 11.5, lsdR: 0.45, pre: 20, coast: 0.6 },
+    phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.23, vd: 3.0, soft: 0, ncyl: 6 }, m: 1510, a: 1.2, b: 1.35, Iz: 2400, mu: 1.12, R: 0.335, gears: [3.83, 2.36, 1.69, 1.31, 1.0, 0.79], final: 3.27, rpmIdle: 800, rpmLimit: 7000, maxSteer: 0.62, hcg: 0.49, dr: { a: 1.3, b: 1.25, Iz: 2300, mu: 0, maxSteer: 0.6 }, ch: { rollF: 0.54, wF: 235, wR: 255, saF: 0.128, saR: 0.133, w: 11.5, lsdR: 0.45, pre: 20, coast: 0.6 },
       torque: [[1000, 230], [2000, 300], [3000, 400], [4000, 560], [5000, 585], [6000, 545], [7000, 470]], turbo: { spool: 3600, tau: 0.6, base: 0.5 } },
     sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 3, cr: 8.5, heat: 15, boost: 0.9, cam: { ex: [138, 372], in: [348, 582], ae: 5.8, ai: 7 }, run: [0.34, 0.27, 0.31, 0.3, 0.26, 0.33], runD: 44, coll: [0.22, 0.24], collD: 54, turbine: 11, turbLP: 0.36,
       pipe: [[2, 80, 0.65, 0.03], [0.55, 125, 0.36, 0.16], [1.4, 76, 0.65, 0.03], [0.6, 140, 0.34, 0.2], [0.3, 80, 0.8, 0.01]], irun: [0.42, 0.4, 0.39, 0.39, 0.4, 0.42], irunD: 46, plen: 5, throttle: 74, tract: [2.6, 70], mix: { ex: 21, in: 0.3, bl: 0.4, tick: 0.3, bright: 0.86, body: [125, 1.0, 4], air: [260, 1.2, 4] } },
@@ -47,7 +47,7 @@ export const CARS = [
     accent: '#e3242b',
     wheels: { f: 1.2, r: -1.23, R: 0.32, track: 0.732, tw: 0.745, w: 0.242, rimColor: 0xb8bcc2 },
     exhaust: [[0, 0.3, -2.14]],
-    phys: { lim: { type: 'fuel', hyst: 300, Ie: 0.15, vd: 2.6, soft: 0, ncyl: 2 }, m: 1290, a: 1.24, b: 1.19, Iz: 1760, mu: 1.12, R: 0.32, gears: [3.48, 2.02, 1.39, 1.0, 0.72], final: 4.1, rpmIdle: 1000, rpmLimit: 8500, maxSteer: 0.63, hcg: 0.45, ch: { rollF: 0.51, wF: 225, wR: 225, saF: 0.118, saR: 0.123, w: 13, lsdR: 0.45, pre: 20, coast: 1 },
+    phys: { lim: { type: 'fuel', hyst: 300, Ie: 0.15, vd: 2.6, soft: 0, ncyl: 2 }, m: 1290, a: 1.24, b: 1.19, Iz: 1760, mu: 1.12, R: 0.32, gears: [3.48, 2.02, 1.39, 1.0, 0.72], final: 4.1, rpmIdle: 1000, rpmLimit: 8500, maxSteer: 0.63, hcg: 0.45, dr: { a: 1.17, b: 1.26, Iz: 1650, mu: -0.02, maxSteer: 0.65 }, ch: { rollF: 0.51, wF: 225, wR: 225, saF: 0.118, saR: 0.123, w: 13, lsdR: 0.45, pre: 20, coast: 1 },
       torque: [[1000, 150], [2500, 220], [4000, 300], [5000, 330], [6500, 325], [8000, 295], [8500, 275]], turbo: { spool: 3200, tau: 0.4, base: 0.6 } },
     sound: { eng: { rot: true, cyc: 1080, fire: [0, 360, 720, 180, 540, 900], eOf: [0, 0, 0, 1, 1, 1], bank: [0, 0], disp: 3.92, cr: 9, heat: 13.5, boost: 0.7, sharp: 2.4, cov: 0.07, skip: 0.35, rough: 0.5, cam: { ex: [196, 586], in: [574, 862], ae: 8, ai: 8.5 }, run: [0.3, 0.34], runD: 50, coll: [0.2], collD: 62, turbine: 11, turbLP: 0.5,
       pipe: [[1.6, 80, 0.75, 0.03], [0.4, 105, 0.5, 0.1], [1.2, 76, 0.75, 0.03], [0.45, 118, 0.45, 0.14], [0.3, 80, 0.85, 0.01]], irun: [0.4, 0.42, 0.41], irunD: 46, plen: 3, throttle: 70, tract: [2, 70], hiss: 0.03, mix: { ex: 5.5, in: 0.3, bl: 0.2, tick: 0.1, bright: 1.15, body: [240, 1.0, 3], air: [420, 1.2, 4] } },
@@ -61,7 +61,7 @@ export const CARS = [
     accent: '#4aa8ff',
     wheels: { f: 1.37, r: -1.34, R: 0.32, track: 0.728, tw: 0.735, w: 0.238, rimColor: 0xc4c7cc }, caliper: 0x34373c,
     exhaust: [[0.5, 0.262, -2.25], [0.4, 0.262, -2.25]],
-    phys: { lim: { type: 'fuel', hyst: 150, Ie: 0.2, vd: 3.0, soft: 150, ncyl: 6 }, m: 1460, a: 1.36, b: 1.34, Iz: 2600, mu: 1.08, R: 0.32, gears: [4.2, 2.49, 1.66, 1.24, 1.0], final: 3.15, rpmIdle: 850, rpmLimit: 7400, maxSteer: 0.62, hcg: 0.49, ch: { rollF: 0.52, wF: 225, wR: 245, saF: 0.13, saR: 0.138, w: 11.5, lsdR: 0.25, pre: 70, coast: 0.6 },
+    phys: { lim: { type: 'fuel', hyst: 150, Ie: 0.2, vd: 3.0, soft: 150, ncyl: 6 }, m: 1460, a: 1.36, b: 1.34, Iz: 2600, mu: 1.08, R: 0.32, gears: [4.2, 2.49, 1.66, 1.24, 1.0], final: 3.15, rpmIdle: 850, rpmLimit: 7400, maxSteer: 0.62, hcg: 0.49, dr: { a: 1.33, b: 1.38, Iz: 2250, mu: 0.02, maxSteer: 0.6 }, ch: { rollF: 0.52, wF: 225, wR: 245, saF: 0.13, saR: 0.138, w: 11.5, lsdR: 0.25, pre: 70, coast: 0.6 },
       torque: [[1000, 230], [2500, 290], [3250, 330], [4500, 355], [5500, 350], [6500, 335], [7400, 305]], turbo: null },
     sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 3.2, cr: 11.3, uneven: 0.08, heat: 15, cam: { ex: [120, 384], in: [336, 598], ae: 7, ai: 8.6 }, run: [0.43, 0.47, 0.42, 0.42, 0.46, 0.44], runD: 45, coll: [0.6, 0.63], collD: 52,
       pipe: [[1.3, 78, 0.75, 0.03], [0.5, 118, 0.42, 0.12], [1.3, 74, 0.7, 0.03], [0.55, 135, 0.36, 0.17], [0.3, 78, 0.8, 0.01]], irun: [0.33, 0.33, 0.33, 0.33, 0.33, 0.33], irunD: 50, plen: 6, throttle: 84, tract: [0.7, 90], mix: { ex: 14, in: 2.2, bl: 0.5, tick: 0.4, bright: 1.05, body: [190, 1.0, 3], air: [380, 1.1, 5] } },
@@ -76,7 +76,7 @@ export const CARS = [
     wheels: { f: 1.3, r: -1.27, R: 0.31, track: 0.738, tw: 0.74, w: 0.22, rimColor: 0xd8d8d8 },
     exhaust: [[-0.42, 0.285, -1.88]],
     // front-drive: 61% of the weight on the nose, six close ratios, revs to 8600 with the cam change at 5500
-    phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.12, vd: 2.0, soft: 0, ncyl: 4 }, m: 1190, a: 0.99, b: 1.58, Iz: 1840, mu: 1.0, R: 0.31, gears: [3.27, 2.13, 1.52, 1.15, 0.92, 0.74], final: 4.76, rpmIdle: 900, rpmLimit: 8600, maxSteer: 0.6, hcg: 0.52, ch: { rollF: 0.3, wF: 205, wR: 205, saF: 0.13, saR: 0.165, w: 12, lsdF: 0.05, pre: 25, coast: 0.6 }, fwd: true,
+    phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.12, vd: 2.0, soft: 0, ncyl: 4 }, m: 1190, a: 0.99, b: 1.58, Iz: 1840, mu: 1.0, R: 0.31, gears: [3.27, 2.13, 1.52, 1.15, 0.92, 0.74], final: 4.76, rpmIdle: 900, rpmLimit: 8600, maxSteer: 0.6, hcg: 0.52, dr: { a: 1, b: 1.57, Iz: 1500, mu: 0.1, maxSteer: 0.62 }, ch: { rollF: 0.3, wF: 205, wR: 205, saF: 0.13, saR: 0.165, w: 12, lsdF: 0.05, pre: 25, coast: 0.6 }, fwd: true,
       torque: [[1000, 128], [3000, 162], [4800, 170], [5400, 167], [5600, 196], [7000, 207], [8000, 200], [8600, 187]], turbo: null },
     // two-litre with a 4-2-1 manifold, short-runner intake and an open cone filter
     sound: { eng: { fire: [0, 540, 180, 360], bank: [0, 1, 1, 0], disp: 2, cr: 11.5, turb: 0.06, heat: 15, cam: { ex: [150, 366], in: [350, 572], ae: 5.6, ai: 7 }, cam1: { ex: [118, 390], in: [332, 604], ae: 8.6, ai: 11 }, run: [0.36, 0.38, 0.37, 0.35], runD: 45, coll: [0.5, 0.52], collD: 51,
@@ -92,7 +92,7 @@ export const CARS = [
     glass: { ws0: 1.02, ws1: 0.16, rf1: -0.92, rb: -1.66, roof: 1.44, gw: 0.76 }, accent: '#d4202a',
     wheels: { f: 1.27, r: -1.27, R: 0.322, track: 0.746, tw: 0.765, w: 0.232, rimColor: 0xe9e7e0 },
     exhaust: [[0.47, 0.262, -2.30]],
-    phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.15, vd: 2.3, soft: 0, ncyl: 4 }, m: 1390, a: 1.07, b: 1.47, Iz: 2140, mu: 1.11, R: 0.322, gears: [3.17, 1.88, 1.30, 0.97, 0.74], final: 4.44, rpmIdle: 850, rpmLimit: 7800, maxSteer: 0.6, hcg: 0.49, ch: { rollF: 0.53, wF: 225, wR: 225, saF: 0.128, saR: 0.134, w: 12, split: 0.65, lsdF: 0.3, lsdR: 0.4, pre: 40, coast: 0.6 }, awd: true,
+    phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.15, vd: 2.3, soft: 0, ncyl: 4 }, m: 1390, a: 1.07, b: 1.47, Iz: 2140, mu: 1.11, R: 0.322, gears: [3.17, 1.88, 1.30, 0.97, 0.74], final: 4.44, rpmIdle: 850, rpmLimit: 7800, maxSteer: 0.6, hcg: 0.49, dr: { a: 1.1, b: 1.44, Iz: 1950, mu: 0.01, maxSteer: 0.6 }, ch: { rollF: 0.53, wF: 225, wR: 225, saF: 0.128, saR: 0.134, w: 12, split: 0.65, lsdF: 0.3, lsdR: 0.4, pre: 40, coast: 0.6 }, awd: true,
       torque: [[1000, 150], [2000, 215], [3000, 330], [3800, 373], [5000, 365], [6400, 312], [7200, 270], [7800, 235]], turbo: { spool: 3100, tau: 0.42, base: 0.5 } },
     // flat four, firing order 1-3-2-4. The headers are unequal: one bank breathes through long pipes that cross under the
     // engine, the other through short ones, so the four pulses of a cycle arrive bunched and at different strength.
@@ -252,7 +252,7 @@ const PAINT_GLSL = `
   float gap = texture2D(uLines, luv).r * step(0.15, nn.y + 0.75);
   diffuseColor.rgb = col * (1.0 - 0.9 * clamp(gap * 1.25, 0.0, 1.0));
   if (uDirt.w > .01) {      // dust: thickest low down, behind the wheels and on the tail, a thin veil on what faces up
-    float d1 = texture2D(nT, luv * vec2(.9, 1.3)).a, d2 = texture2D(nT, luv * vec2(7., 5.) + .3).b, low = smoothstep(1.05, .16, pp.y + (d1 - .5) * .5), wh = exp(-pow((pp.z - uWh.x + .62) * 2.1, 2.)) + exp(-pow((pp.z - uWh.y + .62) * 2.1, 2.));
+    float d1 = texture2D(nT, luv * vec2(.9, 1.3)).a, d2 = texture2D(nT, luv * vec2(7., 5.) + .3).b, low = smoothstep(1.05, .16, pp.y + (d1 - .5) * .5), wh = exp(-4.41 * (pp.z - uWh.x + .62) * (pp.z - uWh.x + .62)) + exp(-4.41 * (pp.z - uWh.y + .62) * (pp.z - uWh.y + .62));
     dm = clamp(low * (.62 + .5 * wh * side) + (1. - smoothstep(.02, .3, u)) * (1. - top) * .5 + top * .3 * d1, 0., 1.) * smoothstep(0., 1., uDirt.w * 1.25) * (.5 + .9 * d2); dm = min(dm, .9); diffuseColor.rgb = mix(diffuseColor.rgb, uDirt.rgb * .62, dm); }
 `;
 // lacquer is never quite flat: a fine ripple as on orange peel, and scratches from washing that dull it in patches

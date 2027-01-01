@@ -24,7 +24,7 @@ export class RoamTrip {
     el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { const b = list.querySelector('button'); if (b) b.click(); else ask(); } });
     $('sfromm').addEventListener('click', async () => {
       if (this.working) return; el.blur(); close(); const q = el.value.trim(); let at = this.pick?.at, zoom = 14.6; if (!at && q.length > 1) { try { at = (await findPlace(q))[0]?.at; } catch { /* the map opens all the same */ } }
-      if (!at) { at = read()?.at; zoom = 11; } if (!at) { at = [Math.max(-120, Math.min(140, -new Date().getTimezoneOffset() / 4 - 12)), 42]; zoom = 4; } (this.map ??= new PickMap()).show({ title: 'Where do you want to start?', ok: 'Start here', at, zoom, other: undefined, done: choose });
+      if (!at) { at = read()?.at; zoom = 11; } if (!at) { at = [Math.max(-120, Math.min(140, -new Date().getTimezoneOffset() / 4 - 12)), 42]; zoom = 4; } (this.map ??= new PickMap()).show({ title: 'Where to start?', ok: 'Start here', at, zoom, other: undefined, done: choose });
     });
     $('sideas').innerHTML = IDEAS.map(([n, cc], i) => `<button class="idea" data-i="${i}"><b>${n}</b><span>${esc(countryName(cc))}</span></button>`).join(''); for (const b of $('sideas').children) b.addEventListener('click', () => { const [name, cc, lon, lat] = IDEAS[+b.dataset.i]; choose({ name, where: '', cc, at: [lon, lat] }); this.build(); });
     $('scont').addEventListener('click', () => { const v = read(); if (v) { choose(v); this.build(); } }); this.show();

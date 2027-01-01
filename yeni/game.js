@@ -11,7 +11,7 @@ import { Crew } from './crew.js';
 import { Online, far } from './online.js';
 import { Car, CAR } from './physics.js';
 import { makeSky } from './world.js';
-import { BOUNCE, envGround, shadowOnlyHooks, shadowTarget } from './look.js';
+import { BOUNCE, SOUND, envGround, shadowOnlyHooks, shadowTarget } from './look.js';
 import { makeTrafficCar, MODERN, streetPick } from './trafficcars.js';
 import { CARS, COLORS, LIVERIES, STAGES, tune, buildCar, loadCarModel, carModelReady, loadRoadModel, roadModelReady, setGloss, carWheel, CUSTOM } from './cars.js';
 import { parseModel, modSave, modDelete, modLoadAll } from './mods.js';
@@ -44,6 +44,9 @@ import { seaUniforms, backUniforms, setVillageGlow, rememberGlow } from './sceni
 import { scenicW, scenicNear, headingAt } from './canyon.js';
 import { Cockpit } from './cockpit.js';
 import { MPH } from './limits.js';
+import { Keys, ACTIONS, HOLD } from './keys.js';
+import { WayTo } from './wayto.js';
+import { PickMap } from './pickmap.js';
 import { makeVehicle } from './vehicles.js';
 import { Smoke, Marks, Flame } from './fx.js';
 import { Synth } from './synth.js';
@@ -51,7 +54,8 @@ import { Synth } from './synth.js';
 const $ = (id) => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+// (a laptop with a touch screen is a PC: what counts is what one mainly points with. It changes over when somebody puts a finger on it, or takes the keys)
+let isTouch = matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && !matchMedia('(any-pointer: fine)').matches);
 document.body.classList.toggle('touch', isTouch);
 const QUALS = ['low', 'medium', 'high'], QNAME = { low: 'Low', medium: 'Medium', high: 'High' };
 // 'auto' starts at the best picture and steps down by itself on a phone that cannot keep up; the result is remembered
@@ -313,8 +317,8 @@ function setupComposer() {
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.55, 0.82);
   // Only lamps glow. A white wall in full sun is brighter than a lit window at dusk, so the limit follows the light of the
   // hour (glowAt, a little above sunlit white), and it goes by the strongest channel, so that brake lights still count.
-  bloom.materialHighPassFilter.fragmentShader = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; varying vec2 vUv;
-    void main() { vec4 t = texture2D( tDiffuse, vUv ); float m = max( t.r, max( t.g, t.b ) ); if (!(m < 9000.)) { t = vec4(0.); m = 0.; } gl_FragColor = vec4( t.rgb * smoothstep( luminosityThreshold, luminosityThreshold * 1.35, m ), t.a ); }`;
+  bloom.materialHighPassFilter.fragmentShader = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; varying vec2 vUv; ${SOUND}
+    void main() { vec4 t = min( sound( tDiffuse, vUv ), vec4( 9000. ) ); float m = max( t.r, max( t.g, t.b ) ); gl_FragColor = vec4( t.rgb * smoothstep( luminosityThreshold, luminosityThreshold * 1.35, m ), t.a ); }`;
   { const set = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => { set(Math.ceil(w / 2), Math.ceil(h / 2)); lens.setSize(bloom.renderTargetBright.width, bloom.renderTargetBright.height); }; }     // a glow is soft anyway: a quarter of the pixels does it
   // the pass normally blends its glow back over the picture, which makes the anti-aliased buffer resolve twice;
   // here the glow stays in its own small buffer and the output pass adds it
@@ -358,6 +362,9 @@ function setupComposer() {
         if (look > .5) { float g = dot(c, vec3(.3, .59, .11)); c = look < 1.5 ? c * vec3(1.09, 1.0, .86) + vec3(.02, .008, 0.) : look < 2.5 ? vec3(g * g * (3. - 2. * g)) : look < 3.5 ? mix(vec3(g), c, .72) * vec3(.95, 1.0, 1.04) + vec3(.045, .03, .05) * (1. - g) : mix(vec3(g), c, 1.35); }
         c += (gh(gl_FragCoord.xy) - 0.5) * (0.018 + 0.014 * film);
         gl_FragColor = vec4(c, 1.0); }`;
+  { const f = out.material.fragmentShader, k = f.indexOf('uniform float t, vig'); out.material.fragmentShader = 'out highp vec4 fragOut;\n' + (f.slice(0, k) + SOUND + f.slice(k).replace(/texture2D\(\s*(tDiffuse|tGlow)/g, 'sound($1')).replace(/\bvarying\b/g, 'in').replace(/\btexture2D\b/g, 'texture').replace(/\bgl_FragColor\b/g, 'fragOut');
+    // (this pass is written in the old shader language, which cannot look at the bits of a number)
+    out.material.vertexShader = out.material.vertexShader.replace(/\battribute\b/g, 'in').replace(/\bvarying\b/g, 'out'); out.material.glslVersion = THREE.GLSL3; }
   composer.addPass(out);
 }
 let grade;
@@ -383,14 +390,13 @@ function applyQuality() {
 }
 // The size of the screen, also while an iPhone has enlarged the page (then innerWidth is that of the piece one sees)
 const eye = window.visualViewport, page = document.documentElement, zoomed = () => !!eye && eye.scale > 1.01, viewW = () => (zoomed() ? page.clientWidth : innerWidth), viewH = () => (zoomed() ? page.clientHeight : innerHeight);
-function resize() {
-  const w = viewW(), h = viewH();
-  renderer.setPixelRatio(pixelRatio());
-  renderer.setSize(w, h, false);
-  if (quality !== 'low') { composer._pixelRatio = renderer.getPixelRatio(); composer.setSize(w, h); }
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-  still = true;
+// A canvas that gets another size is empty, that is black, until the next picture is drawn. So the new size is only noted here and taken right before
+// that picture (fit): done after it, every step of the frame-rate governor showed as a black flash.
+let refit = false;
+function resize() { refit = true; still = true; camera.aspect = viewW() / viewH(); camera.updateProjectionMatrix(); }
+function fit() {
+  refit = false; const w = viewW(), h = viewH(), k = pixelRatio(), s = renderer.domElement; renderer.setPixelRatio(k); if (s.width !== Math.floor(w * k) || s.height !== Math.floor(h * k)) renderer.setSize(w, h, false);
+  if (quality !== 'low') { composer._pixelRatio = k; composer.setSize(w, h); }
 }
 addEventListener('resize', resize);
 let still = false;      // a paused picture that has to be drawn once more
@@ -407,25 +413,24 @@ let still = false;      // a paused picture that has to be drawn once more
 }
 const inp = { throttle: 0, brake: 0, hand: false, steer: 0 };
 const held = new Set();
-const KEYS = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand', ShiftLeft: 'hand' };
+const keys = new Keys(); let keyAsk = null;      // keyAsk: the key being chosen in Settings, { id, i }
+// what a key does once, while the car (or whoever stands beside it) is on the road
+const ONCE = {
+  out: () => { if (walk.on) getIn(); else if (walk.can()) getOut(); }, photo: () => { if (walk.on) footPhoto(true); }, map: () => openMap(),
+  reset: () => { if (!walk.on) resetCar(true); }, cam: () => { if (!walk.on) toggleCam(); }, mute: () => { if (!walk.on) toggleMute(); }, lights: () => { if (!walk.on) setLights(!lightsOn); }, gearbox: () => { if (!walk.on) setManual(!sim.manual); },
+  up: () => { if (walk.on) return; sim.req = 1; if (!sim.manual) setManual(true); }, down: () => { if (walk.on) return; sim.req = -1; if (!sim.manual) setManual(true); },
+};
 addEventListener('keydown', (e) => {
-  if (running && !paused && KEYS[e.code]) { held.add(KEYS[e.code]); e.preventDefault(); }
+  if (keyAsk) return; const k = keys.by[e.code];
   if (e.target.tagName === 'INPUT' && e.target.type !== 'range') { held.clear(); return; }
+  if (e.ctrlKey || e.metaKey) return;
+  if (running && !paused && k) { if (HOLD.has(k)) { held.add(k); if (isTouch) setTouch(false); } e.preventDefault(); }
   if (e.code === 'Escape' && !e.repeat) { if (photo.on) setPhoto(false); else if (paused) resume(); else if (running) pause(); }
   if (e.code === 'Enter' && !running && e.target === document.body) $('start').click();
-  if (!running || paused) return;
-  if (e.code === 'KeyF' && !e.repeat) { if (walk.on) getIn(); else if (walk.can()) getOut(); }
-  if (walk.on) { if (e.code === 'KeyP') footPhoto(true); return; }
-  if (e.code === 'KeyR') resetCar(true);
-  if (e.code === 'KeyC') toggleCam();
-  if (e.code === 'KeyM') toggleMute();
-  if (e.code === 'KeyL') setLights(!lightsOn);
-  if (e.code === 'KeyH') beam(true);
-  if (e.code === 'KeyE' && !e.repeat) { sim.req = 1; if (!sim.manual) setManual(true); }
-  if (e.code === 'KeyQ' && !e.repeat) { sim.req = -1; if (!sim.manual) setManual(true); }
-  if (e.code === 'KeyG') setManual(!sim.manual);
+  if (!running || paused || !k) return;
+  if (k === 'flash') { if (!walk.on) beam(true); } else if (!e.repeat) ONCE[k]?.();
 });
-addEventListener('keyup', (e) => { if (KEYS[e.code]) held.delete(KEYS[e.code]); if (e.code === 'KeyH') beam(false); });
+addEventListener('keyup', (e) => { const k = keys.by[e.code]; if (HOLD.has(k)) held.delete(k); if (k === 'flash') beam(false); });
 addEventListener('blur', () => { held.clear(); beam(false); });
 // (not one of the driving keys: flashing does not take the wheel from the autopilot)
 { const el = $('bf'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); beam(true); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, () => beam(false)); el.addEventListener('contextmenu', (e) => e.preventDefault()); }
@@ -433,7 +438,7 @@ for (const [id, d] of [['gu', 1], ['gd', -1]]) $(id).addEventListener('pointerdo
 function setManual(m) {
   sim.manual = m; store.set('sd-manual', m);
   document.body.classList.toggle('manual', m);
-  if (running && !paused) say(m ? (isTouch ? 'Manual gears: + and −' : 'Manual gears: E / Q') : 'Automatic gears');
+  if (running && !paused) say(m ? (isTouch ? 'Manual gears: + and −' : `Manual gears: ${keys.first('up') || '–'} / ${keys.first('down') || '–'}`) : 'Automatic gears');
 }
 for (const el of document.querySelectorAll('[data-k]')) {
   const k = el.dataset.k;
@@ -541,7 +546,7 @@ addEventListener('pointerdown', () => { if (audio && running && !paused && audio
 const sim = new Car(tuned.phys);
 let physMode = store.get('sd-phys', 'drift') === 'real' ? 'real' : 'drift';
 sim.mode = physMode;
-function setPhys(m) { physMode = m; store.set('sd-phys', m); sim.mode = m; sim.w = null; sim.tc = tcLevel; }
+function setPhys(m) { physMode = m; store.set('sd-phys', m); sim.mode = m; sim.w = sim.S = null; sim.ndOn = false; sim.tc = tcLevel; }
 // traction control (realistic physics only): 0 off, 1 sport, 2 on
 let tcLevel = +store.get('sd-tc', 1); if (![0, 1, 2].includes(tcLevel)) tcLevel = 1; sim.tc = tcLevel;   // Spor by default
 function setTC(l) { tcLevel = l; store.set('sd-tc', l); sim.tc = l; }
@@ -957,7 +962,7 @@ function visuals(dt, t) {
   accF += ((awx * sp + awz * cp) - accF) * Math.min(1, dt * 8);
   accL += ((awx * cp - awz * sp) - accL) * Math.min(1, dt * 8);
   // the lean of the body is the one the tyres feel: the physics carries it on its springs, a moment late and with a small swing
-  roll += (Math.max(-0.1, Math.min(0.1, (running && sim.w ? sim.rx : accL) * (0.62 + (sim.P?.hcg || 0.5) * 0.5) * 0.01)) - roll) * Math.min(1, dt * 22);
+  if (running && sim.w) roll += (Math.max(-0.1, Math.min(0.1, sim.rx * (0.62 + (sim.P?.hcg || 0.5) * 0.5) * 0.01)) - roll) * Math.min(1, dt * 22); else roll += (Math.max(-0.075, Math.min(0.075, accL * 0.008)) - roll) * Math.min(1, dt * 7);
   pitch += (Math.max(-0.03, Math.min(0.022, -accF * 0.0028)) - pitch) * Math.min(1, dt * 6);
   car.detail(!running);
   car.body.rotation.set(pitch, 0, roll);
@@ -976,7 +981,7 @@ function visuals(dt, t) {
   // (a tyre that pulls hard always turns a few per cent faster than the road: that is grip, not wheelspin, and neither smokes nor squeals)
   const slip = Math.max(0, Math.min(1, (Math.abs(sim.slipR) - 0.1) * 2.4), Math.min(1, sim.spin / 7) * ramp(0.07, 0.17, sim.spin / Math.max(sim.speed, 3)), inp.hand && sim.speed > 3 ? 0.6 : 0);
   // the front tyres past their best angle: no smoke, but a low scrub that says the car is turning as hard as it can
-  const scrub = sim.speed > 5 && sim.u > 0 ? Math.max(0, Math.min(0.34, (Math.abs(sim.slipF) - Math.atan(sim.S?.saF || 0.13)) * 3.4)) : 0;
+  const scrub = sim.w && sim.speed > 5 && sim.u > 0 ? Math.max(0, Math.min(0.34, (Math.abs(sim.slipF) - Math.atan(sim.S?.saF || 0.13)) * 3.4)) : 0;
   mySlip = slip; myBrake = braking;
   const rate = (quality === 'high' ? 85 : 50) * slip * (loc === 'canyon' ? 1 - 0.72 * Math.min(1, atm.wet) - 0.5 * atm.white : 1);   // wet tyres hardly smoke
   // four-wheel drive: under power the front tyres smoke too (every other puff, so the total stays the same)
@@ -1014,7 +1019,7 @@ function visuals(dt, t) {
   if (hudCache.incar !== !!inCar) { hudCache.incar = !!inCar; document.body.classList.toggle('incar', !!inCar); }
   { const d = atm.dark > 0.7; if (hudCache.dusky !== d) { hudCache.dusky = d; document.body.classList.toggle('dusky', d); } }
   const velAng = Math.atan2(sim.vx, sim.vz);
-  const target = sim.speed > 3 && sim.u > 0 ? lerpAng(sim.psi, velAng, 0.55 + 0.13 * (sim.driftAmt || 0)) : sim.psi;      // in a slide it looks along the way the car goes, and the car turns in front of it
+  const target = sim.speed > 3 && sim.u > 0 ? lerpAng(sim.psi, velAng, sim.w ? 0.55 + 0.13 * (sim.driftAmt || 0) : 0.55) : sim.psi;      // in a slide it looks along the way the car goes, and the car turns in front of it
   if (running) camYaw = lerpAng(camYaw, target, 1 - Math.exp(-dt * 3.5)); else camYaw += dt * 0.22;
   const dist = running ? (camMode ? 8.8 : 6.1) : menuBox.up ? 11 : innerHeight < 520 ? 7.6 : 6.4, hgt = running ? (camMode ? 3.5 : 2.2) : 1.35;
   camBase += (carY - camBase) * (Math.abs(carY - camBase) > 4 ? 1 : Math.min(1, dt * 6));
@@ -1099,7 +1104,7 @@ canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== peek.id) ret
 for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(n, (e) => { if (e.pointerId === peek.id) { peek.id = null; peek.t = 0.5; } });
 const _dz = { x: 0, y: 0, z: 0, k: 0 }; let iris = 1;      // iris: the eye closes down before a car close ahead in one's own headlights
 let wxT = 0, blurOn = store.get('fd-blur', true), neon = store.get('fd-neon', ''), rainSnd = null, thunderAt = 0;
-let adsOn = store.get('fd-adson', true); showAds(adsOn); const meter = new Meter(store.get(ADKEY, null)); const voice = new Voice(); voice.on = store.get('fd-voice', true); const journey = new Journey((t, c) => { if (running) say(t, c); }, voice); journey.useFuel = store.get('fd-fuel', true); voice.duck = (on) => tuner.duck(on);
+let adsOn = store.get('fd-adson', true); showAds(adsOn); const meter = new Meter(store.get(ADKEY, null)); const voice = new Voice(); voice.on = store.get('fd-voice', true); const guide = canyon.navi = new WayTo({ say: (t, c) => { if (running) say(t, c); }, voice }); const journey = new Journey((t, c) => { if (running) say(t, c); }, voice); journey.useFuel = store.get('fd-fuel', true); voice.duck = (on) => tuner.duck(on);
 const tuner = new Tuner({ store, say: (t) => { if (running) say(t, 'blue'); else $('rmsg2').textContent = t; }, sound: () => audio, vol: () => (muted ? 0 : volume), on: () => drawRadio() });
 function skyStep(dt) {
   if (canyon.route && (atm.geoT = (atm.geoT || 0) - dt) < 0) { atm.geoT = 20; const m = canyon.route.toMap(sim.x, sim.z); atm.lon = m[0]; atm.lat = m[1]; }
@@ -1354,7 +1359,7 @@ function rearView() {
   const on = hudCache.incar && quality === 'high' && cockpit?.g; if (!on) { if (cockpit?.g) cockpit.rear(null); return; } if (rearRT && cockpit.rt && ++rearN % 3) return;
   mirrorShot();
 }
-function render() { rearView(); if (quality !== 'low') composer.render(); else renderer.render(scene, camera); }
+function render() { if (refit) fit(); rearView(); if (quality !== 'low') composer.render(); else renderer.render(scene, camera); }
 // Frame-rate governor. Too slow: draw fewer pixels first, then (automatic quality only) step the quality down. Fast for a
 // while: go back up. If fewer pixels do not help, the limit is elsewhere (or the phone caps the rate itself, as in
 // battery saver), so it puts the sharp picture back and leaves it alone.
@@ -1396,7 +1401,7 @@ function frame(now) {
   if (frozen || !car || loc === 'none') { last = now; return; }
   if (paused) { last = now; if (still) { still = false; visuals(0.0001, tAll); render(); } return; }      // a paused game costs nothing
   // the slow orbit behind the menu runs at half rate: cooler phone, same look
-  if (!running && (skip = !skip)) return;
+  if (!running && !refit && (skip = !skip)) return;
   last = now; still = false;
   update(dt);
   render(); if (!paused) warmCabin(dt);
@@ -1430,7 +1435,7 @@ function offHud(r, s) {
 // free roam: the street, and the town it is in; every few seconds the place is kept to go on from. With the frame rate on, what the map has cost so far
 let roamSaid = 0; const ROADNAME = { motorway: 'Motorway', trunk: 'Main road', primary: 'Main road', secondary: 'Road', tertiary: 'Road', minor: 'Street', service: 'Lane' };
 function roamHud(r) {
-  const o = canyon.off, p = r.whereName(), street = o && !o.lost && o.edge < 3 ? o.name || ROADNAME[o.cls] || 'Road' : 'Off the road'; setText('waytop', street); setText('waysub', (p ? (p.in ? '' : 'Near ') + p.name : '') + (fpsShow ? ` (${r.T.size} squares, ${(mapLoad.bytes / 1048576).toFixed(1)} MB)` : '')); landAt(r, 0); { const c = Math.min(r.clear, 1100); if (Math.abs(c - (r.fogC ?? 1100)) > 25) { r.fogC = c; applyFog(); } }      // what is not loaded yet stays behind the haze
+  guideHud(r); const o = canyon.off, p = r.whereName(), street = o && !o.lost && o.edge < 3 ? o.name || ROADNAME[o.cls] || 'Road' : 'Off the road'; setText('waytop', street); setText('waysub', (p ? (p.in ? '' : 'Near ') + p.name : '') + (fpsShow ? ` (${r.T.size} squares, ${(mapLoad.bytes / 1048576).toFixed(1)} MB)` : '')); landAt(r, 0); { const c = Math.min(r.clear, 1100); if (Math.abs(c - (r.fogC ?? 1100)) > 25) { r.fogC = c; applyFog(); } }      // what is not loaded yet stays behind the haze
   if (r.hold && running && performance.now() > roamSaid + 4000) { roamSaid = performance.now(); say('Waiting for the map…'); } if (running && performance.now() > tripT + 5000) { tripT = performance.now(); roam.save(r); }
 }
 // the corner one is in, the time, and the time to beat
@@ -1443,6 +1448,7 @@ function tripHud() {
   if (running && performance.now() > tripT + 5000 && !arrived) { tripT = performance.now(); trip.save(s); }
 }
 const TODNAME = { day: 'Day', dusk: 'Sunset', night: 'Night', flow: 'Day and night', real: 'Right now' }, WXNAME = { ...Object.fromEntries(Object.entries(WEATHER).map(([k, v]) => [k, v.ad])), degisken: 'Changing', canli: 'Live weather' };
+const QUICK = { calm: ['Calm', 0.62, 'The wheel turns slower: gentle on long bends'], usual: ['Usual', 1, 'As the game was made'], quick: ['Quick', 1.6, 'The wheel turns at once: lively, and easier to overdo'] }; let quick = store.get('fd-quick', 'usual'); if (!QUICK[quick]) quick = 'usual';
 let btnSize = store.get('sd-bsize', 1), steerKind = store.get('sd-steer', 'keys');
 let routeOpen = false, roamOpen = false;
 const PLACEWHY = { ring: 'The 20.8 km of the Green Hell, built from a laser survey: every bump, crest and camber is where it really is.', roam: 'Pick only where you start, then drive wherever you like. The map loads around the car as you go.', route: 'Pick any two places. The real road between them is fetched and built while you wait.', canyon: 'Coast, villages, a small town, motorway and canyon. A new road every time.' };
@@ -1465,13 +1471,14 @@ function renderGarage() {
   const MP = roamOpen || (place() === 'roam' && !routeOpen), RP = !MP && (routeOpen || place() === 'route'); $('route').hidden = !RP && formOn !== 'route'; $('roam').hidden = !MP && formOn !== 'roam'; $('placewhy').textContent = PLACEWHY[MP ? 'roam' : RP ? 'route' : place()] || ''; $('placewhy').hidden = RP && !!canyon.route; $('ring').hidden = MP || RP || place() !== 'ring'; if (!$('ring').hidden) ringPane(); showRouteMap();
   $('todRow').innerHTML = segHTML(Object.entries(TODNAME), atm.time); $('wxRow').innerHTML = segHTML(Object.entries(WXNAME), atm.pick); $('wxwhy').textContent = atm.pick === 'canli' ? 'Uses the weather right now at the place you are driving through.' : atm.pick === 'degisken' ? 'Clears, clouds over and rains by itself along the way.' : atm.time === 'flow' ? 'A day in the game takes about an hour.' : ''; $('neon').innerHTML = [['', 'None'], ...NEON.map(([k, n]) => [k, n + (journey.j.neon.includes(k) ? '' : ', ' + fmt(NEONTL) + ' cr')])].map(([k, n]) => `<button class="opt${neon === k ? ' sel' : ''}" data-v="${k}">${n}</button>`).join('')
   $('physRow').innerHTML = segHTML([['drift', 'Drift'], ['real', 'Realistic']], physMode);
-  $('optwhy').textContent = physMode === 'real' ? 'The road car, with its own balance. Traction control is in Settings.' : 'The same car built for sliding. Handbrake in, hold it on the gas.';
+  $('optwhy').textContent = physMode === 'real' ? 'The road car, with its own balance. Traction control is in Settings.' : 'Easy to slide. Hold the angle with the throttle.';
   $('sumcar').textContent = CARS[carIdx].name; $('sumloc').textContent = (roamOpen && place() !== 'roam' ? 'Free roam' : routeOpen && place() !== 'route' ? 'Real route' : placeName()) + ', ' + TODNAME[atm.time].toLowerCase() + (atm.pick === 'acik' ? '' : ', ' + WXNAME[atm.pick].toLowerCase());
   renderMod(); renderSettings();
 }
 function renderSettings() {
   $('qRow').innerHTML = segHTML([['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], qPick);
   $('qwhy').textContent = qPick === 'auto' ? 'Adapts to your device, now ' + QNAME[quality].toLowerCase() : { low: 'Smoothest, no shadows', medium: 'Balanced', high: 'Best picture, most battery' }[qPick];
+  $('quickRow').innerHTML = segHTML(Object.entries(QUICK).map(([k, q]) => [k, q[0]]), quick); $('quickwhy').textContent = QUICK[quick][2];
   $('steerRow').innerHTML = segHTML([['keys', 'Buttons'], ['slide', 'Slide']], steerKind);
   for (const [id, v] of [['voiceBtn', voice.on], ['fuelBtn', journey.useFuel], ['blurBtn', blurOn], ['handsBtn', handsOn], ['adsBtn', adsOn]]) $(id).setAttribute('aria-checked', v); $('adsmsg').textContent = meter.text(); $('adsZero').hidden = !meter.v.t; drawRadio();
   $('sizeRow').innerHTML = segHTML([[0.85, 'Small'], [1, 'Normal'], [1.18, 'Large']], btnSize);
@@ -1486,7 +1493,22 @@ function renderSettings() {
   $('traf').value = trafNow(); $('traf').disabled = !!roomI && !net.lead; $('trafwhy').textContent = TRAF[trafNow()][0] + (roomI && !net.lead ? '. The host sets this' : ''); $('lightsBtn').setAttribute('aria-checked', lightsOn); $('fpsBtn').setAttribute('aria-checked', fpsShow); $('fps').hidden = !fpsShow;
   $('camname').textContent = CAMN[camMode];
 }
-function applyControls() { document.body.style.setProperty('--bs', btnSize); document.body.classList.toggle('slide', isTouch && steerKind === 'slide'); }
+function applyControls() { document.body.style.setProperty('--bs', btnSize); document.body.classList.toggle('slide', isTouch && steerKind === 'slide'); sim.steerK = isTouch ? 1 : QUICK[quick][1]; }
+// the page for fingers or the page for a keyboard
+function setTouch(on) { if (on === isTouch) return; isTouch = on; document.body.classList.toggle('touch', on); applyControls(); showFull(); measureHud(); if (!$('intro').hidden) renderSettings(); still = true; }
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') setTouch(true); else if (e.pointerType === 'mouse' && matchMedia('(any-pointer: fine)').matches) setTouch(false); }, true);
+// ---- the keys: click one, press another
+const keyNames = () => { const t = (id) => { const k = keys.first(id); return k ? ` (${k})` : ''; }; for (const [id, n, k] of [['reset', 'Back on the road', 'reset'], ['cam', 'Camera', 'cam'], ['goto', 'Map: go anywhere', 'map']]) $(id).title = n + t(k); $('keyHelp').innerHTML = ''; for (const [id, n] of ACTIONS) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = keys.text(id); b.textContent = n; $('keyHelp').append(a, b); } const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = 'Esc'; b.textContent = 'Pause'; $('keyHelp').append(a, b); };
+const keyMsg = (t, bad) => { $('keymsg').textContent = t; $('keymsg').classList.toggle('bad', !!bad); }, KEYHINT = 'Click a key, then press the one you want in its place.';
+function renderKeys() { $('keyRows').replaceChildren(...ACTIONS.map(([id, n]) => { const r = document.createElement('div'), t = document.createElement('span'); r.className = 'krow'; t.textContent = n; r.append(t, ...[0, 1].map((i) => { const b = document.createElement('button'), c = keys.of[id][i], ask = keyAsk?.id === id && keyAsk.i === i; b.className = 'kb' + (ask ? ' ask' : c ? '' : ' none'); b.textContent = ask ? 'Press a key' : c ? keys.key(c) : i && keys.of[id].length ? 'Add' : 'None'; b.setAttribute('aria-label', `${n}, key ${i + 1}: ${c ? keys.key(c) : 'none'}. Change`); b.addEventListener('click', () => { keyAsk = ask ? null : { id, i }; keyMsg(keyAsk ? `Press the key for “${n}”. Esc leaves it as it is, Delete takes the key away.` : KEYHINT); renderKeys(); }); return b; })); return r; })); $('keysDef').disabled = !keys.own; keyNames(); }
+addEventListener('keydown', (e) => {
+  if (!keyAsk) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; const { id, i } = keyAsk; if (e.code === 'Escape') { keyAsk = null; keyMsg(KEYHINT); return renderKeys(); }
+  if (e.code === 'Delete' || e.code === 'Backspace') { keys.drop(id, i); keyAsk = null; keyMsg(keys.of[id].length ? KEYHINT : `“${keys.label(id)}” has no key now.`, !keys.of[id].length); return renderKeys(); }
+  const r = keys.set(id, i, e.code); if (r.bad) return keyMsg('The browser needs that key for itself. Press another one.', true); keyAsk = null; held.clear(); const none = r.lost && !keys.of[r.lost].length; keyMsg(r.lost ? `${keys.key(e.code)} was “${keys.label(r.lost)}” until now${none ? ', which has no key left' : ''}.` : KEYHINT, none); renderKeys();
+}, true);
+addEventListener('pointerdown', (e) => { if (keyAsk && !e.target.closest?.('.kb')) { keyAsk = null; keyMsg(KEYHINT); renderKeys(); } }, true);
+$('keysBtn').addEventListener('click', () => { const on = $('keyBox').hidden; $('keyBox').hidden = !on; $('keysBtn').setAttribute('aria-expanded', on); $('keysBtn').textContent = on ? 'Done' : 'Change'; keyAsk = null; if (on) { keyMsg(KEYHINT); renderKeys(); } });
+$('keysDef').addEventListener('click', () => { keys.reset(); keyAsk = null; keyMsg('The usual keys are back.'); renderKeys(); }); keys.onname = () => { if ($('keyBox').hidden) keyNames(); else renderKeys(); }; keyNames();
 let shots = [], shotI = 0;
 async function renderAlbum() { shots = await album.all(); const el = $('shots'); if (!el) return; el.innerHTML = '<h2>Photos</h2>' + (shots.length ? '<div class="shots"></div>' : '<p class="why">Pull over, get out of the car and take a photo. It will be kept here.</p>'); const g = el.querySelector('.shots'); shots.forEach((p, i) => { const b = document.createElement('button'), m = new Image(); m.src = p.thumb; m.alt = p.place || 'Photo'; b.append(m); b.addEventListener('click', () => openShot(i)); g.append(b); }); }
 let shotUrl = null;
@@ -1568,6 +1590,7 @@ onSeg('cars', (_, b) => { setCar(+b.dataset.i, null); renderGarage(); });
 $('swatches').addEventListener('click', (e) => { const b = e.target.closest('.sw'); if (!b) return; setCar(carIdx, b.dataset.c === 'null' ? null : +b.dataset.c); renderGarage(); });
 onSeg('qRow', (v) => { qPick = v; store.set('sd-quality4', v); if (v === 'auto') store.set('fd-autoq', 'high'); quality = v === 'auto' ? 'high' : v; gov.restart(); applyQuality(); renderSettings(); });
 onSeg('steerRow', (v) => { steerKind = v; store.set('sd-steer', v); applyControls(); renderSettings(); });
+onSeg('quickRow', (v) => { quick = v; store.set('fd-quick', v); applyControls(); renderSettings(); });
 onSeg('sizeRow', (v) => { btnSize = +v; store.set('sd-bsize', btnSize); applyControls(); renderSettings(); });
 onSeg('gearRow', (v) => { setManual(v === '1'); renderSettings(); });
 onSeg('tcRow', (v) => { setTC(+v); renderSettings(); });
@@ -1604,7 +1627,7 @@ const trip = new Trip({
 const roam = new RoamTrip({
   busy: (t, p) => { if (t !== null) $('splash').classList.add('over'); busy(t, p); }, guest: () => !!net.room,
   go: async (w) => {
-    if (!canyon.warmed) canyon.warm(); const was = canyon.route?.ring; canyon.setRoute(w); if (was) newTraffic(); linkFlow(true); trip.route = null; dropExtras(); extras.far = new FarLand(scene, w, w.horizon.mid, w.horizon.far); setGrass(); journey.done = true; atm.lon = w.start.at[0]; atm.lat = w.start.at[1]; if (atm.pick === 'canli') atm.ask(true); arrived = true; tripT = performance.now(); lastZone = null; roamOpen = true; routeOpen = false; landNow = null; landAt(w, 0); offOn = false;
+    unguide(); if (!canyon.warmed) canyon.warm(); const was = canyon.route?.ring; canyon.setRoute(w); if (was) newTraffic(); linkFlow(true); trip.route = null; dropExtras(); extras.far = new FarLand(scene, w, w.horizon.mid, w.horizon.far); setGrass(); journey.done = true; atm.lon = w.start.at[0]; atm.lat = w.start.at[1]; if (atm.pick === 'canli') atm.ask(true); arrived = true; tripT = performance.now(); lastZone = null; roamOpen = true; routeOpen = false; landNow = null; landAt(w, 0); offOn = false;
     document.body.classList.remove('offroute', 'ringmode'); document.body.classList.add('routemode', 'roammode'); mood.sea = w.seaAt(); applyMood(Math.max(mood.sea, ROUTEAIR[todMode]), 0, true); await setLoc('canyon'); renderGarage();
   },
 });
@@ -1646,8 +1669,23 @@ for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEven
 addEventListener('pointerup', () => { if (running && !paused) tuner.poke(); if (FS.want && running && !paused && !FS.el()) fullScreen(); }, true);
 $('full').addEventListener('click', () => { if (!FS.req) { $('fullwhy').hidden = !$('fullwhy').hidden; return; } if (FS.el()) { FS.on = FS.want = false; (document.exitFullscreen || document.webkitExitFullscreen).call(document); } else { FS.on = true; fullScreen(); } store.set('fd-full', FS.on); });
 showFull();
+// ---- free roam: the map while driving. Be guided to a place, or go on from there
+function openMap() {
+  const w = canyon.route; if (!running || photo.on || loc !== 'canyon' || !w?.roam || roam.working) return; const was = !$('intro').hidden; radioBox(false); beam(false); relax(); if (!was) { paused = !net.room; if (paused) audio?.ctx.suspend(); }
+  const me = { at: w.toMap(sim.x, sim.z), psi: sim.psi }, back = () => { if (!was) resume(); }; roam.map ??= new PickMap(); roam.map.show({
+    title: 'Where to?', ok: 'Guide me there', at: me.at, zoom: 14.2, me, line: guide.coords, other: guide.goal?.at || null, shut: back,
+    done: (p) => { resume(); guide.to(p, canyon.route, sim); }, stop: guide.on ? { label: 'Stop guiding', done: () => { guide.clear(); voice.stop(); resume(); } } : null,
+    alt: net.room ? null : { label: 'Start from there', done: async (p) => { roam.pick = p; $('sfrom').value = p.name; if (await roam.build()) resume(); else { resume(); say($('smsg').textContent || 'That did not work. Try again.', 'bad'); } } },
+  });
+}
+for (const id of ['goto', 'goto2', 'nav']) $(id).addEventListener('click', () => { if (id !== 'nav' || guide.on) openMap(); });
+let guided = false, navI = '', navT = 0; function guideHud(r) {
+  const now = performance.now(), dt = Math.min(0.5, (now - navT) / 1000); navT = now; const q = guide.update(r, sim, dt); if (!!q !== guided) { guided = !!q; document.body.classList.toggle('guided', guided); } if (!q) return; setText('navtop', q.a); setText('navname', q.b); setText('navleft', q.c); const k = q.icon + (q.left ? 'L' : ''); if (k !== navI) { navI = k; $('navturn').firstElementChild.setAttribute('d', WayTo.icon(q.icon)); $('navturn').style.transform = q.left ? 'scaleX(-1)' : ''; }
+}
+const unguide = () => { guide.clear(); guided = false; document.body.classList.remove('guided'); };
 function resume() { fullScreen(); paused = false; $('intro').hidden = true; $('hud').hidden = false; audio?.ctx.resume(); tuner.start(); acc = 0; last = performance.now(); gov.reset(); }
-function toMenu() { if (net.room) online.leave(); getIn(true); if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
+function toMenu() { unguide(); if (net.room) online.leave(); getIn(true); if (auto.on) setAuto(false); voice.stop(); journey.save(); paused = false; running = false; relax(); audio?.ctx.resume(); openPanel(false, 'drive'); renderGarage(); }
+let mapTold = store.get('fd-maptold', false);
 async function startGame() {
   if (!car || loc === 'none') return;
   if (!running && !routeOpen && ((roamOpen && place() !== 'roam') || (place() === 'roam' && roam.other))) {      // a start is filled in, but nothing has been loaded there yet
@@ -1664,6 +1702,7 @@ async function startGame() {
   renderBoard();
   try { await startAudio(); tuner.start(); } catch (e) { say('Sound could not start'); }
   voice.mute = false; if (canyon.route && !canyon.route.roam && !canyon.route.ring && loc === 'canyon' && canyon.sAt(canyon.ni) < 300) voice.say(`${canyon.route.from.name} to ${canyon.route.to.name}. ${Math.round(canyon.route.len / 1000)} kilometres. Have a good trip.`);
+  if (canyon.route?.roam && !mapTold) { mapTold = true; store.set('fd-maptold', true); say(isTouch || !keys.first('map') ? 'The pin at the top guides you anywhere' : `${keys.first('map')}: the map, to be guided anywhere`, 'gold'); }
 }
 $('start').addEventListener('click', startGame);
 $('garage').addEventListener('click', toMenu);
@@ -1782,4 +1821,4 @@ modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
   renderGarage(); openPanel(false, 'drive'); online.invited();
   canyonTraffic();          // the traffic has its own small models; the other garage cars load when the garage is opened
 });
-window.__game = { glass, peek, spots, head, roam, mapLoad, dirt, fx, meter, trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, warmCabin, get cockpit() { return cockpit; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, crew, online, remotes, get remoteObs() { return remoteObs; }, putBy, pause, resume, showTab, toMenu, renderer, scene, setCar, setLoc, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };
+window.__game = { guide, keys, openMap, glass, peek, spots, head, roam, mapLoad, dirt, fx, meter, trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, warmCabin, get cockpit() { return cockpit; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, crew, online, remotes, get remoteObs() { return remoteObs; }, putBy, pause, resume, showTab, toMenu, renderer, scene, setCar, setLoc, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };

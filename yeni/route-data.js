@@ -64,9 +64,9 @@ export function resample(P, step) {
   return out;
 }
 
-// via: places to be passed on the way, [{ at, deg (heading) }] (keepToMain)
-export async function fetchShape(from, to, via = []) {
-  const at = (p) => p.map((v) => v.toFixed(5)).join(','), more = via.length ? `&continue_straight=true&bearings=;${via.map((v) => Math.round(v.deg) + ',30;').join('')}&radiuses=unlimited;${via.map(() => '35;').join('')}unlimited` : '';
+// via: places to be passed on the way, [{ at, deg (heading) }] (keepToMain); head: which way one is facing at the start (wayto.js)
+export async function fetchShape(from, to, via = [], head = null) {
+  const at = (p) => p.map((v) => v.toFixed(5)).join(','), more = via.length ? `&continue_straight=true&bearings=;${via.map((v) => Math.round(v.deg) + ',30;').join('')}&radiuses=unlimited;${via.map(() => '35;').join('')}unlimited` : head === null ? '' : `&continue_straight=true&bearings=${Math.round(head) % 360},75;`;
   const d = await kept(`${OSRM}${[from, ...via.map((v) => v.at), to].map(at).join(';')}?overview=full&geometries=geojson&steps=true&annotations=speed${more}`, 'json');
   const r = d.routes && d.routes[0];
   if (!r || !r.geometry || r.geometry.coordinates.length < 2) throw new RouteError('empty', 'no road between the two places');
@@ -74,7 +74,7 @@ export async function fetchShape(from, to, via = []) {
   const C = r.geometry.coordinates, kx = Math.cos(C[0][1] * Math.PI / 180), cum = new Float64Array(C.length), kinds = [], lanes = [], turns = []; let i = 0, last = '';
   for (let k = 1; k < C.length; k++) cum[k] = cum[k - 1] + Math.hypot((C[k][0] - C[k - 1][0]) * Math.cos(C[k][1] * Math.PI / 180), C[k][1] - C[k - 1][1]) * 111195; void kx;
   for (const leg of r.legs || []) for (const st of leg.steps || []) { const ramp = /ramp/.test(st.maneuver?.type || ''); let first = true; for (const q of st.intersections || []) {
-    let b = 1e9, bi = i; for (let k = i; k < Math.min(C.length, i + 4000); k++) { const e = Math.abs(C[k][0] - q.location[0]) + Math.abs(C[k][1] - q.location[1]); if (e < b) { b = e; bi = k; if (e < 3e-6) break; } } i = bi; if (first) { first = false; turns.push({ d: cum[i], type: st.maneuver?.type || '' }); }
+    let b = 1e9, bi = i; for (let k = i; k < Math.min(C.length, i + 4000); k++) { const e = Math.abs(C[k][0] - q.location[0]) + Math.abs(C[k][1] - q.location[1]); if (e < b) { b = e; bi = k; if (e < 3e-6) break; } } i = bi; if (first) { first = false; turns.push({ d: cum[i], type: st.maneuver?.type || '', mod: st.maneuver?.modifier || '', exit: st.maneuver?.exit || 0, name: st.name || '', ref: st.ref || '' }); }
     if (q.lanes && q.lanes.length) lanes.push({ d: cum[i], at: C[i], n: q.lanes.length });
     const c = q.classes || [], v = { mot: c.includes('motorway'), toll: c.includes('toll'), tunnel: c.includes('tunnel'), ramp }, key = JSON.stringify(v); if (key !== last) { last = key; kinds.push({ d: cum[i], at: C[i], ...v }); }
   } }

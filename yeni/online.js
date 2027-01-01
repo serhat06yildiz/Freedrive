@@ -31,7 +31,7 @@ export class Online {
   }
   msg(t) { $('onmsg').textContent = t || ''; }
   // the page comes up or goes away
-  show(on) { this.on = on; this.net.look(on); if (on) { this.msg(''); this.render(); } }
+  show(on) { this.on = on; this.net.look(on); if (on) { this.msg(''); this.render(); } else this.G.form(''); }      // the form for the start goes back to the Drive page
   _hash(h) { try { history.replaceState(null, '', location.pathname + location.search + h); } catch { /* inside a frame */ } }
   link() { const R = this.net.room, q = (s) => `@${s.at[1].toFixed(4)},${s.at[0].toFixed(4)},${encodeURIComponent(s.name)}`; return `#room=${R.id}${q(R.info.start)}${R.info.to ? q(R.info.to) : ''}`; }
   invited() { const v = invitation(location.hash); if (!v || v.id === this.net.room?.id) return false; this.inv = v; this.G.open(); this.render(); return true; }

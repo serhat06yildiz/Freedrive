@@ -117,7 +117,7 @@ export function facade() {
       .replace('#include <emissivemap_fragment>', `
   float fBk = (1. - wUp0) * (1. - fMask) * (floor(vFu.z + .5) > .5 ? mix(1., .6, clamp(vFu.y * .12, 0., 1.)) : .85);
   { float w = fract(fH * 7.7); totalEmissiveRadiance *= fMask * fLit * (fH < .58 ? vec3(1., .55, .25) : fH < .9 ? vec3(1., .72, .43) : vec3(.5, .68, 1.) * .6) * (.13 + .5 * w * w) * fGl * mix(.4 + .6 * diffuseColor.rgb, fRoom * 2.6, fRk); }      // most lamps are warm and dim, a few rooms are bright, here and there only a television
-  if (fMask > .02) { vec3 e = normalize(vWPd - cameraPosition), n = normalize(vWNd); if (dot(e, n) > 0.) n = -n; n.xz += (vec2(fH, fract(fH * 13.7)) - .5) * .05; vec3 r = reflect(e, n); float fr = .10 + .8 * pow(1. - max(0., -dot(e, n)), 3.);
+  if (fMask > .02) { vec3 e = normalize(vWPd - cameraPosition), n = normalize(vWNd); if (dot(e, n) > 0.) n = -n; n.xz += (vec2(fH, fract(fH * 13.7)) - .5) * .05; vec3 r = reflect(e, n); float fr = .10 + .8 * pow(clamp(1. + dot(e, n), 0., 1.), 3.);
     totalEmissiveRadiance += (mix(mix(wxH * .22, wxH * .9, smoothstep(-.12, .03, r.y)), wxS * 1.15, smoothstep(.05, .5, r.y)) * fr + fRoom * (wxS * .12 + dot(wxH, vec3(.09)) + dot(wxS, vec3(.05))) * fRk) * fMask; }
   totalEmissiveRadiance += diffuseColor.rgb * fB * fBk;`);
   };

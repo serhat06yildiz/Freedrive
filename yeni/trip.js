@@ -73,7 +73,7 @@ export class Trip {
       $('r' + k + 'm').addEventListener('click', async () => {      // pick it on the map: from what is typed, else near the other end, else the whole country
         if (this.working) return; el.blur(); close(); const o = this.pick[k === 'from' ? 'to' : 'from'], q = el.value.trim(); let at = this.pick[k]?.at, zoom = 14.6; if (!at && q.length > 1) { try { at = (await findPlace(q))[0]?.at; } catch { /* the map opens all the same */ } }
         if (!at && o) { at = o.at; zoom = 12.5; } if (!at) { at = read('fd-route', null)?.from?.at; zoom = 6; } if (!at) { at = [Math.max(-120, Math.min(140, -new Date().getTimezoneOffset() / 4 - 12)), 42]; zoom = Math.max(3.2, Math.log2(innerWidth / 512 * 360 / 40)); }
-        (this.map ??= new PickMap()).show({ title: k === 'from' ? 'Where do you want to start?' : 'Where are you going?', ok: k === 'from' ? 'Start here' : 'Go here', at, zoom, other: o?.at, done: choose });
+        (this.map ??= new PickMap()).show({ title: k === 'from' ? 'Where to start?' : 'Where to?', ok: k === 'from' ? 'Start here' : 'Go here', at, zoom, other: o?.at, done: choose });
       });
       el.addEventListener('input', () => { this.pick[k] = null; this.show(); clearTimeout(t); t = setTimeout(ask, 350); });
       el.addEventListener('focus', () => { el.select(); }); el.addEventListener('blur', () => { my++; clearTimeout(t); setTimeout(close, 120); });

@@ -1539,6 +1539,7 @@ export class Canyon {
     for (let i = Math.max(0, k - span2); i < Math.min(RT && RT.openB ? this.k0 + RT.n : n, k + span2); i += 2) i === Math.max(0, k - span2) ? g.moveTo(X(this.px[i]), Z(this.pz[i])) : g.lineTo(X(this.px[i]), Z(this.pz[i]));
     g.stroke();
     if (this.stub) { const st = this.stub; g.beginPath(); for (let i = 0; i < st.n; i += 2) i ? g.lineTo(X(st.px[i]), Z(st.pz[i])) : g.moveTo(X(st.px[i]), Z(st.pz[i])); g.stroke(); }
+    if (RT && RT.roam && this.navi) this.navi.draw(g, X, Z, RT, W, H, sc, box);
     for (const c of this.traffic) { g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(X(c.x), Z(c.z), RT ? 1.5 : 2.2, 0, 7); g.fill(); }
     if (RT) smallMap(g, RT, W, H, X, Z, this.sAt(k), Math.max(8, Math.min(W, H) * 0.075));
     // friends: a dot, at the rim when they are further off

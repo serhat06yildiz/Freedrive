@@ -115,7 +115,7 @@ export const CABIN = {
   // daylight comes in through the glass: most of it from ahead, some from either side, hardly any from behind
   vec3 cabSky(vec3 N){ return uSky * (.16 + .62 * max(0., N.z * .94 + N.y * .34) + .34 * abs(N.x) + .1 * max(0., -N.z)); }
   uniform vec4 uLa[3]; uniform vec3 uLc[3]; uniform mat4 uVB; uniform vec4 uBx; uniform vec2 uBz; uniform float uSh;
-  vec3 cabLight(vec3 P, vec3 N, vec3 E, vec3 col, float ro){ vec3 s = vec3(0.); for (int i = 0; i < 3; i++) { float I = uLa[i].w; if (I < .004) continue; vec3 D = uLa[i].xyz - P; float d2 = dot(D, D); vec3 L = D * inversesqrt(d2); float k = 1.;
+  vec3 cabLight(vec3 P, vec3 N, vec3 E, vec3 col, float ro){ vec3 s = vec3(0.); for (int i = 0; i < 3; i++) { float I = uLa[i].w; if (I < .004) continue; vec3 D = uLa[i].xyz - P; float d2 = dot(D, D); vec3 L = D * inversesqrt(max(d2, 1e-5)); float k = 1.;
       if (uLa[i].y > uBx.y + .3) { vec3 X = P + D * max(0., (uBx.y - P.y) / D.y); k = 1. - smoothstep(uBx.x + .03, uBx.x - .05, abs(X.x)) * smoothstep(uBz.x + .05, uBz.x - .07, X.z); }
       float tx = abs(D.x) > 1e-3 ? (sign(D.x) * uBx.x - P.x) / D.x : 1e3, tz = abs(D.z) > 1e-3 ? ((D.z > 0. ? uBz.y : uBz.x - 1.5) - P.z) / D.z : 1e3; k *= smoothstep(uBx.z - .02, uBx.z + .05, P.y + D.y * max(0., min(tx, tz))) * (D.z < 0. && tz < tx ? .25 : 1.);
       float nl = dot(N, L), g = 1. - ro; vec3 H = normalize(L + E); s += uLc[i] * I * k / (1. + d2 * .018) * (col * max(0., nl * .85 + .15) + vec3(pow(max(dot(N, H), 0.), 6. + 90. * g * g) * g * .35 * step(0., nl))); } return s; }

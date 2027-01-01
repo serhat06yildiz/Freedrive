@@ -6,10 +6,10 @@ Free roam ve online 28 Aralık 2026'ya kadar ayrı bir deneme klasöründeydi (`
 
 ## Sürüş fiziği
 
-İki mod aynı dört tekerlekli modelle çalışır (`physics.js`), yalnız aracın ayarı değişir (`setup()`).
+İki modun ayrı modeli var (`physics.js`): `step()` realistik moddur, `stepDrift()` drift.
 
 - **Realistic:** yol aracı. Direksiyonu, kaymayı ya da duruşu toplayan gizli yardım yoktur; çekiş kontrolü yalnız gazı kısar.
-- **Drift:** aynı araç drift için hazırlanmış: 60 derece direksiyon, kilitli diferansiyel, el freniyle ya da gaza basıp debriyaj vurdurarak koparılana kadar tutan arka lastik. Ön tekerler kasterle ters yöne döner, kuyruğun salınımı hafifçe sönümlenir. Hedef açı yoktur.
+- **Drift:** oyunun ilk drift modeli, `31d52f9` sürümündeki hâliyle. Aradaki iki deneme (CarX'e yaklaştırılan ve serbest dönen direksiyonlu) 1 Ocak 2027'de kaldırıldı. Araçların bu moda ait sayıları `cars.js` içinde `phys.dr`. Ortak kalan iki şey: devir kesici ve hız göstergesinin çeken tekerleği göstermesi. Karşılaştırma: `src/phys_drift.mjs.txt`.
 
 Realistik ayarın verileri (`cars.js`, `phys.ch`): ön/arka ağırlık payı, dingil, lastik genişliği, diferansiyel, tork dağılımı yayımlanmış ölçülerden. Ağırlık merkezi yüksekliği, dönme ataleti, yalpa payı ve lastik eğrisi tahmindir; araçların testlerde anlatılan huyuna göre ayarlandı.
 
@@ -81,6 +81,22 @@ Ortak dosyalarda free roam'a ait yerler `roam` sözcüğüyle bulunur: `canyon.j
 
 Bir karenin hali (`T.s`): 0 bekliyor, 1 iniyor, 2 indi, 3 yollar okundu, 4 yerinde. Bir kare ancak sekiz komşusu okununca kurulur.
 Settings > Show frame rate açıkken sol üstte yüklü kare sayısı ve inen veri görünür.
+
+### Sürerken harita ve yol tarifi
+
+Üstteki iğne düğmesi, duraklatma sayfasındaki Map ya da PC'de N tuşu haritayı açar (`pickmap.js`, `openMap()`). Arama kutusu ve dokunulan yere kayma burada; iki seçenek var: "Guide me there" ve "Start from there" (odadayken ikincisi yok, çünkü dünya ortak).
+
+Yol tarifi `wayto.js`: OSRM'den aracın baktığı yöne göre yol istenir, çizgi küçük haritada kalır, dünya değişmez. Çizgiden 40 m'den fazla ayrılınca ya da 90 m geri gidilince yeni yol istenir, en sık 7 saniyede bir. (`guide.js` başka şeydir: yön tabelalarının nereyi göstereceği.)
+
+## PC ve tuşlar
+
+Tuşlar `keys.js`: her işin en çok iki tuşu, Ayarlar'dan değişir, tarayıcıda saklanır (`fd-keys`). Başka işin tuşu seçilirse o iş tuşunu yitirir ve bu yazılır. Esc, Ctrl, Alt, F5, F11 ve F12 verilmez. Direksiyon hızı (`fd-quick`) yalnız PC'de, fizikte `steerK`.
+
+Telefon düzeni mi PC düzeni mi olacağına asıl işaretçi karar verir (`isTouch`); dokunmatik ekranlı dizüstü PC sayılır. Sürüş tuşuna ya da fareye basınca PC, parmakla dokununca telefon düzeni gelir (`setTouch`).
+
+## Siyah kare
+
+İki nedeni vardı. Tuval yeniden boyutlanınca boşalır; kare hızını koruyan `gov` bunu çizimden sonra yapıyordu, her adım bir kare siyahtı. Şimdi `resize()` yalnız not eder, `fit()` çizimden hemen önce uygular. Öteki: sayı olmayan pikseller (NaN) parıltıyla bütün resme yayılabiliyordu; malzemeler ve son iki geçiş bunları bitlerine bakarak eler (`look.js`, `SOUND`). Son geçiş bu yüzden GLSL3. Deneme: `src/flicker.py.txt`.
 
 ## Yön tabelaları
 - Yalnız en az iki ana yolun (otoyol, devlet yolu, il yolu ve benzeri) ayrıldığı yerlerde durur; en alt sınıf yol ancak bir köye ya da kasabaya götürüyorsa sayılır.

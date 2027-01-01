@@ -1,0 +1,16 @@
+# black frames in the finished picture: python3 flk.py <repo> <port>. A: the size of the picture changes (governor); B: the strict maths of a PC's chip
+import sys; sys.path.insert(0,'/home/claude/test'); sys.path.insert(0,'/home/claude/test/rv')
+import h
+from h import *
+from _inj import INJ
+h.REPO=sys.argv[1]; P=int(sys.argv[2]); serve(P)
+PROBE="""()=>{ const o=document.createElement('canvas'); o.width=48;o.height=27; const g=o.getContext('2d',{willReadFrequently:true}); window.LUM=()=>{ g.clearRect(0,0,48,27); g.drawImage(document.querySelector('#c'),0,0,48,27); const d=g.getImageData(0,0,48,27).data; let s=0,z=0; for(let i=0;i<d.length;i+=4){ const v=d[i]+d[i+1]+d[i+2]; s+=v; if(v<6) z++; } return [Math.round(s/48/27/3),Math.round(z/12.96)]; }; }"""
+with sync_playwright() as pw:
+    if 'A' in sys.argv[3]:
+        b,p=h.boot(pw,w=640,h=360,touch=False,url=f'http://127.0.0.1:{P}/yeni/'); p.evaluate(PROBE); p.click('#start'); p.wait_for_timeout(1500)
+        print('A size steps:',p.evaluate("""()=>new Promise(r=>{ const G=__game,g=G.gov,o=g.tick.bind(g),L=[]; let n=0,k=1; Object.defineProperty(window,'devicePixelRatio',{get:()=>k,configurable:true}); g.tick=function(...a){ const v=o(...a); n++; if(n%3===0){ k=k===1?.86:1; dispatchEvent(new Event('resize')); } L.push([n%3===0?'step':'',...LUM(),document.querySelector('#c').width]); if(n>=18){ g.tick=o; r(L.map(e=>e.join(' '))); } return v; }; })""")); b.close()
+    if 'B' in sys.argv[3]:
+        b,p=h.boot(pw,w=640,h=360,touch=False,url=f'http://127.0.0.1:{P}/yeni/',init=INJ); p.evaluate(PROBE); p.evaluate("()=>{__game.freeze(true); __game.setQuality('high');}"); p.click('#start'); p.wait_for_timeout(1500)
+        for t,w,c in [('day','acik',0),('dusk','acik',0),('night','acik',0),('day','yagmur',0),('night','kar',0),('day','acik',2),('night','yagmur',2)]:
+            print('B',t,w,c,p.evaluate("""([t,w,c])=>{ const G=__game; G.setClock(t); G.setSky(w); G.cam(c); G.setAuto(true); G.sim.vx=Math.sin(G.sim.psi)*15; G.sim.vz=Math.cos(G.sim.psi)*15; for(let i=0;i<15;i++) G.upd(1); const L=[]; for(let k=0;k<12;k++){ for(let i=0;i<20;i++) G.upd(1/60); G.renderOnly(); L.push(LUM()); } return L.map(e=>e.join('/')).join('  '); }""",[t,w,c]),flush=True)
+        print([l for l in p.logs if 'PAGEERR' in l or 'not valid' in l][:3]); b.close()

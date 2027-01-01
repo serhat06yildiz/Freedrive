@@ -202,7 +202,7 @@ function seaMat() {
         vec4 gu = texture2D(nT, p * .00055 + t * vec2(.0008, .0005)), n1 = texture2D(nT, p * .0068 + t * .0022); float gust = smoothstep(.3, .75, gu.a);
         vec2 g = (a.xy - .5) * (.18 + .2 * gust) + (b.xy - .5) * (.3 + .22 * gust) + (s.xy - .5) * .3;
         vec3 N = normalize(vec3(-g.x, 1., -g.y));
-        float nv = max(dot(N, V), 0.), F = .02 + .98 * pow(1. - nv, 5.); F *= mix(.9, .56, smoothstep(30., 900., dist));      // from far off one sees the faces of the waves, not a mirror
+        float nv = max(dot(N, V), 0.), F = .02 + .98 * pow(clamp(1. - nv, 0., 1.), 5.); F *= mix(.9, .56, smoothstep(30., 900., dist));      // from far off one sees the faces of the waves, not a mirror
         vec3 R = reflect(-V, N); R.y = abs(R.y);
         vec3 sky = mix(skyH * .85, skyT, smoothstep(.02, .55, R.y));
         float d = max(vD, 0.);
