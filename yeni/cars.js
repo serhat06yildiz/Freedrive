@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadModel } from './glb.js';
+import { loadModel, loadGlb } from './glb.js';
 import { fitCustom } from './mods.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHADOW_ONLY } from './look.js';
@@ -101,6 +101,22 @@ export const CARS = [
       pipe: [[1.9, 76, 0.65, 0.03], [0.5, 118, 0.38, 0.15], [1.3, 72, 0.65, 0.03], [0.55, 132, 0.36, 0.18], [0.3, 76, 0.8, 0.01]], irun: [0.4, 0.41, 0.4, 0.41], irunD: 44, plen: 3.5, throttle: 66, tract: [2.3, 64], mix: { ex: 16, in: 0.35, bl: 0.6, tick: 0.4, bright: 0.95, body: [110, 1.0, 4], air: [260, 1.2, 4] } },
       drive: 1.55, turbo: 1.25, whistle: [2150, 0.3], bov: 1.2, flutter: 0.75, gain: 1.0, popRate: 1.15 },
   },
+  // A real one: the model is Martin Trafas' Toyota AE86 Sprinter Trueno (CC BY 4.0), cabin and all. Figures of the car as published: 940 kg, 53/47, wheelbase 2.40 m,
+  // five gears; the engine is the 20-valve 4A-GE that so many of them were given later: four throttles, 165 hp at 7800
+  {
+    id: 'ae86', glb: true, name: 'Touge 86', engine: '1.6 four-cylinder, 20 valves, naturally aspirated', hp: 165, kg: 950, color: 0xe9e9e6,
+    plate: '34 AE 086',
+    body: { stations: [[-2.05, 0.76, 0.28, 0.86, 0.93], [-1.164, 0.82, 0.2, 0.87, 0.94], [0, 0.82, 0.2, 0.86, 0.89], [1.225, 0.82, 0.2, 0.8, 0.84], [2.06, 0.76, 0.25, 0.66, 0.7]] },
+    glass: { ws0: 0.765, ws1: 0.165, rf1: -0.85, rb: -1.77, roof: 1.235, gw: 0.69 },
+    accent: '#111114',
+    wheels: { f: 1.2254, r: -1.1637, R: 0.311, track: 0.712, tw: 0.712, w: 0.2, rimColor: 0x8a8c90 },
+    exhaust: [[0.5, 0.25, -2.1]],
+    phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.1, vd: 1.7, soft: 0, ncyl: 4 }, m: 950, a: 1.12, b: 1.27, Iz: 1330, mu: 1.03, R: 0.311, gears: [3.59, 2.02, 1.38, 1.0, 0.86], final: 4.3, rpmIdle: 950, rpmLimit: 8200, maxSteer: 0.64, hcg: 0.49, dr: { a: 1.13, b: 1.26, Iz: 1300, mu: -0.03, maxSteer: 0.66 }, ch: { rollF: 0.58, wF: 185, wR: 185, saF: 0.135, saR: 0.145, w: 11.5, lsdR: 0.45, pre: 60, coast: 0.7 },
+      torque: [[1000, 98], [2000, 122], [3000, 140], [4000, 148], [5000, 157], [5600, 162], [6500, 159], [7800, 149], [8200, 139]], turbo: null },
+    sound: { eng: { fire: [0, 540, 180, 360], bank: [0, 1, 1, 0], disp: 1.6, cr: 11, turb: 0.05, heat: 15, cam: { ex: [124, 384], in: [336, 594], ae: 8, ai: 9.4 }, run: [0.42, 0.45, 0.44, 0.41], runD: 40, coll: [0.46, 0.48], collD: 46,
+      pipe: [[1.5, 54, 0.8, 0.04], [0.4, 84, 0.46, 0.12], [0.9, 54, 0.75, 0.03], [0.45, 104, 0.4, 0.14], [0.3, 60, 0.85, 0.01]], irun: [0.22, 0.22, 0.22, 0.22], irunD: 45, plen: 2.2, throttle: 80, tract: [0.5, 90], mix: { ex: 9.5, in: 2.6, bl: 0.6, tick: 0.55, bright: 1.15, body: [300, 1.0, 3], air: [620, 1.1, 5] } },
+      drive: 2.1, turbo: 0, whistle: [2000, 0], bov: 0, flutter: 0, gain: 1.0, popRate: 0.7 },
+  },
 ];
 export const STAGES = [['Stock', 'factory'], ['Stage 1', 'Remap and exhaust'], ['Stage 2', 'Intercooler, downpipe and more boost'], ['Stage 3', 'Big turbo and fuel system']];
 // returns tuned copies of phys + sound for a stage (0..3)
@@ -155,9 +171,19 @@ function plateTex(txt) {
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 // ------------------------------------------------------------------ models (built by car3/build.py)
 const MODELS = {};
+// the red parts of a textured lamp glass at the rear light up with the tail lamps
+function litLamp(m, tail) {
+  if (m.userData.lit) return; m.userData.lit = true; const u = { value: tail.color }; m.customProgramCacheKey = () => 'litlamp';
+  m.onBeforeCompile = (sh) => { sh.uniforms.uTail = u; sh.vertexShader = 'varying float vRear;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRear = -position.z;'); sh.fragmentShader = 'varying float vRear; uniform vec3 uTail;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float r_ = step(0., vRear) * smoothstep(.45, .8, (diffuseColor.r - diffuseColor.g) / (diffuseColor.r + .02)); totalEmissiveRadiance += uTail * r_ * (.3 + .25 * diffuseColor.r); diffuseColor.a = mix(diffuseColor.a, 1., r_ * .7); }'); };
+}
+const isGlb = (id) => CARS.find((c) => c.id === id)?.glb, loadAny = (id, k) => (isGlb(id) ? loadGlb(new URL(`../models/real/${id}${k}.glb`, import.meta.url).href) : loadModel(new URL(`../models/${id}${k}.json`, import.meta.url).href));
+// the cabin of a real model is a file of its own: only who sits in the car needs it
+const CABINS = {};
+export function loadCabin(id) { if (!isGlb(id)) return Promise.resolve(null); return (CABINS[id] ??= loadAny(id, '_cabin').then((c) => (CABINS[id].scene = c), (e) => { delete CABINS[id]; throw e; })); }
+export const cabinModel = (id) => CABINS[id]?.scene || null;
 export function loadCarModel(id) {
   if (!MODELS[id]) {
-    const p = loadModel(new URL(`../models/${id}.json`, import.meta.url).href);
+    const p = loadAny(id, '');
     MODELS[id] = p.then((scene) => { MODELS[id].scene = scene; return scene; }, (e) => { delete MODELS[id]; throw e; });
   }
   return MODELS[id];
@@ -166,7 +192,7 @@ export function loadCarModel(id) {
 const ROAD = {};
 export function loadRoadModel(id) {
   if (!ROAD[id]) {
-    const p = loadModel(new URL(`../models/${id}_mid.json`, import.meta.url).href);
+    const p = loadAny(id, '_mid');
     ROAD[id] = p.then((scene) => { ROAD[id].scene = scene; return scene; }, (e) => { delete ROAD[id]; throw e; });
   }
   return ROAD[id];
@@ -175,7 +201,7 @@ export const roadModelReady = (id) => !!(ROAD[id] && ROAD[id].scene);
 function shadowGeo(def) {
   const S = ROAD[def.id] && ROAD[def.id].scene && ROAD[def.id].scene.userData; if (!S || !S.shadow) return null;
   if (S.caster) return S.caster;
-  const L = [S.shadow.toNonIndexed()], W = def.wheels;
+  const L = [S.shadow.index ? S.shadow.toNonIndexed() : S.shadow], W = def.wheels;
   for (const z of [W.f, W.r]) for (const s of [1, -1]) { const g = new THREE.CylinderGeometry(W.R, W.R, W.w, 14).rotateZ(Math.PI / 2).translate(s * W.track, W.R, z).toNonIndexed(); g.deleteAttribute('uv'); g.deleteAttribute('normal'); L.push(g); }
   return (S.caster = mergeGeometries(L));
 }
@@ -335,11 +361,16 @@ export function buildCar(def, color, env, livery = 'plain', roadOnly = false) {
   };
   // on the road the parts of a wheel share two materials instead of six: fewer draw calls, no visible difference
   const FEW = { cav: 'rubber', trim: 'rubber', disc: 'rim', chrome: 'rim' };
+  // parts that bring their own picture (real models): the same lacquer, dust and light as all the rest
+  if (def.glb) { M.lid = PH({ color: paint.color, metalness: paint.metalness, roughness: paint.roughness, clearcoat: 1, clearcoatRoughness: 0.05 }); M.gloss.envMapIntensity = 1; headMat.side = THREE.DoubleSide; M.tail = A({ color: 0x9a9da3, metalness: 1, roughness: 0.3, envMapIntensity: 0.6 }); }
+  const own = new Map(), textured = (m, n) => {
+    if (own.has(m)) return own.get(m); const k = n === 't_lamp' ? PH({ color: 0xffffff, map: m.map, roughness: 0.04, transparent: true, opacity: 0.74, envMapIntensity: 1.2, depthWrite: false }) : dusty(A({ color: 0xffffff, map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, roughness: m.roughness, metalness: m.metalness, envMapIntensity: n === 't_tire' ? 0.4 : 0.85 }), n === 't_tire' ? 0.62 : 0.5, D);
+    k.userData.rim = n === 't_rim'; M[n + own.size] = k; own.set(m, k); return k; };
   const remap = (obj, few) => {
     obj.traverse((o) => {
       if (!o.isMesh) return;
       let n = (o.material && o.material.name || '').replace(/\.\d+$/, ''); if (few && FEW[n]) n = FEW[n];
-      o.material = M[n] || M.trim;
+      o.material = n.startsWith('t_') ? textured(o.material, n) : M[n] || M.trim; if (n === 't_lamp') { o.renderOrder = 3; litLamp(o.material, tailMat); }
       if (n === 'glass' || n === 'lens' || n === 'tailglass') o.renderOrder = n === 'glass' ? 2 : 3;
       o.castShadow = false; o.receiveShadow = false;
       if (n === 'paint') { o.updateMatrix(); let q = o; const m4 = new THREE.Matrix4(); while (q && q !== obj.parent) { q.updateMatrix(); m4.premultiply(q.matrix); q = q.parent; } paint.userData.posM.value.copy(m4); }
@@ -370,6 +401,8 @@ export function buildCar(def, color, env, livery = 'plain', roadOnly = false) {
   if (!cu) { const g = shadowGeo(def); if (g) { caster = new THREE.Mesh(g, SHADOW_ONLY); caster.castShadow = true; body.add(caster); } }
   const detail = (fine) => { if (sets.length > 1) sets.forEach(([, gs], k) => { for (const g of gs) g.visible = (k === 0) === fine; }); };
   detail(false);
+  // lamps that rise out of the bonnet when they are switched on
+  const pops = [], stay = []; body.traverse((o) => { if (o.name === 'pop') pops.push(o); if (o.name === 'pop' || o.name === 'wipers') stay.push(o); }); let popK = 1; const pop = pops.length ? (dt, on) => { const t = on ? 1 : 0; for (const o of pops) for (const q of o.children) if (q.material === headMat || q.material === M.lens) q.visible = popK > 0.06; if (popK === t && dt < 9) return; popK = dt > 9 ? t : popK + Math.max(-dt * 1.9, Math.min(dt * 1.9, t - popK)); const e = popK * popK * (3 - 2 * popK); for (const o of pops) { const P = def.pop || [0.735, 1.79, 0.92], a = (1 - e) * P[2], c = Math.cos(a), s = Math.sin(a); o.rotation.x = a; o.position.set(0, P[0] - (P[0] * c - P[1] * s), P[1] - (P[0] * s + P[1] * c)); } } : null;
   const tips = def.exhaust.map(([x, y, z]) => new THREE.Vector3(x, y, z - 0.06));
   const spot = new THREE.SpotLight(0xffe8c0, 130, 70, 0.55, 0.5, 1.6);
   spot.position.set(0, 0.6, zF + 0.2); spot.target.position.set(0, 0, zF + 12);   // in front of the nose, so it never lights the cabin
@@ -378,5 +411,5 @@ export function buildCar(def, color, env, livery = 'plain', roadOnly = false) {
   flash.position.copy(tips[0]).add(new THREE.Vector3(0, 0.1, -0.5));
   root.add(flash);
   root.traverse((o) => { for (const m of [].concat(o.material || [])) if (m) { m.userData.noTod = true; m.userData.car = true; } });   // cars keep their own lamps
-  return { root, body, wheels, tailMat, headMat, spot, flash, tips, paint, rearZ: def.fwd ? Wd.f : Wd.r, frontZ: def.awd ? Wd.f : 0, track: Wd.track, axF: Wd.f, axR: Wd.r, tyre: Wd.w || 0.24, custom, mats: M, caster, detail, slots: sets.flatMap((q) => q[1]) };
+  return { root, body, wheels, tailMat, headMat, spot, flash, tips, paint, rearZ: def.fwd ? Wd.f : Wd.r, frontZ: def.awd ? Wd.f : 0, track: Wd.track, axF: Wd.f, axR: Wd.r, tyre: Wd.w || 0.24, custom, mats: M, caster, detail, slots: [...sets.flatMap((q) => q[1]), ...stay], pop };
 }

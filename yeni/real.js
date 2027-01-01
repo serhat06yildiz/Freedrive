@@ -86,7 +86,7 @@ function kit() {
 }
 function bakeWheel(gl, id, wheel, rimC, discC) {
   const key = id + '|' + rimC.getHexString(); if (blurs.has(key)) return blurs.get(key); const K = kit(), rims = [], discs = [], box = new THREE.Box3(), db = new THREE.Box3(), w = wheel.clone(); w.position.set(0, 0, 0); w.rotation.set(0, 0, 0); w.scale.set(1, 1, 1); w.updateMatrixWorld(true);
-  w.traverse((o) => { if (!o.isMesh) return; const n = (o.material && o.material.name || '').replace(/\.\d+$/, ''); if (n === 'rim' || n === 'chrome' || n === 'trim') rims.push(o); else if (n === 'disc') discs.push(o); else o.visible = false; });
+  w.traverse((o) => { if (!o.isMesh) return; const n = (o.material && o.material.name || '').replace(/\.\d+$/, '').replace(/^t_/, ''); if (n === 'rim' || n === 'chrome' || n === 'trim') rims.push(o); else if (n === 'disc') discs.push(o); else o.visible = false; });
   if (!rims.length) { blurs.set(key, null); return null; }
   for (const m of rims) box.union(new THREE.Box3().setFromObject(m, true)); for (const m of discs) db.union(new THREE.Box3().setFromObject(m, true)); const R = Math.max(box.max.y, box.max.z), x1 = box.max.x, x0 = discs.length ? db.min.x : box.min.x + (x1 - box.min.x) * 0.3;
   const holder = new THREE.Scene(); holder.add(w); const cam = K.cam; cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.position.set(x1 + 1, 0, 0); cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -106,7 +106,7 @@ export class WheelBlur {
     const g = this.geo = new THREE.BufferGeometry(), P = [], U = [], N = [], I = []; for (const [x, u0] of [[q.x0, 0.5], [q.x1, 0]]) { const b = P.length / 3; for (const [y, z] of [[-1, 1], [-1, -1], [1, -1], [1, 1]]) { P.push(x, y * q.R, z * q.R); U.push(u0 + (0.5 - z * 0.5) * 0.5, y * 0.5 + 0.5); N.push(1, 0, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
     this.mats = [0, 1].map(() => { const m = new THREE.MeshStandardMaterial({ map: q.rt.texture, transparent: true, depthWrite: false, metalness: 0.55, roughness: 0.42, envMap: env, side: THREE.DoubleSide, opacity: 0 }); m.userData.noTod = m.userData.car = true; return m; });
-    for (const w of car.wheels) { const f = w.front ? 0 : 1, m = new THREE.Mesh(g, this.mats[f]); m.scale.x = w.pivot.position.x < 0 ? -1 : 1; m.visible = false; m.renderOrder = 1; w.spin.add(m); const rims = []; w.spin.traverse((o) => { if (o.isMesh && o !== m && o.material === car.mats.rim) rims.push(o); }); this.list.push({ m, f, rims }); }
+    for (const w of car.wheels) { const f = w.front ? 0 : 1, m = new THREE.Mesh(g, this.mats[f]); m.scale.x = w.pivot.position.x < 0 ? -1 : 1; m.visible = false; m.renderOrder = 1; w.spin.add(m); const rims = []; w.spin.traverse((o) => { if (o.isMesh && o !== m && (o.material === car.mats.rim || o.material.userData.rim)) rims.push(o); }); this.list.push({ m, f, rims }); }
   }
   // rf, rr: how far the front and rear wheels have turned; on: driving on the road
   step(dt, rf, rr, on) {

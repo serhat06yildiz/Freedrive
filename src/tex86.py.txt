@@ -1,0 +1,19 @@
+# The cabin is mirrored to left-hand drive, so what is written in it has to be turned round; the lettering also goes into a picture of its own that glows at night
+import cv2,numpy as np,sys
+T=sys.argv[1]+'/textures/'; a=cv2.imread(T+'Interior_baseColor.jpeg'); k=4096/620; E=np.zeros_like(a)
+def box(x0,y0,x1,y1): return int(y0*k),int(y1*k),int(x0*k),int(x1*k)
+def labels(r,grow,axis,lum=95,emit=True,whole=False,kill=False):
+    y0,y1,x0,x1=box(*r); s=a[y0:y1,x0:x1]; m=(s.max(2)>lum).astype(np.uint8); M=cv2.dilate(m,np.ones((grow,grow),np.uint8)); n,L,st,_=cv2.connectedComponentsWithStats(M)
+    B=[st[i] for i in range(1,n) if m[L==i].sum()>12]
+    if whole: x=min(b[0] for b in B); y=min(b[1] for b in B); B=[(x,y,max(b[0]+b[2] for b in B)-x,max(b[1]+b[3] for b in B)-y)]
+    for b in B:
+        x,y,w,h=b[:4]; q=s[y:y+h,x:x+w]
+        if kill: q[:]=cv2.GaussianBlur(np.full_like(q,2),(3,3),0); continue
+        q[:]=q[:,::-1].copy() if axis==0 else q[::-1].copy()
+        if emit: e=q*(q.max(2,keepdims=True)>60); E[y0+y:y0+y+h,x0+x:x0+x+w]=e
+    print(r,len(B))
+labels((72,415,158,448),60,0,emit=False,whole=True); labels((160,458,246,494),60,0,emit=False,whole=True)
+labels((3,165,38,335),9,1,whole=True); labels((440,575,505,606),21,0); labels((535,575,566,606),15,0); labels((108,125,136,143),40,0,kill=True)
+cv2.imwrite(T+'interior.png',a); cv2.imwrite(T+'glow.png',cv2.GaussianBlur(E,(5,5),0))
+s=cv2.imread(T+'SteeringWheel_baseColor.jpeg'); q=s[330:480,90:230]; m=(q.astype(int).max(2)-q.astype(int).min(2)>18).astype(np.uint8); m=cv2.dilate(m,np.ones((9,9),np.uint8)); s[330:480,90:230]=cv2.inpaint(q,m,7,cv2.INPAINT_TELEA); cv2.imwrite(T+'wheel.png',s)
+n=cv2.imread(T+'SteeringWheel_normal.jpeg'); q=n[330:480,90:230]; q[:]=cv2.GaussianBlur(q,(31,31),0); cv2.imwrite(T+'wheeln.png',n)

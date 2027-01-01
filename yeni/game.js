@@ -13,7 +13,7 @@ import { Car, CAR } from './physics.js';
 import { makeSky } from './world.js';
 import { BOUNCE, SOUND, envGround, shadowOnlyHooks, shadowTarget } from './look.js';
 import { makeTrafficCar, MODERN, streetPick } from './trafficcars.js';
-import { CARS, COLORS, LIVERIES, STAGES, tune, buildCar, loadCarModel, carModelReady, loadRoadModel, roadModelReady, setGloss, carWheel, CUSTOM } from './cars.js';
+import { CARS, COLORS, LIVERIES, STAGES, tune, buildCar, loadCabin, cabinModel, loadCarModel, carModelReady, loadRoadModel, roadModelReady, setGloss, carWheel, CUSTOM } from './cars.js';
 import { parseModel, modSave, modDelete, modLoadAll } from './mods.js';
 import { Canyon } from './canyon.js';
 import { Trip } from './trip.js';
@@ -417,7 +417,7 @@ const keys = new Keys(); let keyAsk = null;      // keyAsk: the key being chosen
 // what a key does once, while the car (or whoever stands beside it) is on the road
 const ONCE = {
   out: () => { if (walk.on) getIn(); else if (walk.can()) getOut(); }, photo: () => { if (walk.on) footPhoto(true); }, map: () => openMap(),
-  reset: () => { if (!walk.on) resetCar(true); }, cam: () => { if (!walk.on) toggleCam(); }, mute: () => { if (!walk.on) toggleMute(); }, lights: () => { if (!walk.on) setLights(!lightsOn); }, gearbox: () => { if (!walk.on) setManual(!sim.manual); },
+  reset: () => { if (!walk.on) resetCar(true); }, cam: () => { if (!walk.on) toggleCam(); }, mute: () => { if (!walk.on) toggleMute(); }, lights: () => { if (!walk.on) { lampKey = !lightsOn; setLights(!lightsOn); } }, gearbox: () => { if (!walk.on) setManual(!sim.manual); },
   up: () => { if (walk.on) return; sim.req = 1; if (!sim.manual) setManual(true); }, down: () => { if (walk.on) return; sim.req = -1; if (!sim.manual) setManual(true); },
 };
 addEventListener('keydown', (e) => {
@@ -561,7 +561,8 @@ const CK = ['car', 'truck', 'car', 'lorry', 'car', 'minibus', 'car', 'bus', 'car
 const OLDIES = [3, 4, 0, 5, 1, 2];                                    // the player's own cars also turn up now and then
 const VANCOL = [0xeceded, 0xeceded, 0x9da1a5, 0x1f3a66, 0xeceded, 0xc9702a];
 // on a visitors' day at the Nordschleife: sports cars, and what people came in
-function ringCar(i) { const e = envNow(), k = (i * 7919 >>> 2) % 100; if (k < 62) return makeTrafficCar(CARS[(i * 5 + 1) % CARS.length], COLORS[(i * 3 + 2) % COLORS.length], e).then((o) => (o.fast = 1.12, o)); const p = ['kirlangic', 'turna', 'toygar', 'turna', 'keklik'][i % 5]; return makeTrafficCar(MODERN[p], streetPick(i).color, e); }
+const OWNCARS = CARS.filter((c) => !c.glb);
+function ringCar(i) { const e = envNow(), k = (i * 7919 >>> 2) % 100; if (k < 62) return makeTrafficCar(OWNCARS[(i * 5 + 1) % OWNCARS.length], COLORS[(i * 3 + 2) % COLORS.length], e).then((o) => (o.fast = 1.12, o)); const p = ['kirlangic', 'turna', 'toygar', 'turna', 'keklik'][i % 5]; return makeTrafficCar(MODERN[p], streetPick(i).color, e); }
 function streetCar(i) {
   if (canyon.route?.ring) return ringCar(i);
   const k = CK[i % 12], e = envNow(), n = i / 12 | 0, ad = k === 'lorry' ? n % 2 === 0 : k === 'truck' ? n % 2 === 1 : k === 'bus', old = () => makeVehicle(k === 'truck' || k === 'lorry' || k === 'bus' ? k : 'truck', e, (i * 7919 >>> 3) % 30, ad ? { c: (n + (k === 'bus' ? 1 : k === 'truck' ? 1 : 0)) % 3, small: quality === 'low' } : null);      // every second lorry, and the buses, carry a poster (ads.js)
@@ -578,10 +579,10 @@ async function setCar(i, ci = colorIdx, lv = livery) {
   const d = CARS[i];
   tuned = tune(d, stageOf(i));
   const req = ++carReq;
-  if (!carModelReady(d.id) || !roadModelReady(d.id)) {
+  if (!carModelReady(d.id) || !roadModelReady(d.id) || (d.glb && !cabinModel(d.id))) {
     $('carinfo').textContent = 'Loading the car…';
     // without the road model the detailed one is driven
-    try { await Promise.all([loadCarModel(d.id), loadRoadModel(d.id).catch((e) => console.warn(e))]); } catch (e) { console.error(e); $('carinfo').textContent = 'The car did not load. Check your connection and pick it again.'; return; }
+    try { await Promise.all([loadCarModel(d.id), loadRoadModel(d.id).catch((e) => console.warn(e)), loadCabin(d.id).catch((e) => console.warn(e))]); } catch (e) { console.error(e); $('carinfo').textContent = 'The car did not load. Check your connection and pick it again.'; return; }
     renderGarage();
     if (req !== carReq) return;
   }
@@ -590,7 +591,7 @@ async function setCar(i, ci = colorIdx, lv = livery) {
   catch (e) { console.error(e); delete CUSTOM[d.id]; say('Your model did not fit this car, so the original is used'); car = buildCar(d, ci === null ? d.color : COLORS[ci], env, lv); }
   if (!car.custom || !car.custom.anims) mergeCar(car);
   wheelBlur(); car.beam = new Beam(car, d); dirt.clean();
-  setLights(lightsOn, true, false);
+  setLights(lightsOn, true, false); car.pop?.(10, lampsUp());
   todMaterials(car.root, true);
   scene.add(car.root);
   if (cockpit) cockpit.dispose();
@@ -605,7 +606,9 @@ async function setCar(i, ci = colorIdx, lv = livery) {
 const dirt = new Dirt();
 function wheelBlur() { car.blur?.dispose(); if (car.blur) for (const q of car.blur.list) q.m.removeFromParent(); car.blur = new WheelBlur(renderer, car, CARS[carIdx], carWheel(CARS[carIdx].id), carEnvs[todMode] || env); }
 // headlights: L key / HUD button; a custom model's own animation (pop-up lamps...) follows them
-let lightsOn = store.get('sd-lights', true) !== false;
+let lightsOn = store.get('sd-lights', true) !== false, lampKey = false;
+// lamps that rise out of the bonnet: up when it is dark, when the driver asks for them, and for a flash
+const lampsUp = () => beamOn || (lightsOn && (lampKey || atm.dark > 0.42));
 function setLights(on, instant = false, keep = true) {
   lightsOn = on; if (keep) store.set('sd-lights', on);
   if (!car) return;
@@ -964,7 +967,7 @@ function visuals(dt, t) {
   // the lean of the body is the one the tyres feel: the physics carries it on its springs, a moment late and with a small swing
   if (running && sim.w) roll += (Math.max(-0.1, Math.min(0.1, sim.rx * (0.62 + (sim.P?.hcg || 0.5) * 0.5) * 0.01)) - roll) * Math.min(1, dt * 22); else roll += (Math.max(-0.075, Math.min(0.075, accL * 0.008)) - roll) * Math.min(1, dt * 7);
   pitch += (Math.max(-0.03, Math.min(0.022, -accF * 0.0028)) - pitch) * Math.min(1, dt * 6);
-  car.detail(!running);
+  car.detail(!running); car.pop?.(dt, lampsUp());
   car.body.rotation.set(pitch, 0, roll);
   car.body.position.y = Math.sin(t * 31) * 0.004 * Math.min(1, sim.tach / 7000) + ride.off;
   for (const w of car.wheels) {
@@ -1079,7 +1082,7 @@ function visuals(dt, t) {
     audio.fb.gain.setTargetAtTime(0.18 + 0.37 * tunF, T, 0.1);
     audio.dly.delayTime.setTargetAtTime(0.03 - 0.01 * tunF + sway, T, 0.4);
   }
-  if (grade) { const g = grade.uniforms; g.t.value = (t * 7.31) % 100; g.asp.value = camera.aspect; g.drops.value = 0; if (inCar && quality !== 'low' && cockpit.pane) { const N = atm.now, air = 1 - tunF, sunny = atm.lightK * (1 - N.gloom) * (1 - atm.n) * air * (mood.dir.y > 0.02 ? 1 : 0); fogged += (Math.min(1, N.fog * 0.62 + N.rain * 0.3 + N.snow * 0.42) * (0.75 + 0.25 * atm.dark) - fogged) * Math.min(1, dt * 0.5); glass.fit(cockpit.pane); glass.step(dt, Math.min(1.3, N.rain) * air, N.snow * air, sim.speed, N.fog * air * (1 - Math.min(1, N.rain + N.snow))); cockpit.wipe(glass.th); camera.updateMatrixWorld(); glass.look(g, camera, car.body, mood.dir, sunny, sun.color, fogged, _amb); } else { g.gQ.value.x = 0; if (inCar) cockpit.wipe(0); } const sm = running && !photo.on && blurOn && fx.smear, h = camera.position.y - carY; SMEAR.set(g, camera, dt, sim.vx, (carY - (smY ?? carY)) / Math.max(dt, 0.008), sim.vz, h, Math.cos(sim.psi), -Math.sin(sim.psi), inCar && sm ? 1 : 0, film ? 0.021 : 0.014, side.u > 0.5 ? 9 : 7); smY = carY; g.mblur.value = sm && !inCar && camMode !== 3 ? Math.max(0, Math.min(1, (sim.speed - 17) / 45)) * 0.034 : 0; g.look.value = photo.on ? photo.look : 0; }
+  if (grade) { const g = grade.uniforms; g.t.value = (t * 7.31) % 100; g.asp.value = camera.aspect; g.drops.value = 0; if (inCar && quality !== 'low' && cockpit.pane) { const N = atm.now, air = 1 - tunF, sunny = atm.lightK * (1 - N.gloom) * (1 - atm.n) * air * (mood.dir.y > 0.02 ? 1 : 0); fogged += (Math.min(1, N.fog * 0.62 + N.rain * 0.3 + N.snow * 0.42) * (0.75 + 0.25 * atm.dark) - fogged) * Math.min(1, dt * 0.5); glass.fit(cockpit.pane); glass.step(dt, Math.min(1.3, N.rain) * air, N.snow * air, sim.speed, N.fog * air * (1 - Math.min(1, N.rain + N.snow)), running ? accF / 9.81 : 0, running ? accL / 9.81 : 0); cockpit.wipe(glass.th); camera.updateMatrixWorld(); glass.look(g, camera, car.body, mood.dir, sunny, sun.color, fogged, _amb); } else { g.gQ.value.x = 0; if (inCar) cockpit.wipe(0); } const sm = running && !photo.on && blurOn && fx.smear, h = camera.position.y - carY; SMEAR.set(g, camera, dt, sim.vx, (carY - (smY ?? carY)) / Math.max(dt, 0.008), sim.vz, h, Math.cos(sim.psi), -Math.sin(sim.psi), inCar && sm ? 1 : 0, film ? 0.021 : 0.014, side.u > 0.5 ? 9 : 7); smY = carY; g.mblur.value = sm && !inCar && camMode !== 3 ? Math.max(0, Math.min(1, (sim.speed - 17) / 45)) * 0.034 : 0; g.look.value = photo.on ? photo.look : 0; }
   around(dt, inCar);
 }
 
@@ -1138,7 +1141,7 @@ function around(dt, inCar) {
   }
   iris += (Math.min(1, ((gap + 2.5) / 19) ** 1.4) - iris) * Math.min(1, dt * 7);
   lens.f = inCar ? 1 : 0.4;
-  if (inCar && cockpit?.U) { camera.updateMatrixWorld(); _sun.dir = mood.dir; _sun.col = sun.color; _sun.k = sun.intensity / Math.PI * 0.85 * (1 - 0.6 * atm.n); _sun.m = sun.shadow.matrix; cockpit.light(camera, lamps.near || [], on, dazzle, _sun, atm.flash, _skyIn.copy(_amb).multiplyScalar(0.62 * (1 - tunF) * (1 - 0.55 * atm.n))); }
+  if (inCar && cockpit?.U) { camera.updateMatrixWorld(); cockpit.U.uRd.value.setRGB(1, 0.92, 0.8).multiplyScalar((lightsOn ? 1 : 0) * Math.max(atm.n, tunF) * (0.16 + 0.5 * atm.white)); _sun.dir = mood.dir; _sun.col = sun.color; _sun.k = sun.intensity / Math.PI * 0.85 * (1 - 0.6 * atm.n); _sun.m = sun.shadow.matrix; cockpit.light(camera, lamps.near || [], on, dazzle, _sun, atm.flash, _skyIn.copy(_amb).multiplyScalar(0.62 * (1 - tunF) * (1 - 0.55 * atm.n))); }
   if (grade) { const N = atm.now, k = inCar && fx.beam && (lightsOn || high) && quality !== 'low' ? on * Math.min(1, N.fog * 0.85 + N.rain * 0.16 + N.snow * 0.2) * (1 - tunF) * (high ? 1.5 : 1) * 0.06 : 0; run += sim.speed * dt; BEAM.set(grade.uniforms, camera, k, WX.wxL.value, WX.wxD.value, run, high); }
   if (loc === 'canyon' && (wet > 0.35 || atm.white > 0.35)) wake(dt, wet);
   roadside(dt); if (car?.beam) car.beam.step(t0b += dt, fx.beam && car.spotOn && !inCar ? on * Math.min(0.5, 0.035 + 0.42 * atm.now.fog + 0.13 * atm.now.rain + 0.1 * atm.now.snow) * (1 - 0.7 * tunF) * (high ? 1.7 : 1) : 0);
@@ -1548,7 +1551,7 @@ async function modUpdate(patch) {
   if (modRecs[id]) { Object.assign(modRecs[id], patch); modSave(id, modRecs[id]).catch(() => {}); }
   await setCar(carIdx, colorIdx, livery); renderGarage();
 }
-$('lightsBtn').addEventListener('click', () => setLights(!lightsOn));
+$('lightsBtn').addEventListener('click', () => { lampKey = !lightsOn; setLights(!lightsOn); });
 $('mod').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-m]'); if (!b) return;
   const id = CARS[carIdx].id, cu = CUSTOM[id], m = b.dataset.m;
@@ -1776,7 +1779,7 @@ function updateRemotes(dt) {
     r.tag.visible = running && !photo.on && d < 6000; if (r.tag.visible) { const k = Math.min(1, 420 / Math.max(1, d)), e = Math.min(d, 420), v = 2.7 + 0.1 * e; r.tag.position.set(camera.position.x + (x - camera.position.x) * k, camera.position.y + (y + 1.75 - camera.position.y) * k + 0.31 * v * 0.5 + 0.1, camera.position.z + (z - camera.position.z) * k); r.tag.scale.set(v, v * 80 / 256, 1); r.tag.write(P.nick, P.d > 90 ? far(P.d) : '', r.col); }
     c.root.visible = r.lit = d < see; r.tp += (s.tp - r.tp) * Math.min(1, dt * 10); r.lights = s.lights; r.beam = s.beam; r.brake = s.brake; if (!r.lit) continue;
     c.root.position.set(x, y, z); c.root.rotation.set(r.tp, psi, s.tr, 'YXZ'); const vx = s.vx, vz = s.vz, slip = s.slip, fwd = vx * Math.sin(psi) + vz * Math.cos(psi); r.fw += (fwd / 0.31 + (c.frontZ ? slip * 30 : 0)) * dt; r.rw += (fwd / 0.31 + slip * 30) * dt; for (const w of c.wheels) { if (w.front) w.pivot.rotation.y = s.delta; w.spin.rotation.x = w.front ? r.fw : r.rw; }
-    c.tailMat.color.setRGB(1, 0.06, 0.04).multiplyScalar(s.brake ? 5 : 1.6); c.headMat?.color.setRGB(1, 0.95, 0.85).multiplyScalar(s.beam ? 7 : s.lights ? 4 : 0.25); c.root.updateMatrixWorld();
+    c.tailMat.color.setRGB(1, 0.06, 0.04).multiplyScalar(s.brake ? 5 : 1.6); c.headMat?.color.setRGB(1, 0.95, 0.85).multiplyScalar(s.beam ? 7 : s.lights ? 4 : 0.25); c.pop?.(dt, s.beam || (s.lights && atm.dark > 0.42)); c.root.updateMatrixWorld();
     if (P.pc !== r.pc) { r.pc = P.pc; for (const f of r.flames) f.fire(0.8); } for (const f of r.flames) f.update(dt);
     if (slip > 0.12 && d < 260) for (let i = 0; i < 2; i++) { tmpV.set(i ? -c.track : c.track, 0.1, c.rearZ).applyMatrix4(c.root.matrixWorld); r.acc[i] = Math.min(4, r.acc[i] + (quality === 'high' ? 65 : 38) * slip * dt); while (r.acc[i] >= 1) { r.acc[i] -= 1; const q = () => Math.random() - 0.5; smoke.emit(tmpV.x + q() * 0.4, y + 0.25 + Math.random() * 0.2, tmpV.z + q() * 0.4, vx * 0.22 + q() * 2.4, 0.5 + Math.random() * 1.1, vz * 0.22 + q() * 2.4, 0.7 + Math.random() * 0.5, 2.2 + Math.random() * 1.8, 2.4 + Math.random() * 1.4, 0.1 + slip * 0.16, 0); } }
     // (each of us works out his own half of a bump)
