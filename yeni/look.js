@@ -65,16 +65,19 @@ export function detail(m, opt = {}) {
     diffuseColor.rgb *= 1.0 + (nM - 0.5) * dS.z + (nF - 0.5) * dS.w;
     diffuseColor.rgb *= mix(vec3(1.0), dT.rgb, smoothstep(0.45, 0.8, nM) * dT.w);
   }
+  float sK = 1., sN = 0.;
   /*surface*/
   float wUp = abs(normalize(vWNd + vec3(0., 1e-4, 0.)).y), wWet = wxA.x * dK.x, wPud = 0.;
   if (wxA.z > 0.) diffuseColor.rgb *= 1. - wxA.z * .4 * smoothstep(.42, .66, vN(vWPd.xz * .0023 + wxA.w * vec2(.021, .009)));      // shadows of the clouds, drifting
   if (wWet > .01) { wPud = smoothstep(.52, .7, vN(vWPd.xz * vec2(.23, .23)) * .7 + nM * .35) * step(.9, wUp) * wWet; diffuseColor.rgb *= 1. - .42 * wWet - .15 * wPud; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-  if (wxA.y > .01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .85, .92), min(1., wxA.y * dK.y) * smoothstep(.5, .8, wUp + (nM - .5) * .5));`)
+  if (wxA.y > .01) { sN = min(1., wxA.y * dK.y) * smoothstep(.5, .8, wUp + (nM - .5) * .5) * sK; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .85, .92), sN); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   if (wWet > .01) { vec3 vv = normalize(cameraPosition - vWPd); float fr = .025 + .85 * pow(1. - max(vv.y, 0.), 5.); totalEmissiveRadiance += mix(wxH, wxS, clamp(vv.y * 2.2, 0., 1.)) * fr * wWet * (.35 + .75 * wPud) * wUp * (.86 + .28 * vN(vWPd.xz * 7. + wxA.w * 5.)); }
   if (wxL.w > .01) { vec3 q = vWPd - wxL.xyz; float al = dot(q, wxD); if (al > .2 && al < 130.) { vec3 si = q - wxD * al; float up = si.y; si.y = 0.; float w = length(si) / (2. + al * .4), h = up / (al + 1.5);
     float b = exp(-w * w * 1.7) * smoothstep(.2, 4., al) * (exp(-al * .021) * 2.3 + .15) * mix(1., .2, smoothstep(-.01, .09, h)) * smoothstep(130., 80., al);
+    // light that grazes over snow: every clod has a bright side and a shadow behind it
+    if (sN > .08 && al < 60.) { vec2 g = wxD.xz * .2, P = vWPd.xz; float r = vN((P + g) * 1.9) - vN(P * 1.9) + .55 * (vN((P + g * .4) * 6.1) - vN(P * 6.1)); b *= (1. - .7 * sN) * clamp(1. + r * 5.2 * sN * smoothstep(60., 12., al), .3, 1.9); }
     totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .9, .72) * b * wxL.w * (1. - .15 * wWet); } }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = clamp(roughnessFactor * (1.0 + (nF4.g - 0.5) * dR), 0.04, 1.0);

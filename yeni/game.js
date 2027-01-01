@@ -38,7 +38,8 @@ import { setRegion, GU } from './ground.js';
 import { SkyLight, sunHaze, RF, Dirt, WheelBlur, forgetWheels, Beam, fx, LADDER } from './real.js';
 import { wholeMap, STOPNAME } from './routemap.js';
 import { Birds } from './life.js';
-import { Snowfall, seaUniforms, backUniforms, setVillageGlow, rememberGlow } from './scenic.js';
+import { Head, SMEAR, GLASS, Streak, LampSpots, Flakes } from './cine.js';
+import { seaUniforms, backUniforms, setVillageGlow, rememberGlow } from './scenic.js';
 import { scenicW, scenicNear, headingAt } from './canyon.js';
 import { Cockpit } from './cockpit.js';
 import { MPH } from './limits.js';
@@ -69,6 +70,7 @@ renderer.toneMappingExposure = 0.9 * EXPO;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 bake(renderer, quality !== 'low'); bakeFar(renderer);
 // a phone may throw the graphics memory away while the game waits in the background: what was drawn into it is drawn again
+canvas.style.background = '#000';      // on the low level the cabin's mark (cine.js) lies in the page's own picture: behind it there must be nothing but black
 canvas.addEventListener('webglcontextrestored', () => { shadowTarget(sun); setTimeout(() => {
   rebake(); reshoot(); forgetWheels(); if (car) wheelBlur(); for (const E of [envs, carEnvs]) for (const k in E) { oldEnv.push(E[k]); delete E[k]; }
   setTod(todMode, true); still = true;
@@ -155,7 +157,7 @@ function applyMood(kc, kv, force) {
   mood.dir.set(...(canyon.route || atm.live ? REALSUN[todMode] : T.sunDir)).normalize().multiplyScalar(w).addScaledVector(moodDirC, kc).addScaledVector(moodDirV, kv).normalize();
   u.sun.value.copy(atm.live ? atm.sun : mood.dir);
   mix((M) => M.fog, 0, scene.fog.color); u.fogC.value.copy(scene.fog.color);      // seen from a height, the land ends in haze, not in bare ground
-  renderer.toneMappingExposure = num((M) => M.exp, 1) * EXPO * (1 + 0.42 * atm.n + 0.24 * atm.d + 0.26 * atm.now.gloom); if (grade) grade.uniforms.con.value = 0.12 - 0.17 * atm.n;      // the film curve is hard on shade: at night it gets more light and less contrast
+  renderer.toneMappingExposure = num((M) => M.exp, 1) * EXPO * (1 + (film ? 0.3 : 0.42) * atm.n + 0.24 * atm.d + 0.26 * atm.now.gloom * (film ? 1 - 0.7 * atm.n : 1)); if (grade) grade.uniforms.con.value = 0.12 - (film ? 0.06 : 0.17) * atm.n;      // the film curve is hard on shade: at night it gets more light and less contrast
   mix((M) => M.hemi && M.hemi[0], 0, hemi.color); mix((M) => M.hemi && M.hemi[1], 0, hemi.groundColor); baseLight.hemi = num((M) => M.hemi && M.hemi[2], 1);
   ambient.color.set(T.amb[0]); ambient.intensity = T.amb[1];
   mix((M) => M.fill && M.fill[0], 0, baseLight.fillCol); baseLight.fill = num((M) => M.fill && M.fill[1], 0);
@@ -163,7 +165,8 @@ function applyMood(kc, kv, force) {
   if (grade) grade.uniforms.sat.value = num((M) => M.sat, 1) * (1 - 0.14 * atm.d);
   if (grade) grade.uniforms.vig.value = 0.32 - 0.14 * Math.min(1, kc + kv);
   if (bloom) { bloom.strength = num((M) => M.bloom, quality === 'high' ? 0.55 : 0.5); bloom.threshold = num((M) => M.glowAt, 1); }
-  atm.tint(u, scene, baseLight, grade); if (canyon.route) u.cLow.value.copy(scene.fog.color);      // seen from a height, the land ends in haze, not in bare ground
+  atm.tint(u, scene, baseLight, grade); { const F = film ? Math.min(1, atm.n + 0.3 * atm.d) : 0; baseLight.hemi *= 1 - 0.56 * F; baseLight.fill *= 1 - 0.6 * F; baseLight.sun *= 1 - 0.3 * F * atm.n; if (grade) { grade.uniforms.film.value = film ? 0.22 + 0.78 * F : 0; grade.uniforms.sat.value *= 1 - 0.16 * F; grade.uniforms.vig.value += 0.16 * F; } lens.k = (film ? 2.2 : 0.6) * Math.min(1, atm.n + 0.45 * atm.d + 0.25 * atm.now.gloom) + (film ? 0.06 : 0); lens.limit = (bloom?.threshold || 1.3) * 1.25; }      // the night of a film: little light but that of lamps
+  if (canyon.route) u.cLow.value.copy(scene.fog.color);      // seen from a height, the land ends in haze, not in bare ground
   // the sea and the mountain take the same sun, sky and haze
   backUniforms().k.value = Math.min(1, kc * 1.6);
   if (kc > 0) {
@@ -236,8 +239,13 @@ function roadside(dt) {
   const E = baseLight.sun * 0.3 * (1 - tunF), H = baseLight.hemi * 0.7 * (1 - 0.8 * tunF), C = (al, q) => al * (sun.color[q] * E + hemi.color[q] * H + sodium[q] * tunF * 0.8) / Math.PI; RF.rfC.value.setRGB(C(lerpN(0.12 + a.r * 0.3, 0.5, u), 'r'), C(lerpN(0.15 + a.g * 0.3, 0.46, u), 'g'), C(lerpN(0.06 + a.b * 0.3, 0.4, u), 'b'));
   if (running) dirt.step(dt, sim.speed, side.off && sim.speed > 3, atm.wet, atm.now.rain);
 }
+const _amb = new THREE.Color();
+function snowStep(dt) {
+  const b = baseLight, n = lamps.near || [], own = hudCache.incar && cockpit?.room?.m; _amb.copy(hemi.color).multiplyScalar(b.hemi * 0.42).add(_cB.copy(sun.color).multiplyScalar(b.sun * 0.1)); _amb.r = Math.min(1.1, _amb.r + 0.02); _amb.g = Math.min(1.1, _amb.g + 0.02); _amb.b = Math.min(1.1, _amb.b + 0.025);
+  snowfall.update(dt, camera, snowK, renderer.domElement.height, running ? sim.vx : 0, 0, running ? sim.vz : 0, _amb, WX.wxL.value, WX.wxD.value, n, Math.max(0, Math.min(1, (atm.dark - 0.3) / 0.35)), own ? cockpit.room : null);
+}
 function moodStep(dt) {
-  if (loc !== 'canyon') { if (mood.c || mood.v) applyMood(0, 0); snowK = atm.now.snow; snowfall.update(dt, camera, snowK * 0.75, renderer.domElement.height); return; }
+  if (loc !== 'canyon') { if (mood.c || mood.v) applyMood(0, 0); snowK = atm.now.snow; snowStep(dt); return; }
   const s = canyon.sAt(canyon.ni), g = scenicNear(s, 0); scenicW(s, 260, _mw);
   if (canyon.route) { _mw[1] *= lerpN(0.25 + 0.25 * atm.d, 1, atm.n); mood.segC = mood.segV = null; mood.sea = _mw[0]; }
   else if (g) for (const q of g.segs) if (s > q.s0 - 120 && s < q.s1 + 120) {
@@ -247,7 +255,7 @@ function moodStep(dt) {
   // away from the sea a real road keeps the same clear air and blue sky, only less of it
   applyMood(canyon.route ? Math.max(_mw[0], ROUTEAIR[todMode] * (1 - _mw[1])) : _mw[0], _mw[1]);
   snowK += (Math.max(_mw[2], atm.now.snow) - snowK) * Math.min(1, dt * 1.5);
-  snowfall.update(dt, camera, snowK * 0.75, renderer.domElement.height);
+  snowStep(dt);
   birds.mesh.material.color.setHex(_mw[0] > 0.4 ? 0xe9edf0 : 0x1d1d22);
 }
 
@@ -280,7 +288,7 @@ function dropExtras() { for (const k in extras) { extras[k]?.dispose(); extras[k
 function makeExtras(r) { dropExtras(); if (r.horizon) extras.far = new FarLand(scene, r, r.horizon.mid, r.horizon.far); extras.town = new TownLights(scene, r); extras.wind = new Turbines(scene, r); extras.life = new Wonders(scene, r); setGrass(); }
 function setGrass() { extras.grass?.dispose(); extras.grass = null; if (canyon.route && quality !== 'low') extras.grass = new Grass(scene, canyon.route, canyon.land, quality === 'high' ? 1 : 0.6); }
 const rain = new Rain(scene, isTouch ? 1800 : 2600), lamps = new Lamps(scene, 420), gLight = { sun: new THREE.Color(), amb: new THREE.Color() };
-const birds = new Birds(scene), snowfall = new Snowfall(scene, 1000);
+const birds = new Birds(scene), snowfall = new Flakes(scene, isTouch ? 2000 : 2800), spots = new LampSpots(scene, canyon.mats.lampHead), head = new Head();
 const HAZE = new THREE.Color(0xa3bfd9);
 const baseLight = { hemi: hemi.intensity, sun: sun.intensity, fill: fill.intensity, fillCol: fill.color.clone(), side: 0.2 };
 const sodium = new THREE.Color(1.0, 0.6, 0.3);
@@ -293,7 +301,8 @@ const stageOf = (i = carIdx) => stages[CARS[i].id] || 0;
 let tuned = tune(CARS[carIdx], stageOf());
 const def = () => ({ ...CARS[carIdx], phys: tuned.phys, sound: tuned.sound });
 
-let composer, bloom;
+let composer, bloom, film = store.get('fd-film', true), headK = store.get('fd-head', 1), handsOn = store.get('fd-hands', true);      // film: the picture of a night film; headK: how much the head moves in the cockpit (0, 0.5, 1)
+const lens = new Streak();
 function setupComposer() {
   const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
   composer = new EffectComposer(renderer, rt);
@@ -303,7 +312,7 @@ function setupComposer() {
   // hour (glowAt, a little above sunlit white), and it goes by the strongest channel, so that brake lights still count.
   bloom.materialHighPassFilter.fragmentShader = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; varying vec2 vUv;
     void main() { vec4 t = texture2D( tDiffuse, vUv ); float m = max( t.r, max( t.g, t.b ) ); if (!(m < 9000.)) { t = vec4(0.); m = 0.; } gl_FragColor = vec4( t.rgb * smoothstep( luminosityThreshold, luminosityThreshold * 1.35, m ), t.a ); }`;
-  { const set = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => set(Math.ceil(w / 2), Math.ceil(h / 2)); }     // a glow is soft anyway: a quarter of the pixels does it
+  { const set = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => { set(Math.ceil(w / 2), Math.ceil(h / 2)); lens.setSize(bloom.renderTargetBright.width, bloom.renderTargetBright.height); }; }     // a glow is soft anyway: a quarter of the pixels does it
   // the pass normally blends its glow back over the picture, which makes the anti-aliased buffer resolve twice;
   // here the glow stays in its own small buffer and the output pass adds it
   bloom.render = function (rd, _w, rb) {
@@ -319,30 +328,32 @@ function setupComposer() {
     }
     q.material = this.compositeMaterial; this.compositeMaterial.uniforms.bloomStrength.value = this.strength; this.compositeMaterial.uniforms.bloomRadius.value = this.radius; this.compositeMaterial.uniforms.bloomTintColors.value = this.bloomTintColors;
     rd.setRenderTarget(this.renderTargetsHorizontal[0]); rd.clear(); q.render(rd);
+    lens.render(rd, this.renderTargetBright.texture, this.renderTargetsHorizontal[0]);
     grade.uniforms.tGlow.value = this.renderTargetsHorizontal[0].texture;
     rd.setClearColor(this._oldClearColor, this.oldClearAlpha); rd.autoClear = ac;
   };
   composer.addPass(bloom);
   // tone mapping, colour space and the final grade (vignette, gentle S-curve, fine grain against banding) in one pass
   const out = grade = new OutputPass();
-  Object.assign(out.uniforms, { t: { value: 0 }, vig: { value: 0.32 }, sat: { value: 1 }, drops: { value: 0 }, mblur: { value: 0 }, asp: { value: 1 }, look: { value: 0 }, con: { value: 0.12 }, tGlow: { value: null } });
+  Object.assign(out.uniforms, { t: { value: 0 }, vig: { value: 0.32 }, sat: { value: 1 }, drops: { value: 0 }, mblur: { value: 0 }, asp: { value: 1 }, look: { value: 0 }, con: { value: 0.12 }, film: { value: 0 }, tGlow: { value: null } }, SMEAR.uniforms(), GLASS.uniforms());
   const src = out.material.fragmentShader, end = src.lastIndexOf('}');
   out.material.fragmentShader = src.slice(0, end).replace('gl_FragColor = texture2D( tDiffuse, vUv );', `vec2 uv = vUv;
         if (drops > .01) { vec2 g = uv * vec2(asp, 1.) * 11.; vec2 id = floor(g), f = fract(g) - .5; float n = gh0(id), life = fract(t * .02 + n * 7.); vec2 o = (vec2(gh0(id + 3.), gh0(id + 7.)) - .5) * .5; float r = (.1 + .17 * n) * step(n, drops * .75) * smoothstep(0., .08, life) * (1. - life); o.y -= life * life * .22; float m = r > .01 ? 1. - smoothstep(r * .5, r, length((f - o) * vec2(1., .85))) : 0.; uv -= (f - o) * m * .13 * smoothstep(.4, .5, uv.y); }
         gl_FragColor = texture2D( tDiffuse, uv );
         if (mblur > .002) { vec2 q = vUv - vec2(.5, .46); float k = smoothstep(.07, .32, dot(q, q)); if (k > .01) { vec2 s = q * mblur * k; vec3 a = gl_FragColor.rgb; for (int i = 1; i < 5; i++) a += texture2D(tDiffuse, uv - s * float(i)).rgb; gl_FragColor.rgb = a / 5.; } }
-        gl_FragColor.rgb += texture2D( tGlow, vUv ).rgb;`).replace('void main() {', `uniform float t, vig, sat, drops, mblur, asp, look, con; uniform sampler2D tGlow;
+        ${SMEAR.glsl}${GLASS.glsl}gl_FragColor.rgb += texture2D( tGlow, vUv ).rgb;`).replace('void main() {', `uniform float t, vig, sat, drops, mblur, asp, look, con, film; uniform sampler2D tGlow; ${SMEAR.pars}
       float gh0(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
-      float gh(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + t) * 43758.5453); }
+      ${GLASS.pars}      float gh(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + t) * 43758.5453); }
       void main() {`) + `
         vec3 c = clamp(gl_FragColor.rgb, 0.0, 1.0);
         c = mix(c, c*c*(3.0-2.0*c), con);
+        if (film > .01) c = mix(c, c * c / (c + .045) * 1.05, film * .62);      // the foot of the film curve: what is nearly dark goes black
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = max(vec3(0.), mix(vec3(l), c, sat));                              // colour strength of the place
         c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.96), smoothstep(0.15, 0.75, l));   // cool shade, warm sun
         vec2 d = vUv - 0.5; c *= 1.0 - vig * dot(d, d) * 2.2;
         if (look > .5) { float g = dot(c, vec3(.3, .59, .11)); c = look < 1.5 ? c * vec3(1.09, 1.0, .86) + vec3(.02, .008, 0.) : look < 2.5 ? vec3(g * g * (3. - 2. * g)) : look < 3.5 ? mix(vec3(g), c, .72) * vec3(.95, 1.0, 1.04) + vec3(.045, .03, .05) * (1. - g) : mix(vec3(g), c, 1.35); }
-        c += (gh(gl_FragCoord.xy) - 0.5) * 0.018;
+        c += (gh(gl_FragCoord.xy) - 0.5) * (0.018 + 0.014 * film);
         gl_FragColor = vec4(c, 1.0); }`;
   composer.addPass(out);
 }
@@ -709,7 +720,6 @@ function cabinJobs(c) {
     if (quality === 'high') L.push(() => { if (c.on) return; c.active = true; try { mirrorShot(); } finally { mirror(false); c.active = false; } }); }
   return L;
 }
-let headYaw = 0;
 let running = false, camMode = 0, total = 0, best = store.get('sd-best', 0);
 const drift = { active: false, pts: 0, time: 0, cool: 0, near: 0, mult: 1 };
 const nearCD = new Map();
@@ -923,7 +933,7 @@ function skids() {
     tmpV.set(lx, 0.1, front ? car.axF : car.axR).applyMatrix4(car.root.matrixWorld); marks.add(k, tmpV.x, tmpV.z, Math.min(0.85, a), car.tyre * (0.72 + 0.28 * Math.cos(Math.min(1.5, sa))), loc === 'canyon' ? groundH(tmpV.x, tmpV.z) + 0.05 : 0.015);
   }
 }
-let roll = 0, pitch = 0, fov = 62, emitAcc = [0, 0], accF = 0, accL = 0;
+let smY = null, roll = 0, pitch = 0, fov = 62, emitAcc = [0, 0], accF = 0, accL = 0;
 const prevV = [0, 0];
 const lerpAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 function visuals(dt, t) {
@@ -999,6 +1009,7 @@ function visuals(dt, t) {
   const foot = walk.on, inCar = running && camMode === 2 && cockpit && !photo.on && !foot;
   if (cockpit) { cockpit.active = !!inCar; if (inCar) cockpit.update(dt, sim, wheelRange, dashInfo()); }
   if (hudCache.incar !== !!inCar) { hudCache.incar = !!inCar; document.body.classList.toggle('incar', !!inCar); }
+  { const d = atm.dark > 0.7; if (hudCache.dusky !== d) { hudCache.dusky = d; document.body.classList.toggle('dusky', d); } }
   const velAng = Math.atan2(sim.vx, sim.vz);
   const target = sim.speed > 3 && sim.u > 0 ? lerpAng(sim.psi, velAng, 0.55 + 0.13 * (sim.driftAmt || 0)) : sim.psi;      // in a slide it looks along the way the car goes, and the car turns in front of it
   if (running) camYaw = lerpAng(camYaw, target, 1 - Math.exp(-dt * 3.5)); else camYaw += dt * 0.22;
@@ -1018,13 +1029,12 @@ function visuals(dt, t) {
   camPrev.x = sim.x; camPrev.z = sim.z; camPrev.y = camBase; camPrev.ok = true;
   if (running && camera.position.distanceToSquared(tmpV) < 3600) camera.position.lerp(tmpV, 1 - Math.exp(-dt * 7)); else camera.position.copy(tmpV);
   if (inCar) {
-    // driver's eye: fixed in the cabin, the head turns a little into the slide and towards where the car is steering
+    // driver's eye: the head hangs on springs (cine.js), looks into the bend and, in a slide, along the road
     car.root.updateMatrixWorld(true);
-    cockpit.eyeWorld(camera.position, sim);
-    const beta = sim.speed > 3 ? Math.atan2(Math.sin(velAng - sim.psi), Math.cos(velAng - sim.psi)) : 0;
-    headYaw += (Math.max(-0.5, Math.min(0.5, beta * 0.35 + (sim.delta || 0) * 0.25)) - headYaw) * Math.min(1, dt * 4);
-    const fw = tmpV.set(Math.sin(sim.psi + headYaw), 0, Math.cos(sim.psi + headYaw));
-    look.copy(camera.position).addScaledVector(fw, 10); look.y -= 0.85;
+    const beta = sim.speed > 3 && sim.u > 0 ? Math.atan2(Math.sin(velAng - sim.psi), Math.cos(velAng - sim.psi)) : 0;
+    head.step(dt, sim, carY, beta, headK, side.off && loc === 'canyon' ? 1 : 0); cockpit.eyeWorld(camera.position, sim, headK ? head : null);
+    peekStep(dt); const hy = sim.psi + head.yaw + peek.x, fw = tmpV.set(Math.sin(hy), 0, Math.cos(hy));
+    look.copy(camera.position).addScaledVector(fw, 10); look.y -= 0.85 - peek.y * 10 - head.pitch * 10 - Math.tan(tiltP) * -10 * 0.55 * headK;
     camPrev.ok = false;
   }
   if (camMode === 3 && running && !foot) cinema(dt); if (photo.on) photoCam(); else if (foot) { walk.cam(dt, camera, look); camPrev.ok = false; }
@@ -1037,12 +1047,13 @@ function visuals(dt, t) {
   camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake;
   if (!inCar && !photo.on && !foot && !(camMode === 3 && running)) { if (running) look.set(sim.x + Math.sin(sim.psi) * 1.3, 0.85 + carY, sim.z + Math.cos(sim.psi) * 1.3); else look.set(sim.x, 0.55 + carY, sim.z); }
   camera.lookAt(look);
-  if (inCar) camera.rotateZ(-(car.body.rotation.z || 0) * 0.6);      // the cabin rolls with the body
-  fov += ((inCar ? (camera.aspect > 1.4 ? 58 : 68) : 60) + Math.min(inCar ? 4 : 7, sim.speed * 0.14) - fov) * Math.min(1, dt * 3);
+  if (inCar) camera.rotateZ(-(car.body.rotation.z || 0) * 0.6 - head.roll - tiltR * 0.5 * headK);      // the cabin rolls with the body, the head a little against it
+  if (!inCar && head.on) head.reset(); head.on = !!inCar;
+  fov += ((inCar ? (camera.aspect > 1.4 ? (film ? 63 : 58) : film ? 71 : 68) : 60) + Math.min(inCar ? 4 + 3 * headK : 7, sim.speed * 0.14) - fov) * Math.min(1, dt * 3);
   const near = inCar ? 0.04 : 0.1;
   if (camera.near !== near) camera.near = near;
   camera.fov = photo.on ? photo.fov : foot ? (camera.aspect < 1 ? 72 : 58) : camMode === 3 && running ? cine.fov : fov; camera.updateProjectionMatrix();
-  { const sd = mood.dir; if (car && car.spot) { car.spot.userData.k ??= car.spot.intensity; car.spot.intensity = car.spotOn ? car.spot.userData.k * (car.spotK || 1) * (0.12 + 0.88 * Math.min(1, atm.dark * 1.5)) : 0; } aimSun(sd, inCar ? sim.psi : camYaw); }
+  { const sd = mood.dir; if (car && car.spot) { car.spot.userData.k ??= car.spot.intensity; car.spot.intensity = car.spotOn ? car.spot.userData.k * (car.spotK || 1) * iris * (film ? 1 + 0.35 * atm.n : 1) * (1 - 0.55 * atm.white) * (0.12 + 0.88 * Math.min(1, atm.dark * 1.5)) : 0; } aimSun(sd, inCar ? sim.psi : camYaw); }
   sky.position.copy(camera.position);
   // tunnel: daylight drops away, sodium lamps strobe overhead, the engine gets boomy
   let along = 0, tw = 0;
@@ -1060,7 +1071,7 @@ function visuals(dt, t) {
     audio.fb.gain.setTargetAtTime(0.18 + 0.37 * tunF, T, 0.1);
     audio.dly.delayTime.setTargetAtTime(0.03 - 0.01 * tunF + sway, T, 0.4);
   }
-  if (grade) { const g = grade.uniforms; g.t.value = (t * 7.31) % 100; g.asp.value = camera.aspect; g.drops.value = inCar ? Math.min(1, atm.now.rain) : 0; g.mblur.value = running && !photo.on && blurOn && fx.smear && camMode !== 3 ? Math.max(0, Math.min(1, (sim.speed - 17) / 45)) * 0.034 : 0; g.look.value = photo.on ? photo.look : 0; }
+  if (grade) { const g = grade.uniforms; g.t.value = (t * 7.31) % 100; g.asp.value = camera.aspect; g.drops.value = 0; GLASS.set(g, camera, inCar && fx.has('sheen') ? car.body : null, cockpit?.pane, Math.min(1.3, atm.now.rain) * (1 - tunF), atm.now.snow * (1 - tunF), sim.speed, dt, _amb); const sm = running && !photo.on && blurOn && fx.smear, h = camera.position.y - carY; SMEAR.set(g, camera, dt, sim.vx, (carY - (smY ?? carY)) / Math.max(dt, 0.008), sim.vz, h, Math.cos(sim.psi), -Math.sin(sim.psi), inCar && sm ? 1 : 0, film ? 0.021 : 0.014, side.u > 0.5 ? 9 : 7); smY = carY; g.mblur.value = sm && !inCar && camMode !== 3 ? Math.max(0, Math.min(1, (sim.speed - 17) / 45)) * 0.034 : 0; g.look.value = photo.on ? photo.look : 0; }
   around(dt, inCar);
 }
 
@@ -1077,6 +1088,13 @@ let verge = 0;      // on the Nordschleife: how far on the grass (0..1)
 let acc = 0, last = performance.now(), tAll = 0, fpsShow = store.get('sd-fps', false);
 let frozen = false;
 // ------------------------------------------------------------ sky, weather and what stands around, frame by frame
+// a finger (or the mouse) drawn across the picture turns the head; let go and it comes back to the road
+const peek = { x: 0, y: 0, tx: 0, ty: 0, id: null, px: 0, py: 0, t: 0 };
+function peekStep(dt) { if (peek.id === null && (peek.t -= dt) < 0) peek.tx = peek.ty = 0; const k = 1 - Math.exp(-dt * (peek.id === null ? 5 : 16)); peek.x += (peek.tx - peek.x) * k; peek.y += (peek.ty - peek.y) * k; }
+canvas.addEventListener('pointerdown', (e) => { if (!hudCache.incar || peek.id !== null) return; peek.id = e.pointerId; peek.px = e.clientX; peek.py = e.clientY; canvas.setPointerCapture?.(e.pointerId); });
+canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== peek.id) return; const w = Math.min(innerWidth, innerHeight * 2.2); peek.tx = Math.max(-1.5, Math.min(1.35, peek.tx - (e.clientX - peek.px) / w * 3)); peek.ty = Math.max(-0.42, Math.min(0.3, peek.ty - (e.clientY - peek.py) / w * 2)); peek.px = e.clientX; peek.py = e.clientY; });
+for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(n, (e) => { if (e.pointerId === peek.id) { peek.id = null; peek.t = 0.5; } });
+const _dz = { x: 0, y: 0, z: 0, k: 0 }; let iris = 1;      // iris: the eye closes down before a car close ahead in one's own headlights
 let wxT = 0, blurOn = store.get('fd-blur', true), neon = store.get('fd-neon', ''), rainSnd = null, thunderAt = 0;
 let adsOn = store.get('fd-adson', true); showAds(adsOn); const meter = new Meter(store.get(ADKEY, null)); const voice = new Voice(); voice.on = store.get('fd-voice', true); const journey = new Journey((t, c) => { if (running) say(t, c); }, voice); journey.useFuel = store.get('fd-fuel', true); voice.duck = (on) => tuner.duck(on);
 const tuner = new Tuner({ store, say: (t) => { if (running) say(t, 'blue'); else $('rmsg2').textContent = t; }, sound: () => audio, vol: () => (muted ? 0 : volume), on: () => drawRadio() });
@@ -1091,9 +1109,11 @@ function around(dt, inCar) {
   rain.update(dt, camera, atm.now.rain, scene.fog.color, running ? sim.vx : 0, running ? sim.vz : 0);
   const dark = atm.dark, on = Math.max(0, Math.min(1, (dark - 0.3) / 0.35)), wet = atm.wet; lamps.begin(carY);
   { const L = WX.wxL.value, k = car && (lightsOn || high) ? Math.max(0.02, on) * (high ? 1.7 : 1) : 0; if (k) { const f = Math.sin(sim.psi), c = Math.cos(sim.psi); L.set(sim.x + f * 2, carY + 0.75, sim.z + c * 2, k * 1.15); WX.wxD.value.set(f, -tiltP - 0.012, c).normalize(); } else L.w = 0; }
+  const haze = Math.min(1, 0.16 + 0.75 * atm.now.fog + 0.45 * atm.now.snow + 0.3 * atm.now.rain); lamps.haze(haze * (film ? 0.6 + 0.4 * atm.n : 0.5), film ? 1 : 0.4); lamps.near = loc === 'canyon' && on > 0.02 ? spots.step(dt, walk.on ? walk.x : sim.x, walk.on ? walk.z : sim.z) : null; let dazzle = null, gap = 30;
+  if (lamps.near) for (const e of lamps.near) lamps.street(e.x, e.y - 0.12, e.z, on * Math.min(1, (320 - e.d) / 80), haze);
   if (loc === 'canyon') {
     const cam = camera.position;
-    if (on > 0.02) { for (const c of canyon.traffic) if (c.obj && !c.dyn && c.obj.root.visible) { const y = c.obj.root.position.y, sl = canyon.flow ? c.sl : (canyon.yAt(c.s + c.dir * 6) - canyon.yAt(c.s - c.dir * 6)) / 12; lamps.car(c.x, y, c.z, c.psi, c.len, c.wid, sl, cam, on, wet, 1, true, false, canyon.flow ? c.sl : (canyon.yAt(c.s + c.dir * (c.len / 2 + 19)) - canyon.yAt(c.s + c.dir * c.len / 2)) / 19); }
+    if (on > 0.02) { for (const c of canyon.traffic) if (c.obj && !c.dyn && c.obj.root.visible) { const y = c.obj.root.position.y; { const dx = c.x - sim.x, dz = c.z - sim.z, a = dx * Math.sin(sim.psi) + dz * Math.cos(sim.psi) - c.len / 2 - 2; if (a > -1 && a < gap && Math.abs(dx * Math.cos(sim.psi) - dz * Math.sin(sim.psi)) < 1.6 + a * 0.3) gap = Math.max(0, a); } if (inCar) { const dx = sim.x - c.x, dz = sim.z - c.z, D = Math.hypot(dx, dz); if (D < 42 && D > 2) { const f = (Math.sin(c.psi) * dx + Math.cos(c.psi) * dz) / D, k = (f - 0.35) * 1.9 * (1 - D / 42); if (k > 0.02 && k > (dazzle?.k || 0)) { _dz.x = c.x; _dz.y = y; _dz.z = c.z; _dz.k = k; dazzle = _dz; } } } const sl = canyon.flow ? c.sl : (canyon.yAt(c.s + c.dir * 6) - canyon.yAt(c.s - c.dir * 6)) / 12; lamps.car(c.x, y, c.z, c.psi, c.len, c.wid, sl, cam, on, wet, 1, true, false, canyon.flow ? c.sl : (canyon.yAt(c.s + c.dir * (c.len / 2 + 19)) - canyon.yAt(c.s + c.dir * c.len / 2)) / 19); }
       if (canyon.far2) { const M = canyon.far2.mesh.instanceMatrix.array; for (let i = 0; i < canyon.far2.mesh.count; i++) { const e = i * 16; lamps.car(M[e + 12], M[e + 13], M[e + 14], Math.atan2(M[e + 8], M[e + 10]), 4.4, 1.8, 0, cam, on, 0, 1, false); } } }
     if (car && !inCar && (on > 0.02 || wet > 0.3)) lamps.car(sim.x, carY, sim.z, sim.psi, 4.3, 1.75, -tiltP, cam, Math.max(on, 0.2) * (lightsOn || myBrake ? 1 : 0), wet * (0.35 + 0.65 * on), myBrake ? 2 : 0.8, false, true);
     for (const r of remotes.values()) if (r.car.root.visible && (on > 0.02 || r.beam || r.brake) && r.lit) lamps.car(r.x, r.y, r.z, r.psi, 4.3, 1.75, -r.tp, cam, Math.max(on * (r.lights ? 1 : 0.15), r.beam ? 0.9 : 0, r.brake ? 0.25 : 0) * (r.beam ? 1.5 : 1), wet, r.brake ? 2 : 0.8, on > 0.02 && r.lights, false);
@@ -1102,6 +1122,9 @@ function around(dt, inCar) {
     if (x.life) x.life.update(canyon.sAt(canyon.ni), dt, { hour: atm.live ? atm.hour : { day: 13, dusk: 18.6, night: 1 }[atm.time] ?? 13, wind: WX.wxB.value.y, rain: atm.now.rain, dark, fog: atm.now.fog, cloud: atm.now.cloud }, scene.fog.color, lamps);
     if (x.grass) { gLight.sun.copy(sun.color).multiplyScalar(baseLight.sun / Math.PI * 0.85 * (1 - 0.9 * tunF)); gLight.amb.copy(hemi.color).multiplyScalar(baseLight.hemi / Math.PI * 1.1); x.grass.update(walk.on ? walk.x : sim.x, walk.on ? walk.z : sim.z, dt, x.grass.i0 === null ? 60 : 0.8, { wind: WX.wxB.value.y, snow: atm.white }, gLight); }
   }
+  iris += (Math.min(1, ((gap + 2.5) / 19) ** 1.4) - iris) * Math.min(1, dt * 7);
+  lens.f = inCar ? 1 : 0.4;
+  if (inCar && cockpit?.U) { camera.updateMatrixWorld(); cockpit.light(camera, lamps.near || [], on, dazzle); }
   roadside(dt); if (car?.beam) car.beam.step(t0b += dt, fx.beam && car.spotOn && !inCar ? on * Math.min(0.5, 0.035 + 0.42 * atm.now.fog + 0.13 * atm.now.rain + 0.1 * atm.now.snow) * (1 - 0.7 * tunF) * (high ? 1.7 : 1) : 0);
   lamps.end(500 + 500 * (1 - atm.now.fog));
   // spray behind the wheels on a wet road
@@ -1147,7 +1170,7 @@ const two = (v) => String(Math.floor(v)).padStart(2, '0'), DI = { map: (g, w, h)
   canyon.drawMap(g, w, h, { x: sim.x, z: sim.z }, canyon.route ? (canyon.route.city && (canyon.off || canyon.route.urb(canyon.sAt(canyon.ni)) > 0.4) ? 300 : 800) : 300, true); g.save(); g.translate(w / 2, h / 2); g.rotate((canyon.route ? 0 : Math.PI) - sim.psi); g.fillStyle = '#ff4338'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -17); g.lineTo(12, 14); g.lineTo(0, 7); g.lineTo(-12, 14); g.closePath(); g.fill(); g.stroke(); g.restore();
 } };
 function dashInfo() {
-  const n = new Date(), live = loc === 'canyon' && atm.live, h = atm.hour; DI.dark = atm.dark; DI.tunnel = tunF > 0.4; DI.fuel = loc === 'canyon' && canyon.route && journey.useFuel ? journey.j.fuel : 0.78; DI.clock = live ? two(h) + ':' + two(h % 1 * 60) : two(n.getHours()) + ':' + two(n.getMinutes()); DI.out = atm.name?.() || WXNAME[atm.pick] || ''; DI.brake = inp.hand; DI.lights = lightsOn; DI.high = high;
+  const n = new Date(), live = loc === 'canyon' && atm.live, h = atm.hour; DI.dark = atm.dark; DI.cine = film; DI.hands = handsOn; DI.tunnel = tunF > 0.4; DI.fuel = loc === 'canyon' && canyon.route && journey.useFuel ? journey.j.fuel : 0.78; DI.clock = live ? two(h) + ':' + two(h % 1 * 60) : two(n.getHours()) + ':' + two(n.getMinutes()); DI.out = atm.name?.() || WXNAME[atm.pick] || ''; DI.brake = inp.hand; DI.lights = lightsOn; DI.high = high;
   DI.radio = tuner.s.mode === 'live' ? tuner.s.name : tuner.s.mode === 'made' ? 'Night radio' : tuner.s.mode === 'own' ? 'From the phone' : ''; if (loc === 'canyon' && canyon.route?.roam) DI.next = canyon.route.whereName()?.name || ''; else if (loc === 'canyon' && canyon.route?.ring) DI.next = canyon.route.corner(canyon.sAt(canyon.ni)).name + '\n' + (laps.t >= 0 ? lapTime(laps.t) : ''); else if (loc === 'canyon' && canyon.route) { const r = canyon.route, s = Math.max(0, canyon.sAt(canyon.ni)), p = r.places.find((q) => q.s > s + 250 && q.kind !== 'hamlet') || { name: r.to.name, s: r.len }, m = Math.max(0, p.s - s); DI.next = p.name + '\n' + (m < 9950 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; } else DI.next = ''; return DI;
 }
 
@@ -1435,12 +1458,13 @@ function renderSettings() {
   $('qRow').innerHTML = segHTML([['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], qPick);
   $('qwhy').textContent = qPick === 'auto' ? 'Adapts to your device, now ' + QNAME[quality].toLowerCase() : { low: 'Smoothest, no shadows', medium: 'Balanced', high: 'Best picture, most battery' }[qPick];
   $('steerRow').innerHTML = segHTML([['keys', 'Buttons'], ['slide', 'Slide']], steerKind);
-  for (const [id, v] of [['voiceBtn', voice.on], ['fuelBtn', journey.useFuel], ['blurBtn', blurOn], ['adsBtn', adsOn]]) $(id).setAttribute('aria-checked', v); $('adsmsg').textContent = meter.text(); $('adsZero').hidden = !meter.v.t; drawRadio();
+  for (const [id, v] of [['voiceBtn', voice.on], ['fuelBtn', journey.useFuel], ['blurBtn', blurOn], ['handsBtn', handsOn], ['adsBtn', adsOn]]) $(id).setAttribute('aria-checked', v); $('adsmsg').textContent = meter.text(); $('adsZero').hidden = !meter.v.t; drawRadio();
   $('sizeRow').innerHTML = segHTML([[0.85, 'Small'], [1, 'Normal'], [1.18, 'Large']], btnSize);
   $('gearRow').innerHTML = segHTML([[0, 'Auto'], [1, 'Manual']], sim.manual ? 1 : 0);
   $('tcLine').hidden = physMode !== 'real';
   $('tcRow').innerHTML = segHTML([[0, 'Off'], [1, 'Sport'], [2, 'On']], tcLevel);
   $('tcwhy').textContent = ['You manage the throttle in bends', 'Lets the car slide a little, cuts power before it spins', 'Stops wheelspin and spins right away'][tcLevel];
+  $('filmRow').innerHTML = segHTML([[1, 'Film'], [0, 'Clear']], film ? 1 : 0); $('headRow').innerHTML = segHTML([[0, 'Off'], [0.5, 'Light'], [1, 'Full']], headK);
   $('spkRow').innerHTML = segHTML([['phone', isTouch ? 'Phone speaker' : 'Small speaker'], ['big', 'Headphones']], spk);
   $('wheelRow').innerHTML = segHTML([180, 360, 540, 900].map((v) => [v, v + '°']), wheelRange);
   $('vol').value = muted ? 0 : Math.round(volume * 100);
@@ -1532,6 +1556,8 @@ onSeg('steerRow', (v) => { steerKind = v; store.set('sd-steer', v); applyControl
 onSeg('sizeRow', (v) => { btnSize = +v; store.set('sd-bsize', btnSize); applyControls(); renderSettings(); });
 onSeg('gearRow', (v) => { setManual(v === '1'); renderSettings(); });
 onSeg('tcRow', (v) => { setTC(+v); renderSettings(); });
+onSeg('filmRow', (v) => { film = v === '1'; store.set('fd-film', film); document.body.classList.toggle('film', film); applyMood(Math.max(0, mood.c), Math.max(0, mood.v), true); renderSettings(); }); document.body.classList.toggle('film', film);
+onSeg('headRow', (v) => { headK = +v; store.set('fd-head', headK); renderSettings(); });
 onSeg('spkRow', (v) => { setSpk(v); renderSettings(); });
 onSeg('wheelRow', (v) => { wheelRange = +v; store.set('sd-wheel', wheelRange); renderSettings(); });
 $('vol').addEventListener('input', () => { const v = +$('vol').value / 100; muted = v === 0; if (v) { volume = v; store.set('sd-vol', v); } store.set('sd-muted', muted); tuner.level(); if (audio) audio.master.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.05); });
@@ -1640,7 +1666,7 @@ for (const [id, fn] of [['out', getOut], ['fcar', () => getIn()], ['fcam', () =>
 // the buttons one seldom needs lie behind three dots and go back there by themselves
 let moreT = 0; const more = (on) => { $('tools').classList.toggle('open', on); $('moreb').setAttribute('aria-expanded', on); clearTimeout(moreT); if (on) moreT = setTimeout(() => more(false), 6000); }; $('moreb').addEventListener('click', () => more(!$('tools').classList.contains('open'))); for (const k of ['auto', 'radio', 'reset']) $(k).addEventListener('click', () => more(false));
 $('auto').addEventListener('click', () => setAuto(!auto.on)); $('radio').addEventListener('click', () => radioBox($('rbox').hidden)); $('photo2').addEventListener('click', () => setPhoto(true)); $('sos').addEventListener('click', () => journey.help());
-for (const [id, f] of [['voiceBtn', () => { voice.on = !voice.on; store.set('fd-voice', voice.on); if (!voice.on) voice.stop(); }], ['fuelBtn', () => { journey.useFuel = !journey.useFuel; store.set('fd-fuel', journey.useFuel); journey.empty = false; }], ['blurBtn', () => { blurOn = !blurOn; store.set('fd-blur', blurOn); }], ['adsBtn', () => { adsOn = !adsOn; store.set('fd-adson', adsOn); showAds(adsOn); }], ['adsZero', () => { meter.reset(); store.set(ADKEY, meter.v); }]]) $(id).addEventListener('click', () => { f(); renderSettings(); });
+for (const [id, f] of [['voiceBtn', () => { voice.on = !voice.on; store.set('fd-voice', voice.on); if (!voice.on) voice.stop(); }], ['fuelBtn', () => { journey.useFuel = !journey.useFuel; store.set('fd-fuel', journey.useFuel); journey.empty = false; }], ['blurBtn', () => { blurOn = !blurOn; store.set('fd-blur', blurOn); }], ['handsBtn', () => { handsOn = !handsOn; store.set('fd-hands', handsOn); }], ['adsBtn', () => { adsOn = !adsOn; store.set('fd-adson', adsOn); showAds(adsOn); }], ['adsZero', () => { meter.reset(); store.set(ADKEY, meter.v); }]]) $(id).addEventListener('click', () => { f(); renderSettings(); });
 $('neon').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; if (v && !journey.buyNeon(v)) { $('neonwhy').textContent = `This costs ${fmt(NEONTL)} cr and you have ${fmt(journey.j.money)} cr. You earn more by driving.`; return; } neon = v; store.set('fd-neon', v); $('neonwhy').textContent = ''; renderGarage(); });
 $('reset2').addEventListener('click', () => { resetCar(true); resume(); });
 $('restart').addEventListener('click', async () => { if (canyon.route?.roam && loc === 'canyon') { const w = canyon.route; roam.pick = w.start; $('sfrom').value = w.start.name; if (net.room) return online.again(w.start); if (await roam.build()) resume(); return; } if (canyon.route) { canyon.startS = 24; arrived = false; } resetCar(); resume(); });
@@ -1741,4 +1767,4 @@ modsReady.then(() => setCar(carIdx, colorIdx)).then(async () => {
   renderGarage(); openPanel(false, 'drive'); online.invited();
   canyonTraffic();          // the traffic has its own small models; the other garage cars load when the garage is opened
 });
-window.__game = { roam, mapLoad, dirt, fx, meter, trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, warmCabin, get cockpit() { return cockpit; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, crew, online, remotes, get remoteObs() { return remoteObs; }, putBy, pause, resume, showTab, toMenu, renderer, scene, setCar, setLoc, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };
+window.__game = { peek, spots, head, roam, mapLoad, dirt, fx, meter, trip, walk, getOut, getIn, footPhoto, footDo, album, atm, extras, journey, auto, photo, cine, lamps, voice, setClock, setSky, setAuto, setPhoto, tuner, radioBox, warmCabin, get cockpit() { return cockpit; }, cam: (m) => { camMode = m; cine.t = 0; if (cockpit) cockpit.active = m === 2; }, get comp() { return composer; }, gov, get loc() { return loc; }, get running() { return running; }, reset: resetCar, net, crew, online, remotes, get remoteObs() { return remoteObs; }, putBy, pause, resume, showTab, toMenu, renderer, scene, setCar, setLoc, get car() { return car; }, audioMode: () => audio && audio.mode + ' ' + audio.ctx.state, renderOnly: () => render(), camera, sim, inp, held, freeze: (f) => { frozen = f; }, tick: (sec) => { for (let i = 0; i < Math.round(sec * 30); i++) update(1 / 30); render(); }, upd: (n = 1) => { for (let i = 0; i < n; i++) update(1 / 30); }, setQuality: (q) => { quality = qPick = q; gov.stop = true; applyQuality(); }, start: () => $('start').click(), setTod, setPhys, get canyon() { return typeof canyon !== 'undefined' ? canyon : null; } };

@@ -129,3 +129,13 @@ Sunucu yok: her oda oyuncuların kendi telefonlarında yaşar. En çok 8 kişi (
 - Otopilot, gişe, benzinlik, hız kamerası; çok şeritli yolların rota modundaki kalitesi (3. aşama)
 
 Yayına göndermeden önce: `cd yeni && node ../src/stamp.mjs`
+
+## Gece görüntüsü ve kokpit kamerası (`cine.js`)
+
+Görünüm hedefi gece çekilmiş bir film: kabin siyaha yakın, göstergeler arkadan ışıklı, dışarısı akıyor, lambalar mercekte yatay çizgi bırakıyor. Kod ve çizimlerin tümü bu depoya aittir.
+
+- **Baş** (`Head`): her yön için ayrı yay. Frende öne, gazda arkaya, virajda dışa; tümsekte düşey. Viraja ve kayarken yola bakar. Ayar: *Head movement* (`fd-head` 0 / 0.5 / 1).
+- **Akan dünya** (`SMEAR`): derinlik okunmaz. Kabin ve kendi kaportamız resmin alfa kanalına 0 yazar (`CABIN` tanımı ya da kesme düzlemi olan malzeme), son geçiş bu pikselleri bulanıklaştırmaz. Uzaklık düz yol + iki yanda dik düzlem varsayımıyla hesaplanır. Yalnız *High*.
+- **Cam** (`GLASS`): damla, kar ve silecekler son geçişte ön cam ve yan cam düzlemine çizilir; her nokta en son ne zaman silindiğini silecek açısından bilir.
+- **Mercek çizgisi** (`Streak`), **lamba yerleri** (`LampSpots`: birleşik ağlardan `lampHead` malzemesiyle geri okunur), **kabine giren lamba ve far ışığı** (`CABIN`, gölge haritası yok: ışının tavan hizasını nerede kestiğine bakılır), **kar taneleri** (`Flakes`).
+- Ayar *Picture* (`fd-film`): Film / Clear. *Driver's hands* (`fd-hands`). Kokpitte resim üzerinde parmak kaydırmak başı çevirir.
