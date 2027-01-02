@@ -1,0 +1,15 @@
+# A phone's graphics chip, in one respect: whole numbers that are not declared highp have 16 bits. Every fragment shader in which that matters is listed, and is run that way.
+import sys,json; a=sys.argv[1:]; sys.argv=sys.argv[:1]; sys.path.insert(0,'/home/claude/test')
+from h import *; import h, cv2
+if os.environ.get('REPO'): h.REPO=os.environ['REPO']
+PORT=int(os.environ.get('PORT','8123')); h.serve(PORT); out=a[0] if a else 'rv/mob.jpg'; car=int(a[1]) if len(a)>1 else 6
+INJ=r'''
+;(()=>{ const P=WebGL2RenderingContext.prototype,o=P.shaderSource,ty=P.createShader,K=new WeakMap(); window.MOB=new Map(); window.LOWF=new Map(); P.createShader=function(t){ const s=ty.call(this,t); K.set(s,t); return s; };
+P.shaderSource=function(sh,s){ if(K.get(sh)===this.FRAGMENT_SHADER){ const name=(s.match(/#define SHADER_NAME (\S+)/)||[])[1]||s.slice(0,60).replace(/\s+/g,' '); if(!/precision\s+highp\s+float/.test(s)) LOWF.set(name,1);
+  if(!/precision\s+highp\s+int/.test(s)){ let n=0; const big=(v)=>v>65535; s=s.replace(/(highp\s+(?:u?int|[ui]vec[234])[^;]*;)|(0x[0-9a-fA-F]+|\b\d{5,}(?![\d.]))(u?)/g,(m,hp,v,u)=>{ if(hp) return hp; const x=Number(v); if(!big(x)||!u) return m; n++; return (x&0xffff)+'u'; }); if(n) MOB.set(name,(MOB.get(name)||0)+n); } } return o.call(this,sh,s); }; })();
+'''
+init=INJ+"try{ for(const [k,v] of Object.entries(%s)) localStorage.setItem(k, JSON.stringify(v)); }catch(e){}"%json.dumps({'sd-car':car,'fd-time':'night','fd-weather':'kar','sd-quality4':os.environ.get('Q','high'),'sd-fps':True})
+with sync_playwright() as pw:
+    b,p=boot(pw,900,416,True,url='http://127.0.0.1:%d/yeni/'%PORT,init=init); p.wait_for_timeout(3000); p.screenshot(path='rv/_m.png'); p.evaluate("()=>{__game.start(); __game.cam(2)}"); p.wait_for_timeout(int(os.environ.get('WAIT','6000'))); p.screenshot(path='rv/_n.png')
+    print('cut to 16 bits:',p.evaluate("()=>[...MOB]"),'no highp float:',p.evaluate("()=>[...LOWF.keys()]"),'| fps line:',p.evaluate("()=>document.querySelector('#fps').textContent")); print([l[:300] for l in p.logs if 'rror' in l and 'Failed to load' not in l][:6]); b.close()
+A=cv2.imread('rv/_m.png');B=cv2.imread('rv/_n.png'); R=B[150:330,250:600]; print('menu',round(float(A[120:280,600:].mean()),2),'drive',round(float(R.mean()),2),'brightest',int(R.max()),'grain',round(float(R.std()),2)); cv2.imwrite(out,np.vstack([A,B]))

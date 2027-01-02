@@ -97,7 +97,8 @@ export const BOUNCE = new Float32Array(3);      // what sunlit ground and the ho
 export const HAZEFN = `uniform vec4 fogSun; uniform vec3 fogGlow;
 vec3 hazeGlow(vec3 d){ float s = max(dot(d, fogSun.xyz), 0.); s *= s; s *= s; return fogGlow * s * (.35 + .65 * s * s); }
 `;
-export const SOUND = 'vec4 sound(sampler2D s, vec2 u){ vec4 c = texture2D(s, u); uvec3 b = floatBitsToUint(c.rgb) & 0x7f800000u; return b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u ? vec4(0., 0., 0., 1.) : c; }\n';
+// (highp is not for show: without it a phone keeps 16 bits of a whole number, the mask becomes nought, and every pixel counts as broken: a black screen)
+export const SOUND = 'vec4 sound(sampler2D s, vec2 u){ highp vec4 c = texture2D(s, u); highp uint i = 0x7f800000u; highp uvec3 b = floatBitsToUint(c.rgb) & i; return b.x == i || b.y == i || b.z == i ? vec4(0., 0., 0., 1.) : c; }\n';
 export const HAZEU = { fogSun: { value: FOGSUN }, fogGlow: { value: FOGGLOW } };
 { const C = THREE.ShaderChunk;
   C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogW;\n#endif'; C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogW = mvPosition.xyz * mat3( viewMatrix );\n#endif';
@@ -107,7 +108,7 @@ export const HAZEU = { fogSun: { value: FOGSUN }, fogGlow: { value: FOGGLOW } };
   // A pixel that is not a number (a root or a power of something a hair below nothing; PCs are strict about it, most phones are not) spreads in the glow
   // over the whole picture and blacks it out for a moment. None gets out of a material, and the two passes behind it let none in (sound, below).
   // It is told by its bits: compilers are free to leave out a comparison of a number with itself.
-  C.opaque_fragment = C.opaque_fragment + '\n if ( any( equal( floatBitsToUint( gl_FragColor.rgb ) & 0x7f800000u, uvec3( 0x7f800000u ) ) ) ) gl_FragColor.rgb = vec3( 0. ); gl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 8000. ) );\n';
+  C.opaque_fragment = C.opaque_fragment + '\n { highp uint i_ = 0x7f800000u; highp vec3 f_ = gl_FragColor.rgb; highp uvec3 b_ = floatBitsToUint( f_ ) & i_; if ( b_.x == i_ || b_.y == i_ || b_.z == i_ ) gl_FragColor.rgb = vec3( 0. ); } gl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 8000. ) );\n';
   // the light probe (real.js, SkyLight) only ever holds two bands
   const A = 'vec3 shGetIrradianceAt( in vec3 normal, in vec3 shCoefficients[ 9 ] ) {', P = C.lights_pars_begin, a = P.indexOf(A), b = P.indexOf('}', a);
   if (a >= 0) C.lights_pars_begin = P.slice(0, a) + A + ' return max( vec3( 0. ), shCoefficients[ 0 ] * 0.886227 + ( shCoefficients[ 1 ] * normal.y + shCoefficients[ 2 ] * normal.z + shCoefficients[ 3 ] * normal.x ) * 1.023328 ); ' + P.slice(b); }

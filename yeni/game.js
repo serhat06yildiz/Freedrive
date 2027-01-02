@@ -362,7 +362,7 @@ function setupComposer() {
         if (look > .5) { float g = dot(c, vec3(.3, .59, .11)); c = look < 1.5 ? c * vec3(1.09, 1.0, .86) + vec3(.02, .008, 0.) : look < 2.5 ? vec3(g * g * (3. - 2. * g)) : look < 3.5 ? mix(vec3(g), c, .72) * vec3(.95, 1.0, 1.04) + vec3(.045, .03, .05) * (1. - g) : mix(vec3(g), c, 1.35); }
         c += (gh(gl_FragCoord.xy) - 0.5) * (0.018 + 0.014 * film);
         gl_FragColor = vec4(c, 1.0); }`;
-  { const f = out.material.fragmentShader, k = f.indexOf('uniform float t, vig'); out.material.fragmentShader = 'out highp vec4 fragOut;\n' + (f.slice(0, k) + SOUND + f.slice(k).replace(/texture2D\(\s*(tDiffuse|tGlow)/g, 'sound($1')).replace(/\bvarying\b/g, 'in').replace(/\btexture2D\b/g, 'texture').replace(/\bgl_FragColor\b/g, 'fragOut');
+  { const f = out.material.fragmentShader, k = f.indexOf('uniform float t, vig'); out.material.fragmentShader = 'precision highp float; precision highp int; precision highp sampler2D;\nout highp vec4 fragOut;\n' + (f.slice(0, k) + SOUND + f.slice(k).replace(/texture2D\(\s*(tDiffuse|tGlow)/g, 'sound($1')).replace(/\bvarying\b/g, 'in').replace(/\btexture2D\b/g, 'texture').replace(/\bgl_FragColor\b/g, 'fragOut');
     // (this pass is written in the old shader language, which cannot look at the bits of a number)
     out.material.vertexShader = out.material.vertexShader.replace(/\battribute\b/g, 'in').replace(/\bvarying\b/g, 'out'); out.material.glslVersion = THREE.GLSL3; }
   composer.addPass(out);
