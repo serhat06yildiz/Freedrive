@@ -12,27 +12,29 @@ export const CUSTOM = {};
 // rear-glass base, roof height, cabin half width. The shapes themselves come from the model files (car3/cars.py).
 export const CARS = [
   {
-    id: 'sahin', name: 'Havoc RS', engine: '2.5 straight-six, turbo', hp: 330, kg: 1250, color: 0xc8121c,
-    plate: '34 RS 25',
-    body: { stations: [[-2.145, 0.8, 0.3, 0.86, 0.905], [-1.27, 0.82, 0.21, 0.875, 0.935], [0, 0.822, 0.19, 0.9, 0.93], [1.18, 0.815, 0.2, 0.85, 0.9], [2.085, 0.795, 0.26, 0.78, 0.81]] },
-    glass: { ws0: 0.94, ws1: 0.30, rf1: -0.94, rb: -1.39, roof: 1.385, gw: 0.77 },
+    // R34 GT-R: 1540 kg, 55/45, wheelbase 2.665 m; the 2.6 twin-turbo really gave some 330 hp; Getrag's six gears with 3.545 behind them;
+    // four-wheel drive that pulls with the rear wheels alone until they slip
+    metal: 0.3, id: 'sahin', glb: true, name: 'Midnight R34', engine: '2.6 straight-six, twin-turbo', hp: 330, kg: 1540, color: 0x123f9c,
+    plate: '34 GTR 34', awd: true,
+    body: { stations: [[-2.35, 0.808, 0.29, 0.91, 0.99], [-1.322, 0.883, 0.2, 0.91, 1.0], [0, 0.878, 0.2, 0.902, 0.95], [1.322, 0.878, 0.2, 0.84, 0.92], [2.25, 0.768, 0.22, 0.7, 0.76]] },
+    glass: { ws0: 0.894, ws1: 0.236, rf1: -0.979, rb: -1.621, roof: 1.335, gw: 0.735 },
     accent: '#f2f2f2',
-    wheels: { f: 1.18, r: -1.27, R: 0.31, track: 0.713, tw: 0.725, w: 0.215, rimColor: 0xc9a050 },
-    exhaust: [[-0.475, 0.255, -2.2]],
-    phys: { lim: { type: 'fuel', hyst: 250, Ie: 0.21, vd: 2.5, soft: 0, ncyl: 6 }, m: 1250, a: 1.12, b: 1.37, Iz: 1880, mu: 1.04, R: 0.31, gears: [3.3, 2.15, 1.55, 1.18, 0.95], final: 3.9, rpmIdle: 950, rpmLimit: 7600, maxSteer: 0.63, hcg: 0.54, dr: { a: 1.18, b: 1.27, Iz: 1750, mu: 0.04, maxSteer: 0.62 }, ch: { rollF: 0.57, wF: 205, wR: 215, saF: 0.15, saR: 0.165, w: 9.5, lsdR: 0.4, pre: 80, coast: 0.6 },
-      torque: [[1000, 200], [2000, 260], [3000, 340], [4500, 425], [5500, 436], [6500, 400], [7600, 350]], turbo: { spool: 3000, tau: 0.35, base: 0.62 } },
-    sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 2.5, cr: 9.5, heat: 15, boost: 0.8, cam: { ex: [136, 374], in: [346, 584], ae: 5.4, ai: 6.6 }, run: [0.3, 0.24, 0.28, 0.27, 0.23, 0.31], runD: 41, coll: [0.18, 0.21], collD: 50, turbine: 9, turbLP: 0.42,
-      pipe: [[1.7, 76, 0.7, 0.03], [0.45, 112, 0.4, 0.14], [1.2, 72, 0.7, 0.03], [0.5, 126, 0.38, 0.18], [0.35, 72, 0.8, 0.01]], irun: [0.38, 0.36, 0.35, 0.35, 0.36, 0.38], irunD: 44, plen: 4, throttle: 66, tract: [2.2, 66], mix: { ex: 22, in: 0.35, bl: 0.5, tick: 0.4, bright: 1, body: [165, 1.0, 4], air: [300, 1.2, 4] } },
-      drive: 1.5, turbo: 1.0, whistle: [2300, 0.3], bov: 1.0, flutter: 0.6, gain: 1.0, popRate: 1.0 },
+    wheels: { f: 1.322, r: -1.322, R: 0.324, track: 0.755, tw: 0.755, w: 0.245, rimColor: 0x6d7076 },
+    exhaust: [[0.49, 0.27, -2.3]],
+    phys: { lim: { type: 'fuel', hyst: 250, Ie: 0.21, vd: 2.6, soft: 0, ncyl: 6 }, m: 1540, a: 1.2, b: 1.465, Iz: 2550, mu: 1.1, R: 0.326, gears: [3.827, 2.36, 1.685, 1.312, 1.0, 0.793], final: 3.545, rpmIdle: 950, rpmLimit: 8000, maxSteer: 0.62, hcg: 0.49, dr: { a: 1.27, b: 1.395, Iz: 2250, mu: 0, maxSteer: 0.62 }, ch: { rollF: 0.53, wF: 245, wR: 245, saF: 0.126, saR: 0.132, w: 11.8, split: 0.86, lsdF: 0.05, lsdR: 0.5, pre: 45, coast: 0.6 }, awd: true,
+      torque: [[1000, 190], [2000, 262], [3000, 340], [4000, 388], [4400, 398], [5600, 390], [6800, 348], [7600, 300], [8000, 268]], turbo: { spool: 3300, tau: 0.38, base: 0.58 } },
+    sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 2.6, cr: 8.5, heat: 15, boost: 0.85, cam: { ex: [134, 376], in: [344, 586], ae: 5.6, ai: 6.8 }, run: [0.3, 0.24, 0.28, 0.27, 0.23, 0.31], runD: 42, coll: [0.18, 0.21], collD: 52, turbine: 9.5, turbLP: 0.42,
+      pipe: [[1.8, 80, 0.68, 0.03], [0.5, 120, 0.38, 0.15], [1.3, 76, 0.68, 0.03], [0.55, 134, 0.36, 0.18], [0.35, 76, 0.8, 0.01]], irun: [0.36, 0.35, 0.34, 0.34, 0.35, 0.36], irunD: 45, plen: 4.4, throttle: 70, tract: [2.3, 68], mix: { ex: 21, in: 0.5, bl: 0.5, tick: 0.4, bright: 1.02, body: [152, 1.0, 4], air: [300, 1.2, 4] } },
+      drive: 1.5, turbo: 1.15, whistle: [2200, 0.3], bov: 1.1, flutter: 0.8, gain: 1.0, popRate: 0.9 },
   },
   {
-    metal: 0.45, id: 'kuzgun', name: 'Raven GT', engine: '3.0 straight-six, twin-turbo', hp: 420, kg: 1510, color: 0x1d4fa8,
+    metal: 0.45, id: 'kuzgun', glb: true, name: 'Raven GT', engine: '3.0 straight-six, twin-turbo', hp: 420, kg: 1510, color: 0xa80c14,
     plate: '34 GT 2030',
-    body: { stations: [[-2.265, 0.76, 0.28, 0.86, 0.945], [-1.22, 0.875, 0.155, 0.875, 0.94], [0, 0.845, 0.145, 0.87, 0.92], [1.33, 0.875, 0.145, 0.81, 0.845], [2.265, 0.71, 0.175, 0.51, 0.555]] },
-    glass: { ws0: 1.02, ws1: 0.12, rf1: -0.80, rb: -1.95, roof: 1.265, gw: 0.75 },
+    body: { stations: [[-2.26, 0.749, 0.3, 0.885, 0.95], [-1.235, 0.899, 0.2, 0.885, 0.96], [0, 0.875, 0.2, 0.885, 0.9], [1.3, 0.9, 0.2, 0.8, 0.88], [2.26, 0.736, 0.19, 0.6, 0.66]] },
+    glass: { ws0: 0.77, ws1: 0.04, rf1: -0.91, rb: -1.78, roof: 1.262, gw: 0.735 },
     accent: '#f2c200',
-    wheels: { f: 1.33, r: -1.22, R: 0.335, track: 0.755, tw: 0.775, w: 0.262, rimColor: 0xd9dde2 },
-    exhaust: [[-0.375, 0.305, -2.25], [0.375, 0.305, -2.25]],
+    wheels: { f: 1.3, r: -1.235, R: 0.335, track: 0.755, tw: 0.755, w: 0.25, rimColor: 0x8f9296 },
+    exhaust: [[0.6, 0.29, -2.24]],
     phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.23, vd: 3.0, soft: 0, ncyl: 6 }, m: 1510, a: 1.2, b: 1.35, Iz: 2400, mu: 1.12, R: 0.335, gears: [3.83, 2.36, 1.69, 1.31, 1.0, 0.79], final: 3.27, rpmIdle: 800, rpmLimit: 7000, maxSteer: 0.62, hcg: 0.49, dr: { a: 1.3, b: 1.25, Iz: 2300, mu: 0, maxSteer: 0.6 }, ch: { rollF: 0.54, wF: 235, wR: 255, saF: 0.128, saR: 0.133, w: 11.5, lsdR: 0.45, pre: 20, coast: 0.6 },
       torque: [[1000, 230], [2000, 300], [3000, 400], [4000, 560], [5000, 585], [6000, 545], [7000, 470]], turbo: { spool: 3600, tau: 0.6, base: 0.5 } },
     sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 3, cr: 8.5, heat: 15, boost: 0.9, cam: { ex: [138, 372], in: [348, 582], ae: 5.8, ai: 7 }, run: [0.34, 0.27, 0.31, 0.3, 0.26, 0.33], runD: 44, coll: [0.22, 0.24], collD: 54, turbine: 11, turbLP: 0.36,
@@ -40,13 +42,13 @@ export const CARS = [
       drive: 1.3, turbo: 1.7, whistle: [1850, 0.24], bov: 1.35, flutter: 0.85, gain: 1.15, popRate: 0.7 },
   },
   {
-    id: 'ruzgar', name: 'Buzzsaw R2', engine: '1.3 twin-rotor Wankel, twin-turbo', hp: 300, kg: 1290, color: 0xe8b510,
+    id: 'ruzgar', glb: true, pop: [0.715, 1.52, -0.74, true], name: 'Buzzsaw R2', engine: '1.3 twin-rotor Wankel, twin-turbo', hp: 300, kg: 1290, color: 0xe8b510,
     plate: '34 BZ 213',
-    body: { stations: [[-2.135, 0.72, 0.28, 0.775, 0.845], [-1.23, 0.845, 0.155, 0.795, 0.86], [0, 0.81, 0.14, 0.79, 0.835], [1.2, 0.853, 0.14, 0.75, 0.76], [2.135, 0.655, 0.17, 0.42, 0.465]] },
-    glass: { ws0: 0.80, ws1: 0.0, rf1: -0.66, rb: -1.70, roof: 1.172, gw: 0.72 },
+    body: { stations: [[-2.2, 0.72, 0.33, 0.83, 0.9], [-1.2175, 0.895, 0.2, 0.83, 0.93], [0, 0.869, 0.2, 0.828, 0.87], [1.2175, 0.882, 0.2, 0.74, 0.79], [2.06, 0.567, 0.23, 0.5, 0.55]] },
+    glass: { ws0: 0.7, ws1: -0.027, rf1: -0.907, rb: -1.7, roof: 1.232, gw: 0.71 },
     accent: '#e3242b',
-    wheels: { f: 1.2, r: -1.23, R: 0.32, track: 0.732, tw: 0.745, w: 0.242, rimColor: 0xb8bcc2 },
-    exhaust: [[0, 0.3, -2.14]],
+    wheels: { f: 1.2175, r: -1.2175, R: 0.327, track: 0.745, tw: 0.745, w: 0.235, rimColor: 0xe6e6e4 },
+    exhaust: [[-0.516, 0.3, -2.15]],
     phys: { lim: { type: 'fuel', hyst: 300, Ie: 0.15, vd: 2.6, soft: 0, ncyl: 2 }, m: 1290, a: 1.24, b: 1.19, Iz: 1760, mu: 1.12, R: 0.32, gears: [3.48, 2.02, 1.39, 1.0, 0.72], final: 4.1, rpmIdle: 1000, rpmLimit: 8500, maxSteer: 0.63, hcg: 0.45, dr: { a: 1.17, b: 1.26, Iz: 1650, mu: -0.02, maxSteer: 0.65 }, ch: { rollF: 0.51, wF: 225, wR: 225, saF: 0.118, saR: 0.123, w: 13, lsdR: 0.45, pre: 20, coast: 1 },
       torque: [[1000, 150], [2500, 220], [4000, 300], [5000, 330], [6500, 325], [8000, 295], [8500, 275]], turbo: { spool: 3200, tau: 0.4, base: 0.6 } },
     sound: { eng: { rot: true, cyc: 1080, fire: [0, 360, 720, 180, 540, 900], eOf: [0, 0, 0, 1, 1, 1], bank: [0, 0], disp: 3.92, cr: 9, heat: 13.5, boost: 0.7, sharp: 2.4, cov: 0.07, skip: 0.35, rough: 0.5, cam: { ex: [196, 586], in: [574, 862], ae: 8, ai: 8.5 }, run: [0.3, 0.34], runD: 50, coll: [0.2], collD: 62, turbine: 11, turbLP: 0.5,
@@ -54,29 +56,29 @@ export const CARS = [
       drive: 2.2, turbo: 1.0, whistle: [2600, 0.27], bov: 1.0, flutter: 0.25, gain: 0.85, popRate: 1.5 },
   },
   {
-    metal: 0.55, id: 'kartal', name: 'Outlaw GTS', engine: '3.2 straight-six, naturally aspirated', hp: 321, kg: 1460, color: 0x2b3a33,
+    metal: 0.55, id: 'kartal', glb: true, name: 'Outlaw GTS', engine: '3.2 straight-six, naturally aspirated', hp: 321, kg: 1460, color: 0x3c2f74,
     plate: '34 GTS 32',
-    body: { stations: [[-2.215, 0.79, 0.27, 0.875, 0.93], [-1.34, 0.842, 0.175, 0.905, 0.98], [0, 0.84, 0.155, 0.925, 0.955], [1.37, 0.836, 0.155, 0.82, 0.885], [2.215, 0.785, 0.18, 0.69, 0.72]] },
-    glass: { ws0: 1.08, ws1: 0.22, rf1: -0.88, rb: -1.54, roof: 1.367, gw: 0.76 },
+    body: { stations: [[-2.3, 0.744, 0.27, 0.86, 0.96], [-1.338, 0.858, 0.2, 0.86, 0.96], [0, 0.87, 0.17, 0.847, 0.89], [1.338, 0.854, 0.2, 0.76, 0.83], [2.12, 0.669, 0.15, 0.6, 0.64]] },
+    glass: { ws0: 0.866, ws1: 0.095, rf1: -1.19, rb: -1.807, roof: 1.295, gw: 0.712 },
     accent: '#4aa8ff',
-    wheels: { f: 1.37, r: -1.34, R: 0.32, track: 0.728, tw: 0.735, w: 0.238, rimColor: 0xc4c7cc }, caliper: 0x34373c,
-    exhaust: [[0.5, 0.262, -2.25], [0.4, 0.262, -2.25]],
-    phys: { lim: { type: 'fuel', hyst: 150, Ie: 0.2, vd: 3.0, soft: 150, ncyl: 6 }, m: 1460, a: 1.36, b: 1.34, Iz: 2600, mu: 1.08, R: 0.32, gears: [4.2, 2.49, 1.66, 1.24, 1.0], final: 3.15, rpmIdle: 850, rpmLimit: 7400, maxSteer: 0.62, hcg: 0.49, dr: { a: 1.33, b: 1.38, Iz: 2250, mu: 0.02, maxSteer: 0.6 }, ch: { rollF: 0.52, wF: 225, wR: 245, saF: 0.13, saR: 0.138, w: 11.5, lsdR: 0.25, pre: 70, coast: 0.6 },
+    wheels: { f: 1.338, r: -1.338, R: 0.322, track: 0.735, tw: 0.735, w: 0.235, rimColor: 0xd9dadb }, caliper: 0x34373c,
+    exhaust: [[0.49, 0.305, -2.22]],
+    phys: { lim: { type: 'fuel', hyst: 150, Ie: 0.2, vd: 3.0, soft: 150, ncyl: 6 }, m: 1460, a: 1.36, b: 1.34, Iz: 2600, mu: 1.08, R: 0.32, gears: [4.23, 2.51, 1.67, 1.23, 1.0, 0.83], final: 3.23, rpmIdle: 850, rpmLimit: 7400, maxSteer: 0.62, hcg: 0.49, dr: { a: 1.33, b: 1.38, Iz: 2250, mu: 0.02, maxSteer: 0.6 }, ch: { rollF: 0.52, wF: 225, wR: 245, saF: 0.13, saR: 0.138, w: 11.5, lsdR: 0.25, pre: 70, coast: 0.6 },
       torque: [[1000, 230], [2500, 290], [3250, 330], [4500, 355], [5500, 350], [6500, 335], [7400, 305]], turbo: null },
     sound: { eng: { fire: [0, 480, 240, 600, 120, 360], bank: [0, 0, 0, 1, 1, 1], disp: 3.2, cr: 11.3, uneven: 0.08, heat: 15, cam: { ex: [120, 384], in: [336, 598], ae: 7, ai: 8.6 }, run: [0.43, 0.47, 0.42, 0.42, 0.46, 0.44], runD: 45, coll: [0.6, 0.63], collD: 52,
       pipe: [[1.3, 78, 0.75, 0.03], [0.5, 118, 0.42, 0.12], [1.3, 74, 0.7, 0.03], [0.55, 135, 0.36, 0.17], [0.3, 78, 0.8, 0.01]], irun: [0.33, 0.33, 0.33, 0.33, 0.33, 0.33], irunD: 50, plen: 6, throttle: 84, tract: [0.7, 90], mix: { ex: 14, in: 2.2, bl: 0.5, tick: 0.4, bright: 1.05, body: [190, 1.0, 3], air: [380, 1.1, 5] } },
       drive: 1.65, turbo: 0, whistle: [2000, 0], bov: 0, flutter: 0, gain: 1.05, popRate: 0.45 },
   },
   {
-    id: 'atmaca', name: 'Jolt Type K', engine: '2.0 four-cylinder, naturally aspirated, two-stage cams', hp: 215, kg: 1190, color: 0xe9e9e6,
+    id: 'atmaca', glb: true, cabin: true, name: 'Jolt Type K', engine: '2.0 four-cylinder, naturally aspirated, two-stage cams', hp: 215, kg: 1110, color: 0xe9e9e6,
     plate: '34 K 2020', fwd: true,
-    body: { stations: [[-1.84, 0.785, 0.27, 0.93, 1.0], [-1.27, 0.845, 0.185, 0.93, 1.0], [0, 0.844, 0.16, 0.94, 0.985], [1.3, 0.836, 0.158, 0.8, 0.92], [2.135, 0.75, 0.185, 0.62, 0.665]] },
-    glass: { ws0: 1.26, ws1: 0.17, rf1: -1.46, rb: -1.76, roof: 1.415, gw: 0.765 },
+    body: { stations: [[-1.98, 0.75, 0.3, 0.86, 0.95], [-1.315, 0.898, 0.2, 0.86, 0.97], [0, 0.858, 0.17, 0.849, 0.9], [1.319, 0.855, 0.2, 0.76, 0.85], [2.18, 0.72, 0.17, 0.62, 0.66]] },
+    glass: { ws0: 0.921, ws1: 0.218, rf1: -1.246, rb: -1.844, roof: 1.355, gw: 0.75 },
     accent: '#d4202a',
-    wheels: { f: 1.3, r: -1.27, R: 0.31, track: 0.738, tw: 0.74, w: 0.22, rimColor: 0xd8d8d8 },
-    exhaust: [[-0.42, 0.285, -1.88]],
+    wheels: { f: 1.319, r: -1.315, R: 0.308, track: 0.738, tw: 0.738, w: 0.205, rimColor: 0xf1f1ee },
+    exhaust: [[-0.39, 0.247, -1.99]],
     // front-drive: 61% of the weight on the nose, six close ratios, revs to 8600 with the cam change at 5500
-    phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.12, vd: 2.0, soft: 0, ncyl: 4 }, m: 1190, a: 0.99, b: 1.58, Iz: 1840, mu: 1.0, R: 0.31, gears: [3.27, 2.13, 1.52, 1.15, 0.92, 0.74], final: 4.76, rpmIdle: 900, rpmLimit: 8600, maxSteer: 0.6, hcg: 0.52, dr: { a: 1, b: 1.57, Iz: 1500, mu: 0.1, maxSteer: 0.62 }, ch: { rollF: 0.3, wF: 205, wR: 205, saF: 0.13, saR: 0.165, w: 12, lsdF: 0.05, pre: 25, coast: 0.6 }, fwd: true,
+    phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.12, vd: 2.0, soft: 0, ncyl: 4 }, m: 1110, a: 1.01, b: 1.61, Iz: 1840, mu: 1.0, R: 0.31, gears: [3.27, 2.13, 1.52, 1.15, 0.92, 0.74], final: 4.76, rpmIdle: 900, rpmLimit: 8600, maxSteer: 0.6, hcg: 0.52, dr: { a: 1, b: 1.57, Iz: 1500, mu: 0.1, maxSteer: 0.62 }, ch: { rollF: 0.3, wF: 205, wR: 205, saF: 0.13, saR: 0.165, w: 12, lsdF: 0.05, pre: 25, coast: 0.6 }, fwd: true,
       torque: [[1000, 128], [3000, 162], [4800, 170], [5400, 167], [5600, 196], [7000, 207], [8000, 200], [8600, 187]], turbo: null },
     // two-litre with a 4-2-1 manifold, short-runner intake and an open cone filter
     sound: { eng: { fire: [0, 540, 180, 360], bank: [0, 1, 1, 0], disp: 2, cr: 11.5, turb: 0.06, heat: 15, cam: { ex: [150, 366], in: [350, 572], ae: 5.6, ai: 7 }, cam1: { ex: [118, 390], in: [332, 604], ae: 8.6, ai: 11 }, run: [0.36, 0.38, 0.37, 0.35], runD: 45, coll: [0.5, 0.52], collD: 51,
@@ -105,7 +107,7 @@ export const CARS = [
   // the T50 gearbox with its own ratios, 4.30 behind it and the rolling radius of the 185/60 R14 it left the factory on (phys.R; the wheels one sees are larger);
   // the engine is the 20-valve 4A-GE that so many of them were given later: four throttles, 165 hp at 7800
   {
-    id: 'ae86', glb: true, name: 'Touge 86', engine: '1.6 four-cylinder, 20 valves, naturally aspirated', hp: 165, kg: 950, color: 0xe9e9e6,
+    id: 'ae86', glb: true, cabin: true, name: 'Touge 86', engine: '1.6 four-cylinder, 20 valves, naturally aspirated', hp: 165, kg: 950, color: 0xe9e9e6,
     plate: '34 AE 086',
     body: { stations: [[-2.05, 0.76, 0.28, 0.86, 0.93], [-1.164, 0.82, 0.2, 0.87, 0.94], [0, 0.82, 0.2, 0.86, 0.89], [1.225, 0.82, 0.2, 0.8, 0.84], [2.06, 0.76, 0.25, 0.66, 0.7]] },
     glass: { ws0: 0.765, ws1: 0.165, rf1: -0.85, rb: -1.77, roof: 1.235, gw: 0.69 },
@@ -118,6 +120,15 @@ export const CARS = [
       pipe: [[1.5, 54, 0.8, 0.04], [0.4, 84, 0.46, 0.12], [0.9, 54, 0.75, 0.03], [0.45, 104, 0.4, 0.14], [0.3, 60, 0.85, 0.01]], irun: [0.22, 0.22, 0.22, 0.22], irunD: 45, plen: 2.2, throttle: 80, tract: [0.5, 90], mix: { ex: 9.5, in: 2.6, bl: 0.6, tick: 0.55, bright: 1.15, body: [300, 1.0, 3], air: [620, 1.1, 5] } },
       drive: 2.1, turbo: 0, whistle: [2000, 0], bov: 0, flutter: 0, gain: 1.0, popRate: 0.7 },
   },
+];
+// The bodies these cars had before the real models came are still about, in the traffic (models/<id>_lod.json, _far.json): what one needs to put them on the road
+export const ROADCARS = [
+  { id: 'sahin', wheels: { f: 1.18, r: -1.27, R: 0.31, track: 0.713, tw: 0.725, w: 0.215, rimColor: 0xc9a050 }, glass: { roof: 1.385 } },
+  { id: 'kuzgun', wheels: { f: 1.33, r: -1.22, R: 0.335, track: 0.755, tw: 0.775, w: 0.262, rimColor: 0xd9dde2 }, glass: { roof: 1.265 } },
+  { id: 'ruzgar', wheels: { f: 1.2, r: -1.23, R: 0.32, track: 0.732, tw: 0.745, w: 0.242, rimColor: 0xb8bcc2 }, glass: { roof: 1.172 } },
+  { id: 'kartal', wheels: { f: 1.37, r: -1.34, R: 0.32, track: 0.728, tw: 0.735, w: 0.238, rimColor: 0xc4c7cc }, glass: { roof: 1.367 } },
+  { id: 'atmaca', wheels: { f: 1.3, r: -1.27, R: 0.31, track: 0.738, tw: 0.74, w: 0.22, rimColor: 0xd8d8d8 }, glass: { roof: 1.415 } },
+  { id: 'poyraz', wheels: { f: 1.27, r: -1.27, R: 0.322, track: 0.746, tw: 0.765, w: 0.232, rimColor: 0xe9e7e0 }, glass: { roof: 1.44 } },
 ];
 export const STAGES = [['Stock', 'factory'], ['Stage 1', 'Remap and exhaust'], ['Stage 2', 'Intercooler, downpipe and more boost'], ['Stage 3', 'Big turbo and fuel system']];
 // returns tuned copies of phys + sound for a stage (0..3)
@@ -175,12 +186,12 @@ const MODELS = {};
 // the red parts of a textured lamp glass at the rear light up with the tail lamps
 function litLamp(m, tail) {
   if (m.userData.lit) return; m.userData.lit = true; const u = { value: tail.color }; m.customProgramCacheKey = () => 'litlamp';
-  m.onBeforeCompile = (sh) => { sh.uniforms.uTail = u; sh.vertexShader = 'varying float vRear;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRear = -position.z;'); sh.fragmentShader = 'varying float vRear; uniform vec3 uTail;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float r_ = step(0., vRear) * smoothstep(.45, .8, (diffuseColor.r - diffuseColor.g) / (diffuseColor.r + .02)); totalEmissiveRadiance += uTail * r_ * (.3 + .25 * diffuseColor.r); diffuseColor.a = mix(diffuseColor.a, 1., r_ * .7); }'); };
+  m.onBeforeCompile = (sh) => { sh.uniforms.uTail = u; sh.vertexShader = 'varying float vRear;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRear = -position.z;'); sh.fragmentShader = 'varying float vRear; uniform vec3 uTail;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float r_ = step(0., vRear) * smoothstep(.45, .8, (diffuseColor.r - diffuseColor.g) / (diffuseColor.r + .02)); totalEmissiveRadiance += uTail * r_ * (.06 + .44 * diffuseColor.r * diffuseColor.r); diffuseColor.a = mix(diffuseColor.a, 1., r_ * .7); }'); };
 }
-const isGlb = (id) => CARS.find((c) => c.id === id)?.glb, loadAny = (id, k) => (isGlb(id) ? loadGlb(new URL(`../models/real/${id}${k}.glb`, import.meta.url).href) : loadModel(new URL(`../models/${id}${k}.json`, import.meta.url).href));
+const byId = (id) => CARS.find((c) => c.id === id), isGlb = (id) => byId(id)?.glb, loadAny = (id, k) => (isGlb(id) ? loadGlb(new URL(`../models/real/${id}${k}.glb`, import.meta.url).href) : loadModel(new URL(`../models/${id}${k}.json`, import.meta.url).href));
 // the cabin of a real model is a file of its own: only who sits in the car needs it
 const CABINS = {};
-export function loadCabin(id) { if (!isGlb(id)) return Promise.resolve(null); return (CABINS[id] ??= loadAny(id, '_cabin').then((c) => (CABINS[id].scene = c), (e) => { delete CABINS[id]; throw e; })); }
+export function loadCabin(id) { if (!byId(id)?.cabin) return Promise.resolve(null); return (CABINS[id] ??= loadAny(id, '_cabin').then((c) => (CABINS[id].scene = c), (e) => { delete CABINS[id]; throw e; })); }
 export const cabinModel = (id) => CABINS[id]?.scene || null;
 export function loadCarModel(id) {
   if (!MODELS[id]) {
@@ -330,10 +341,10 @@ export function buildCar(def, color, env, livery = 'plain', roadOnly = false) {
   let body = new THREE.Group(); root.add(body);
   const Wd = def.wheels;
   const st = def.body.stations, zF = st[st.length - 1][0];
-  const D = roadOnly ? { uDirt: { value: new THREE.Vector4() } } : DIRT;      // other players' cars are always clean
+  const D = roadOnly ? { uDirt: { value: new THREE.Vector4(0, 0, 0, 0) } } : DIRT;      // other players' cars are always clean
   const paint = paintMaterial(def, color, livery, env, model.userData.lines, D);
   const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.95, 0.85).multiplyScalar(4) });
-  const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.06, 0.04).multiplyScalar(1.6) });
+  const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.06, 0.04).multiplyScalar(1.6) }), brakeMat = new THREE.MeshBasicMaterial({ color: 0x1c0202, side: THREE.DoubleSide });  // the third lamp is dark until the pedal is down
   const plateMap = plateTex(def.plate); plateMap.flipY = false;
   const S = (o) => new THREE.MeshStandardMaterial({ envMap: env, ...o });
   const A = (o) => withAO(S(o)), PH = (o) => { const m = new THREE.MeshPhysicalMaterial({ envMap: env, ...o }); m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, RF); sh.fragmentShader = RF_PARS + sh.fragmentShader.replace('#include <lights_fragment_maps>', RF_GLSL).replace('#include <opaque_fragment>', CLIP_GLSL); }; m.customProgramCacheKey = () => 'carclip'; return m; };
@@ -363,15 +374,15 @@ export function buildCar(def, color, env, livery = 'plain', roadOnly = false) {
   // on the road the parts of a wheel share two materials instead of six: fewer draw calls, no visible difference
   const FEW = { cav: 'rubber', trim: 'rubber', disc: 'rim', chrome: 'rim' };
   // parts that bring their own picture (real models): the same lacquer, dust and light as all the rest
-  if (def.glb) { M.lid = PH({ color: paint.color, metalness: paint.metalness, roughness: paint.roughness, clearcoat: 1, clearcoatRoughness: 0.05 }); M.gloss.envMapIntensity = 1; headMat.side = THREE.DoubleSide; M.tail = A({ color: 0x9a9da3, metalness: 1, roughness: 0.3, envMapIntensity: 0.6 }); }
-  const own = new Map(), textured = (m, n) => {
-    if (own.has(m)) return own.get(m); const k = n === 't_lamp' ? PH({ color: 0xffffff, map: m.map, roughness: 0.04, transparent: true, opacity: 0.74, envMapIntensity: 1.2, depthWrite: false }) : dusty(A({ color: 0xffffff, map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, roughness: m.roughness, metalness: m.metalness, envMapIntensity: n === 't_tire' ? 0.4 : 0.85 }), n === 't_tire' ? 0.62 : 0.5, D);
+  if (def.glb) { M.lid = PH({ color: paint.color, metalness: paint.metalness, roughness: paint.roughness, clearcoat: 1, clearcoatRoughness: 0.05 }); M.gloss.envMapIntensity = 1; headMat.side = THREE.DoubleSide; M.tail = A({ color: 0x9a9da3, metalness: 1, roughness: 0.3, envMapIntensity: 0.6 }); tailMat.side = THREE.DoubleSide; M.lit = tailMat; M.brake = brakeMat; M.gold = dusty(A({ color: 0xd9a13c, metalness: 1, roughness: 0.22 }), .5, D); M.red = A({ color: 0xb80a10, roughness: 0.3 }); M.tailglass = PH({ color: 0x7a0608, roughness: 0.05, transparent: true, opacity: 0.55, envMapIntensity: 1.1, depthWrite: false }); M.glass.side = THREE.FrontSide; }
+  const own = new Map(), LAMPS = /^t_(lamp|tail|lens|third)/, textured = (m, n) => {
+    if (own.has(m)) return own.get(m); const k = LAMPS.test(n) ? PH({ color: 0xffffff, map: m.map, normalMap: m.normalMap, roughness: 0.04, transparent: true, opacity: n === 't_lens' ? 0.4 : n === 't_lamp' && !m.normalMap ? 0.74 : 0.9, envMapIntensity: 1.2, depthWrite: false }) : n === 't_mesh' ? A({ color: 0x3a3a3c, map: m.map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.4 }) : dusty(A({ color: m.color, map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, roughness: m.roughness, metalness: m.metalness, envMapIntensity: n === 't_tire' ? 0.4 : 0.85 }), n === 't_tire' ? 0.62 : 0.5, D);
     k.userData.rim = n === 't_rim'; M[n + own.size] = k; own.set(m, k); return k; };
   const remap = (obj, few) => {
     obj.traverse((o) => {
       if (!o.isMesh) return;
       let n = (o.material && o.material.name || '').replace(/\.\d+$/, ''); if (few && FEW[n]) n = FEW[n];
-      o.material = n.startsWith('t_') ? textured(o.material, n) : M[n] || M.trim; if (n === 't_lamp') { o.renderOrder = 3; litLamp(o.material, tailMat); }
+      o.material = n.startsWith('t_') ? textured(o.material, n) : M[n] || M.trim; if (LAMPS.test(n)) { o.renderOrder = 3; litLamp(o.material, n === 't_third' ? brakeMat : tailMat); }
       if (n === 'glass' || n === 'lens' || n === 'tailglass') o.renderOrder = n === 'glass' ? 2 : 3;
       o.castShadow = false; o.receiveShadow = false;
       if (n === 'paint') { o.updateMatrix(); let q = o; const m4 = new THREE.Matrix4(); while (q && q !== obj.parent) { q.updateMatrix(); m4.premultiply(q.matrix); q = q.parent; } paint.userData.posM.value.copy(m4); }
@@ -403,7 +414,7 @@ export function buildCar(def, color, env, livery = 'plain', roadOnly = false) {
   const detail = (fine) => { if (sets.length > 1) sets.forEach(([, gs], k) => { for (const g of gs) g.visible = (k === 0) === fine; }); };
   detail(false);
   // lamps that rise out of the bonnet when they are switched on
-  const pops = [], stay = []; body.traverse((o) => { if (o.name === 'pop') pops.push(o); if (o.name === 'pop' || o.name === 'wipers') stay.push(o); }); let popK = 1; const pop = pops.length ? (dt, on) => { const t = on ? 1 : 0; for (const o of pops) for (const q of o.children) if (q.material === headMat || q.material === M.lens) q.visible = popK > 0.06; if (popK === t && dt < 9) return; popK = dt > 9 ? t : popK + Math.max(-dt * 1.9, Math.min(dt * 1.9, t - popK)); const e = popK * popK * (3 - 2 * popK); for (const o of pops) { const P = def.pop || [0.735, 1.79, 0.92], a = (1 - e) * P[2], c = Math.cos(a), s = Math.sin(a); o.rotation.x = a; o.position.set(0, P[0] - (P[0] * c - P[1] * s), P[1] - (P[0] * s + P[1] * c)); } } : null;
+  const pops = [], stay = []; body.traverse((o) => { if (o.name === 'pop') pops.push(o); if (o.name === 'pop' || o.name === 'wipers') stay.push(o); }); let popK = 1; const pop = pops.length ? (dt, on) => { const t = on ? 1 : 0; for (const o of pops) for (const q of o.children) if (q.material === headMat || q.material === M.lens) q.visible = popK > 0.06; if (popK === t && dt < 9) return; popK = dt > 9 ? t : popK + Math.max(-dt * 1.9, Math.min(dt * 1.9, t - popK)); const e = popK * popK * (3 - 2 * popK); for (const o of pops) { const P = def.pop || [0.735, 1.79, 0.92], a = (P[3] ? e : 1 - e) * P[2], c = Math.cos(a), s = Math.sin(a); o.rotation.x = a; o.position.set(0, P[0] - (P[0] * c - P[1] * s), P[1] - (P[0] * s + P[1] * c)); } } : null;
   const tips = def.exhaust.map(([x, y, z]) => new THREE.Vector3(x, y, z - 0.06));
   const spot = new THREE.SpotLight(0xffe8c0, 130, 70, 0.55, 0.5, 1.6);
   spot.position.set(0, 0.6, zF + 0.2); spot.target.position.set(0, 0, zF + 12);   // in front of the nose, so it never lights the cabin
@@ -412,5 +423,5 @@ export function buildCar(def, color, env, livery = 'plain', roadOnly = false) {
   flash.position.copy(tips[0]).add(new THREE.Vector3(0, 0.1, -0.5));
   root.add(flash);
   root.traverse((o) => { for (const m of [].concat(o.material || [])) if (m) { m.userData.noTod = true; m.userData.car = true; } });   // cars keep their own lamps
-  return { root, body, wheels, tailMat, headMat, spot, flash, tips, paint, rearZ: def.fwd ? Wd.f : Wd.r, frontZ: def.awd ? Wd.f : 0, track: Wd.track, axF: Wd.f, axR: Wd.r, tyre: Wd.w || 0.24, custom, mats: M, caster, detail, slots: [...sets.flatMap((q) => q[1]), ...stay], pop };
+  return { root, body, wheels, tailMat, brakeMat, headMat, spot, flash, tips, paint, rearZ: def.fwd ? Wd.f : Wd.r, frontZ: def.awd ? Wd.f : 0, track: Wd.track, axF: Wd.f, axR: Wd.r, tyre: Wd.w || 0.24, custom, mats: M, caster, detail, slots: [...sets.flatMap((q) => q[1]), ...stay], pop };
 }

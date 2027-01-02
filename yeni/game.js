@@ -13,7 +13,7 @@ import { Car, CAR } from './physics.js';
 import { makeSky } from './world.js';
 import { BOUNCE, SOUND, envGround, shadowOnlyHooks, shadowTarget } from './look.js';
 import { makeTrafficCar, MODERN, streetPick } from './trafficcars.js';
-import { CARS, COLORS, LIVERIES, STAGES, tune, buildCar, loadCabin, cabinModel, loadCarModel, carModelReady, loadRoadModel, roadModelReady, setGloss, carWheel, CUSTOM } from './cars.js';
+import { CARS, COLORS, LIVERIES, STAGES, tune, buildCar, loadCabin, cabinModel, ROADCARS, loadCarModel, carModelReady, loadRoadModel, roadModelReady, setGloss, carWheel, CUSTOM } from './cars.js';
 import { parseModel, modSave, modDelete, modLoadAll } from './mods.js';
 import { Canyon } from './canyon.js';
 import { Trip } from './trip.js';
@@ -561,7 +561,7 @@ const CK = ['car', 'truck', 'car', 'lorry', 'car', 'minibus', 'car', 'bus', 'car
 const OLDIES = [3, 4, 0, 5, 1, 2];                                    // the player's own cars also turn up now and then
 const VANCOL = [0xeceded, 0xeceded, 0x9da1a5, 0x1f3a66, 0xeceded, 0xc9702a];
 // on a visitors' day at the Nordschleife: sports cars, and what people came in
-const OWNCARS = CARS.filter((c) => !c.glb);
+const OWNCARS = ROADCARS;
 function ringCar(i) { const e = envNow(), k = (i * 7919 >>> 2) % 100; if (k < 62) return makeTrafficCar(OWNCARS[(i * 5 + 1) % OWNCARS.length], COLORS[(i * 3 + 2) % COLORS.length], e).then((o) => (o.fast = 1.12, o)); const p = ['kirlangic', 'turna', 'toygar', 'turna', 'keklik'][i % 5]; return makeTrafficCar(MODERN[p], streetPick(i).color, e); }
 function streetCar(i) {
   if (canyon.route?.ring) return ringCar(i);
@@ -569,7 +569,7 @@ function streetCar(i) {
   if (k === 'minibus') return makeTrafficCar(MODERN.turacm, i % 24 < 12 ? 0xe3b21a : 0xeceded, e).catch(old);
   if (k === 'van') return makeTrafficCar(MODERN.turac, VANCOL[(i / 12 | 0) % VANCOL.length], e).catch(old);
   if (k !== 'car') return old();
-  const taxi = i % 7 === 3, p = taxi ? { id: i % 2 ? 'turna' : 'leylek', color: 0xf2c200 } : streetPick(i), was = () => makeTrafficCar(CARS[taxi ? 0 : OLDIES[i % OLDIES.length]], taxi ? 0xf2c200 : TCOL[(i * 4 + 1) % TCOL.length], e, taxi);
+  const taxi = i % 7 === 3, p = taxi ? { id: i % 2 ? 'turna' : 'leylek', color: 0xf2c200 } : streetPick(i), was = () => makeTrafficCar(ROADCARS[taxi ? 0 : OLDIES[i % OLDIES.length]], taxi ? 0xf2c200 : TCOL[(i * 4 + 1) % TCOL.length], e, taxi);
   return p.id === 'old' ? was() : makeTrafficCar(MODERN[p.id], p.color, e, taxi).catch(was);
 }
 const envNow = () => envs[todMode] || env;
@@ -579,7 +579,7 @@ async function setCar(i, ci = colorIdx, lv = livery) {
   const d = CARS[i];
   tuned = tune(d, stageOf(i));
   const req = ++carReq;
-  if (!carModelReady(d.id) || !roadModelReady(d.id) || (d.glb && !cabinModel(d.id))) {
+  if (!carModelReady(d.id) || !roadModelReady(d.id) || (d.cabin && !cabinModel(d.id))) {
     $('carinfo').textContent = 'Loading the car…';
     // without the road model the detailed one is driven
     try { await Promise.all([loadCarModel(d.id), loadRoadModel(d.id).catch((e) => console.warn(e)), loadCabin(d.id).catch((e) => console.warn(e))]); } catch (e) { console.error(e); $('carinfo').textContent = 'The car did not load. Check your connection and pick it again.'; return; }
@@ -976,7 +976,7 @@ function visuals(dt, t) {
   }
   car.blur.step(dt, sim.wheelRot, sim.rearRot, running);
   const braking = inp.brake > 0 && !sim.reverse || inp.hand;
-  car.tailMat.color.setRGB(1, 0.06, 0.04).multiplyScalar(braking ? 5 : 1.6);
+  car.tailMat.color.setRGB(1, 0.06, 0.04).multiplyScalar(braking ? 5 : 1.6); car.brakeMat?.color.setRGB(1, 0.06, 0.04).multiplyScalar(braking ? 5 : 0.02);
   if (car.custom && car.custom.mixer) car.custom.mixer.update(dt);
   car.root.updateMatrixWorld();
 
@@ -1779,7 +1779,7 @@ function updateRemotes(dt) {
     r.tag.visible = running && !photo.on && d < 6000; if (r.tag.visible) { const k = Math.min(1, 420 / Math.max(1, d)), e = Math.min(d, 420), v = 2.7 + 0.1 * e; r.tag.position.set(camera.position.x + (x - camera.position.x) * k, camera.position.y + (y + 1.75 - camera.position.y) * k + 0.31 * v * 0.5 + 0.1, camera.position.z + (z - camera.position.z) * k); r.tag.scale.set(v, v * 80 / 256, 1); r.tag.write(P.nick, P.d > 90 ? far(P.d) : '', r.col); }
     c.root.visible = r.lit = d < see; r.tp += (s.tp - r.tp) * Math.min(1, dt * 10); r.lights = s.lights; r.beam = s.beam; r.brake = s.brake; if (!r.lit) continue;
     c.root.position.set(x, y, z); c.root.rotation.set(r.tp, psi, s.tr, 'YXZ'); const vx = s.vx, vz = s.vz, slip = s.slip, fwd = vx * Math.sin(psi) + vz * Math.cos(psi); r.fw += (fwd / 0.31 + (c.frontZ ? slip * 30 : 0)) * dt; r.rw += (fwd / 0.31 + slip * 30) * dt; for (const w of c.wheels) { if (w.front) w.pivot.rotation.y = s.delta; w.spin.rotation.x = w.front ? r.fw : r.rw; }
-    c.tailMat.color.setRGB(1, 0.06, 0.04).multiplyScalar(s.brake ? 5 : 1.6); c.headMat?.color.setRGB(1, 0.95, 0.85).multiplyScalar(s.beam ? 7 : s.lights ? 4 : 0.25); c.pop?.(dt, s.beam || (s.lights && atm.dark > 0.42)); c.root.updateMatrixWorld();
+    c.tailMat.color.setRGB(1, 0.06, 0.04).multiplyScalar(s.brake ? 5 : 1.6); c.brakeMat?.color.setRGB(1, 0.06, 0.04).multiplyScalar(s.brake ? 5 : 0.02); c.headMat?.color.setRGB(1, 0.95, 0.85).multiplyScalar(s.beam ? 7 : s.lights ? 4 : 0.25); c.pop?.(dt, s.beam || (s.lights && atm.dark > 0.42)); c.root.updateMatrixWorld();
     if (P.pc !== r.pc) { r.pc = P.pc; for (const f of r.flames) f.fire(0.8); } for (const f of r.flames) f.update(dt);
     if (slip > 0.12 && d < 260) for (let i = 0; i < 2; i++) { tmpV.set(i ? -c.track : c.track, 0.1, c.rearZ).applyMatrix4(c.root.matrixWorld); r.acc[i] = Math.min(4, r.acc[i] + (quality === 'high' ? 65 : 38) * slip * dt); while (r.acc[i] >= 1) { r.acc[i] -= 1; const q = () => Math.random() - 0.5; smoke.emit(tmpV.x + q() * 0.4, y + 0.25 + Math.random() * 0.2, tmpV.z + q() * 0.4, vx * 0.22 + q() * 2.4, 0.5 + Math.random() * 1.1, vz * 0.22 + q() * 2.4, 0.7 + Math.random() * 0.5, 2.2 + Math.random() * 1.8, 2.4 + Math.random() * 1.4, 0.1 + slip * 0.16, 0); } }
     // (each of us works out his own half of a bump)

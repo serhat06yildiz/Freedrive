@@ -15,11 +15,11 @@ Realistik ayarın verileri (`cars.js`, `phys.ch`): ön/arka ağırlık payı, di
 
 | Oyundaki araç | Ön/arka ağırlık | Dingil | Not |
 |---|---|---|---|
-| Havoc RS | 55/45 (tahmin, altı silindir takılı) | 2,49 m | sabit arka aks sınıfı, yumuşak, geç bırakan lastik |
+| Midnight R34 | 55/45 | 2,665 m | 2,6 çift turbo altı silindir, 330 hp, 1540 kg, altı ileri (3,827…0,793; 3,545); arka ağırlıklı dört çeker |
 | Raven GT | 53/47 | 2,55 m | Torsen, geniş arka lastik; bol gazda arka kopar |
 | Buzzsaw R2 | 49/51 | 2,43 m | Torsen, düşük ağırlık merkezi; sınırda gaz kesince arka çıkar |
 | Outlaw GTS | 50/50 | 2,70 m | %25 kilitli diferansiyel, dengeli |
-| Jolt Type K | 61/39 | 2,57 m | önden çekiş, kilitsiz diferansiyel |
+| Jolt Type K | 61/39 | 2,62 m | önden çekiş, kilitsiz diferansiyel |
 | Hailstorm R4 | 58/42 | 2,54 m | 35/65 tork dağılımı |
 
 Genel tutuş düzeyi modern spor lastiğe göredir, dönem testlerinin yaklaşık %14 üstünde. Tezgâh denemeleri: `src/phys_*.mjs.txt`.
@@ -37,7 +37,7 @@ Gerçek kayıtlarla karşılaştırma (sabit devir). "Hışırtı": 2–9 kHz ar
 
 Tizin doğruluğu yalnız düzeyiyle ölçülmez: teyp hışırtısı düz akar, motorunki her darbeyle kabarıp söner. 2 kHz üstü bu yüzden egzoz darbesinin zarfıyla açılan, iki kulakta ayrı gürültüdür (`rs`); düzeyi günümüz kaydı olan Ferrari V8 ile denk (2k -13, 4k -19, 8k -30 dB).
 
-Kıyas kayıtları: BMW M88 altı silindir (Outlaw için), atmosferik dört silindir (Jolt), Impreza 2002 (Hailstorm), Ferrari V8 ve arkadan alınmış yedi devirlik bir dizi. Döner pistonlu ve turbo altı silindirli motor için serbest kayıt bulunamadı; Buzzsaw, Raven ve Havoc ölçülerden hesaplanır.
+Kıyas kayıtları: BMW M88 altı silindir (Outlaw için), atmosferik dört silindir (Jolt), Impreza 2002 (Hailstorm), Ferrari V8 ve arkadan alınmış yedi devirlik bir dizi. Döner pistonlu ve turbo altı silindirli motor için serbest kayıt bulunamadı; Buzzsaw, Raven ve Midnight ölçülerden hesaplanır.
 
 Çıkış (`startAudio`): hafif sıkıştırma ve 0,7'ye kadar düz eğri; motor bu düzeyin altında kalır. "Sound through" ayarı telefon hoparlöründe 95 Hz altını keser ve o notaların üst seslerini biraz ekler (`p.small`).
 
