@@ -59,9 +59,14 @@ function tire(alpha, D, B) {
 // (and point their force backwards), so the car ploughs on. The lock is capped so that the front axle runs at about
 // its peak slip angle: the wheels point where the front of the car is going, plus alphaP. It adapts by itself to the
 // speed, the slide and the yaw already built up; below walking-to-jogging pace the cap fades and full lock is free.
-const DRIFT_AP = 0.15;
-// arcade cornering grip for the drift model: well above a road car, the front a touch more so the nose bites instead of washing wide
-const ARC_F = 1.3, ARC_R = 1.42;
+const DRIFT_AP = 0.17;
+// The drift model's tyres: no more than a road car's, and the front a touch more than the rear. (Until 2 January 2027 the rear had 1.42 times the grip,
+// more than the realistic mode, and a weak car could not be got sideways at all.)
+// How free the tail is ('loose', 0..1): gas with full steering works it loose in about a second, the handbrake at once and for 'hold' seconds after; in a slide
+// the gas alone keeps it so and opposite lock lets it come round. spin: wheelspin that goes with it, m/s; fade: side grip it costs, 'deep' of which comes back past 43 degrees;
+// take, gain, lag: how the tail comes in line once everything is let go, in two seconds and not in one; push, k0, k1: how well the slide keeps its speed;
+// s0, sk: where a soft stop begins (rad) and how hard it is.
+const ARC_F = 1.14, ARC_R = 1.1, LOOSE = { on: 1.5, off: 3.5, hold: 1.1, opp: 1, spin: 4, fade: 0.33, deep: 0.8, take: 1.6, gain: 3.6, lag: 3, push: 1.1, k0: 0.2, k1: 0.4, s0: 0.92, sk: 12 };
 function steerCap(steer, v, r, a, u, speed, ap, maxLock) {
   // input is a fraction of the best angle in that direction (keys and buttons give the whole of it)
   if (u < 1) return steer * maxLock;
@@ -102,7 +107,7 @@ export class Car {
       spin: 0, cut: 0, cutting: false, shiftT: 0, u: 0, v: 0, beta: 0, speed: 0,
       slipR: 0, slipF: 0, tcF: 1, tcOn: false, delta: 0, wheelRot: 0, rearRot: 0, reverse: false,
       w: null, throttleEff: 0, comb: 1, cmd: 1, cmdBuf: new Float32Array(64), cmdW: 0, wet: 1, man: 0, freeRev: false, ecuEv: [], tSim: 0, boostLift: 0, driftAmt: 0, prevVelAng: undefined, inDrift: false, clutch: 0, shiftDir: 0, shiftEvent: 0, req: 0, boost: 0, limT: 0, lcOn: false, lcRpm: 0, alsOn: false, alsT: 0, lift: 0, drag: 1,
-      nd: 0, ndV: 0, ndOn: false, tach: (this.P || CAR).rpmIdle, dig: 0, digS: 0, S: null, tl: null, rx: 0, rv: 0, wv: 0,
+      nd: 0, ndV: 0, ndOn: false, tach: (this.P || CAR).rpmIdle, loose: 0, looseT: 0, dig: 0, digS: 0, S: null, tl: null, rx: 0, rv: 0, wv: 0,
     });
   }
 
@@ -382,6 +387,11 @@ export class Car {
     if (!this.inDrift && !footBrake && Math.abs(beta) > 0.12 && speed > 4.5 && u > 0 && beta * this.r < -0.02) this.inDrift = true;
     if (this.inDrift && (Math.abs(beta) < 0.05 || speed < 3.5 || u <= 0)) this.inDrift = false;
     const drifting = this.inDrift;
+    const gasK = clamp((throttle - 0.3) / 0.4, 0, 1), turnK = clamp((Math.abs(this.steer) - 0.5) / 0.35, 0, 1) * clamp((speed - 4) / 4, 0, 1);
+    this.looseT = inp.hand && speed > 5 ? LOOSE.hold : Math.max(0, this.looseT - dt);
+    // a front-drive car is the other way round: the gas pulls it straight, lifting off keeps the tail out
+    const wantL = this.calm || this.reverse || footBrake || speed < 3 ? 0 : inp.hand ? 1 : (P.fwd ? (this.looseT > 0 ? 1 : 1 - gasK) : gasK) * Math.max(this.looseT > 0 ? 1 : 0, drifting ? (P.fwd ? 0.8 : 1) * (1 - LOOSE.opp * clamp(this.steer * sgn(beta) * 1.3 - 0.3, 0, 1)) : 0, P.fwd ? 0 : turnK);
+    this.loose += (wantL - this.loose) * Math.min(1, dt * (wantL < this.loose ? LOOSE.off : inp.hand ? 9 : LOOSE.on));
     let lock = P.maxSteer * (1 - 0.5 * clamp((speed - 8) / 40, 0, 1));
     // drift-style lock: steering toward the slide (countersteer) gets the full angle, more the bigger the slide
     if (this.steer * beta > 0) lock += (0.95 - lock) * clamp(Math.abs(beta) / 0.45, 0, 1);
@@ -499,7 +509,7 @@ export class Car {
     // wheelspin settles to a level set by how much the drive exceeds traction (no runaway)
     const ar0 = Math.atan2(v - this.r * P.b, Math.max(Math.abs(u), 3));
     const excess = drive / Tmax - 0.85;
-    let spinT = clamp(excess * 14, 0, 22) + (fire ? throttle * comb * Math.min(1, Math.abs(ar0)) * 4 : 0);
+    let spinT = clamp(excess * 14, 0, 22) + (fire ? throttle * comb * (Math.min(1, Math.abs(ar0)) * 4 + (P.fwd ? 0 : LOOSE.spin * this.loose)) : 0);
     if (free) { spinT = 0; this.spin = 0; }
     if (spinT > this.spin) this.spin += (spinT - this.spin) * Math.min(1, dt * 4.5);
     else {
@@ -533,7 +543,7 @@ export class Car {
       this.spin = 0;
     }
     const Df = (awd ? P.mu * NfL * Math.sqrt(1 - 0.35 * utF * utF) * (1 - 0.14 * spS) : fwd ? P.mu * NfL * Math.sqrt(1 - 0.45 * util * util) * (1 - 0.3 * spinF) : P.mu * NfL) * bk * ARC_F;
-    Dr *= ARC_R;
+    Dr *= ARC_R * (1 - LOOSE.fade * this.loose * (1 - LOOSE.deep * clamp((Math.abs(beta) - 0.75) / 0.45, 0, 1)));
 
     // tyre slip angles in tyre frames
     const vfl = v + this.r * P.a;
@@ -567,27 +577,27 @@ export class Car {
     // off the gas (and off the handbrake) the slide is over: the tail comes back in line at its own pace instead of
     // swinging further out. Nothing of this acts while there is gas on.
     const off = !this.reverse && !inp.hand && throttle < 0.12 && u > 2 ? 1 : 0;
-    this.lift += (off - this.lift) * Math.min(1, dt * (off ? 7 : 25));
+    this.lift += (off - this.lift) * Math.min(1, dt * (off ? LOOSE.lag : 25));
     this.driftAmt += ((drifting ? (fwd ? 0.25 : awd ? 0.75 : 1) : 0) - this.driftAmt) * Math.min(1, dt * 6);
     if (this.driftAmt > 0.05) {
       const sd2 = sgn(beta), st = this.steer;
       const into = -st * sd2;
-      // no target angle: only damp how fast the angle changes, and a soft stop near 75 deg
+      // no target angle: only damp how fast the angle changes, and a soft stop from about 53 deg on
       tq += P.Iz * 2.5 * (clamp(pathRate, -3, 3) - this.r) * this.driftAmt;
       const ab = Math.abs(beta);
-      if (ab > 1.25) tq += sd2 * (ab - 1.25) * P.Iz * 6;
+      if (ab > LOOSE.s0) tq += sd2 * (ab - LOOSE.s0) * P.Iz * LOOSE.sk;
       // keep momentum: soften force component that opposes velocity
       if (speed > 1) {
         const ex = this.vx / speed, ez = this.vz / speed;
         const par = Fwx * ex + Fwz * ez;
         if (par < 0) {
-          const keep = 1 - this.driftAmt * (0.12 + 0.2 * throttle);
+          const keep = 1 - this.driftAmt * (LOOSE.k0 + LOOSE.k1 * throttle);
           Fwx -= par * ex * (1 - keep); Fwz -= par * ez * (1 - keep);
         }
         const grip = P.m * 0.6 * this.driftAmt * (0.3 + 0.7 * clamp(into, 0, 1));
         Fwx += -sd2 * grip * ez; Fwz += -sd2 * grip * -ex;
         if (throttle > 0.05) {
-          const push = throttle * comb * P.m * 0.35 * this.driftAmt;
+          const push = throttle * comb * P.m * LOOSE.push * this.driftAmt;
           Fwx += ex * push; Fwz += ez * push;
         }
       }
@@ -595,9 +605,9 @@ export class Car {
     if (this.lift > 0.02 && speed > 3) {
       // measured at the rear axle: a tight, slow turn also points the car across its path, but there the tail is not sliding
       const rs = Math.atan2(v - this.r * P.b, Math.max(u, 1)), k = this.lift * clamp((Math.abs(rs) - 0.09) / 0.12, 0, 1), help = this.steer * beta > 0 ? 1.35 : 1;      // countersteering brings it back sooner
-      // yaw rate that takes the angle out in about 0.45 s, on top of the turn the car is making
-      const want = clamp(pathRate, -2, 2) + clamp(rs * 2.3 * help, -1.9, 1.9);
-      tq += (want - this.r) * P.Iz * 9 * k;
+      // yaw rate that takes the angle out at an easy pace, on top of the turn the car is making
+      const want = clamp(pathRate, -2, 2) + clamp(rs * LOOSE.take * help, -1.3, 1.3);
+      tq += (want - this.r) * P.Iz * LOOSE.gain * k;
     }
     if (speed < 4) tq -= this.r * P.Iz * 3 * (1 - speed / 4);
     // braking (foot brake, not the hand brake): the car tracks its steering instead of swapping ends

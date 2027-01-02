@@ -102,7 +102,8 @@ export const CARS = [
       drive: 1.55, turbo: 1.25, whistle: [2150, 0.3], bov: 1.2, flutter: 0.75, gain: 1.0, popRate: 1.15 },
   },
   // A real one: the model is Martin Trafas' Toyota AE86 Sprinter Trueno (CC BY 4.0), cabin and all. Figures of the car as published: 940 kg, 53/47, wheelbase 2.40 m,
-  // five gears; the engine is the 20-valve 4A-GE that so many of them were given later: four throttles, 165 hp at 7800
+  // the T50 gearbox with its own ratios, 4.30 behind it and the rolling radius of the 185/60 R14 it left the factory on (phys.R; the wheels one sees are larger);
+  // the engine is the 20-valve 4A-GE that so many of them were given later: four throttles, 165 hp at 7800
   {
     id: 'ae86', glb: true, name: 'Touge 86', engine: '1.6 four-cylinder, 20 valves, naturally aspirated', hp: 165, kg: 950, color: 0xe9e9e6,
     plate: '34 AE 086',
@@ -111,7 +112,7 @@ export const CARS = [
     accent: '#111114',
     wheels: { f: 1.2254, r: -1.1637, R: 0.311, track: 0.712, tw: 0.712, w: 0.2, rimColor: 0x8a8c90 },
     exhaust: [[0.5, 0.25, -2.1]],
-    phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.1, vd: 1.7, soft: 0, ncyl: 4 }, m: 950, a: 1.12, b: 1.27, Iz: 1330, mu: 1.03, R: 0.311, gears: [3.59, 2.02, 1.38, 1.0, 0.86], final: 4.3, rpmIdle: 950, rpmLimit: 8200, maxSteer: 0.64, hcg: 0.49, dr: { a: 1.13, b: 1.26, Iz: 1300, mu: -0.03, maxSteer: 0.66 }, ch: { rollF: 0.58, wF: 185, wR: 185, saF: 0.135, saR: 0.145, w: 11.5, lsdR: 0.45, pre: 60, coast: 0.7 },
+    phys: { lim: { type: 'fuel', hyst: 200, Ie: 0.1, vd: 1.7, soft: 0, ncyl: 4 }, m: 950, a: 1.12, b: 1.27, Iz: 1330, mu: 1.03, R: 0.289, gears: [3.587, 2.022, 1.384, 1, 0.861], final: 4.3, rpmIdle: 950, rpmLimit: 8200, maxSteer: 0.64, hcg: 0.49, dr: { a: 1.13, b: 1.26, Iz: 1300, mu: -0.03, maxSteer: 0.66 }, ch: { rollF: 0.58, wF: 185, wR: 185, saF: 0.135, saR: 0.145, w: 11.5, lsdR: 0.45, pre: 60, coast: 0.7 },
       torque: [[1000, 98], [2000, 122], [3000, 140], [4000, 148], [5000, 157], [5600, 162], [6500, 159], [7800, 149], [8200, 139]], turbo: null },
     sound: { eng: { fire: [0, 540, 180, 360], bank: [0, 1, 1, 0], disp: 1.6, cr: 11, turb: 0.05, heat: 15, cam: { ex: [124, 384], in: [336, 594], ae: 8, ai: 9.4 }, run: [0.42, 0.45, 0.44, 0.41], runD: 40, coll: [0.46, 0.48], collD: 46,
       pipe: [[1.5, 54, 0.8, 0.04], [0.4, 84, 0.46, 0.12], [0.9, 54, 0.75, 0.03], [0.45, 104, 0.4, 0.14], [0.3, 60, 0.85, 0.01]], irun: [0.22, 0.22, 0.22, 0.22], irunD: 45, plen: 2.2, throttle: 80, tract: [0.5, 90], mix: { ex: 9.5, in: 2.6, bl: 0.6, tick: 0.55, bright: 1.15, body: [300, 1.0, 3], air: [620, 1.1, 5] } },

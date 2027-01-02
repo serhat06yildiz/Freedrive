@@ -9,7 +9,7 @@ Free roam ve online 28 Aralık 2026'ya kadar ayrı bir deneme klasöründeydi (`
 İki modun ayrı modeli var (`physics.js`): `step()` realistik moddur, `stepDrift()` drift.
 
 - **Realistic:** yol aracı. Direksiyonu, kaymayı ya da duruşu toplayan gizli yardım yoktur; çekiş kontrolü yalnız gazı kısar.
-- **Drift:** oyunun ilk drift modeli, `31d52f9` sürümündeki hâliyle. Aradaki iki deneme (CarX'e yaklaştırılan ve serbest dönen direksiyonlu) 1 Ocak 2027'de kaldırıldı. Araçların bu moda ait sayıları `cars.js` içinde `phys.dr`. Ortak kalan iki şey: devir kesici ve hız göstergesinin çeken tekerleği göstermesi. Karşılaştırma: `src/phys_drift.mjs.txt`.
+- **Drift:** oyunun ilk drift modelinin iskeleti (iki aks ve kaymayı taşıyan bir denetleyici), 2 Ocak 2027'de serbest bırakılmış hâliyle. O güne kadar arka lastikte 1,42 kat fazla tutuş vardı (realistikten çok), zayıf araba hiç kopmuyordu; gaz bırakılınca da 1 saniyede sertçe toplanıyordu. Şimdi tutuş yol lastiği kadar, `LOOSE` arkanın ne kadar serbest olduğunu anlatır: gaz ve tam direksiyon bir saniyede koparır, el freni hemen; ters direksiyon arkayı öbür yana geçirir; her şey bırakılınca iki saniyede toplanır. Araçların bu moda ait sayıları `cars.js` içinde `phys.dr`. Ölçüm: `src/phys_slide.mjs.txt` (kopma süresi, düğmelerle 25 ve 40 derecede kalma, toparlama, şerit değiştirirken kopmama)
 
 Realistik ayarın verileri (`cars.js`, `phys.ch`): ön/arka ağırlık payı, dingil, lastik genişliği, diferansiyel, tork dağılımı yayımlanmış ölçülerden. Ağırlık merkezi yüksekliği, dönme ataleti, yalpa payı ve lastik eğrisi tahmindir; araçların testlerde anlatılan huyuna göre ayarlandı.
 
