@@ -9,3 +9,5 @@ Model License:
 
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "Toyota AE86 Sprinter Trueno Zenki" (https://sketchfab.com/3d-models/toyota-ae86-sprinter-trueno-zenki-a5737bf3cc9b4179a6e5ebe173ff70d9) by Martin Trafas (https://sketchfab.com/Bexxie) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Changes: fewer triangles, smaller pictures, shading baked in, left-hand drive, lamps, plate and instruments by this game; wheels and tyres brought to the sizes of the real car.

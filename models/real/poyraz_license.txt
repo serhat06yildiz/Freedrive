@@ -1,0 +1,12 @@
+Model Information:
+* title:	Rally Car
+* source:	https://sketchfab.com/3d-models/rally-car-e0dfd3b6d19947df85002fd8de0a3a02
+* author:	SpatialNeglect (https://sketchfab.com/jeandiz)
+
+Model License:
+* license type:	CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+* requirements:	Author must be credited. No commercial use.
+
+This work is based on "Rally Car" (https://sketchfab.com/3d-models/rally-car-e0dfd3b6d19947df85002fd8de0a3a02) by SpatialNeglect (https://sketchfab.com/jeandiz) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+
+Changes: out of the lighter copy in github.com/nikolajevs/DPILS (models/car_impreza.glb): one colour in place of the painted-on livery, mud flaps off, 4.5 % narrower, wheels and tyres brought to the sizes of the road car, fewer triangles, smaller pictures, shading baked in, lamps and plate by this game.

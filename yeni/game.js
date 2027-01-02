@@ -720,7 +720,7 @@ function cabinJobs(c) {
   c.g.traverse((o) => { if (!o.isMesh) return; for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap']) if (m[k]) T.add(m[k]); }); for (const t of T) L.push(() => renderer.initTexture(t));
   const draw = (sc) => { const r = renderer.getRenderTarget(), sh = renderer.shadowMap, n = sh.needsUpdate, a = sh.autoUpdate; sh.autoUpdate = sh.needsUpdate = false; renderer.setRenderTarget(tiny); renderer.render(sc, camera); renderer.setRenderTarget(r); sh.autoUpdate = a; sh.needsUpdate = n; };
   const compile = (M) => { const r = renderer.getRenderTarget(); renderer.setRenderTarget(quality === 'low' ? null : composer.renderTarget1); renderer.compile({ traverse: (f) => M.forEach(f), traverseVisible() {} }, camera, scene); renderer.setRenderTarget(r); };
-  const mirror = (on) => { if (quality !== 'high') return; rearRT ||= new THREE.WebGLRenderTarget(416, 120, { type: THREE.HalfFloatType }); c.rear(on ? rearRT.texture : null); };
+  const mirror = (on) => { if (quality === 'low') return; rearRT ||= new THREE.WebGLRenderTarget(416, 120, { type: THREE.HalfFloatType }); c.rear(on ? rearRT.texture : null); };
   L.push(() => { if (c.on) return; mirror(true); const M = [...(c.side || [])]; c.g.traverse((o) => { if (o.isMesh) M.push(o); }); compile(M); mirror(false); });
   // three.js counts the cutting planes of whatever it drew last: a scrap cut by the same ones is drawn just before
   const K = new THREE.Scene(), d = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ clippingPlanes: c.cut, clipIntersection: true })); d.frustumCulled = false; K.add(d); L.unshift(() => draw(K));
@@ -728,7 +728,7 @@ function cabinJobs(c) {
   // when they are all there: one small picture from the driver's seat that nobody sees, and one in the mirror
   let n = 0; L.push(() => (n++ < 240 && !renderer.info.programs.every((p) => !p.isReady || p.isReady()) ? false : undefined));
   if (quality !== 'low') { L.push(() => { if (c.on) return; const C = camera.clone(), rt = new THREE.WebGLRenderTarget(160, 74, { type: THREE.HalfFloatType, samples: composer.renderTarget1.samples }), r = renderer.getRenderTarget(), sh = renderer.shadowMap, a = sh.autoUpdate, u = sh.needsUpdate; c.active = true; try { mirror(true); c.update(0.016, sim, wheelRange, dashInfo()); c.eyeWorld(C.position, sim); C.lookAt(C.position.x + Math.sin(sim.psi) * 10, C.position.y - 0.85, C.position.z + Math.cos(sim.psi) * 10); C.updateMatrixWorld(); sh.autoUpdate = sh.needsUpdate = false; renderer.setRenderTarget(rt); renderer.render(scene, C); } finally { renderer.setRenderTarget(r); sh.autoUpdate = a; sh.needsUpdate = u; mirror(false); c.active = false; rt.dispose(); } });
-    if (quality === 'high') L.push(() => { if (c.on) return; c.active = true; try { mirrorShot(); } finally { mirror(false); c.active = false; } }); }
+    L.push(() => { if (c.on) return; c.active = true; try { mirrorShot(); } finally { mirror(false); c.active = false; } }); }
   return L;
 }
 let running = false, camMode = 0, total = 0, best = store.get('sd-best', 0);
@@ -969,7 +969,7 @@ function visuals(dt, t) {
   pitch += (Math.max(-0.03, Math.min(0.022, -accF * 0.0028)) - pitch) * Math.min(1, dt * 6);
   car.detail(!running); car.pop?.(dt, lampsUp());
   car.body.rotation.set(pitch, 0, roll);
-  car.body.position.y = Math.sin(t * 31) * 0.004 * Math.min(1, sim.tach / 7000) + ride.off;
+  car.body.position.y = Math.sin(t * 31) * 0.004 * Math.min(1, sim.tach / 7000) + ride.off + (car.lift || 0);
   for (const w of car.wheels) {
     if (w.front) w.pivot.rotation.y = sim.delta;
     w.spin.rotation.x = w.front ? sim.wheelRot : sim.rearRot;
@@ -1082,7 +1082,7 @@ function visuals(dt, t) {
     audio.fb.gain.setTargetAtTime(0.18 + 0.37 * tunF, T, 0.1);
     audio.dly.delayTime.setTargetAtTime(0.03 - 0.01 * tunF + sway, T, 0.4);
   }
-  if (grade) { const g = grade.uniforms; g.t.value = (t * 7.31) % 100; g.asp.value = camera.aspect; g.drops.value = 0; if (inCar && quality !== 'low' && cockpit.pane) { const N = atm.now, air = 1 - tunF, sunny = atm.lightK * (1 - N.gloom) * (1 - atm.n) * air * (mood.dir.y > 0.02 ? 1 : 0); fogged += (Math.min(1, N.fog * 0.62 + N.rain * 0.3 + N.snow * 0.42) * (0.75 + 0.25 * atm.dark) - fogged) * Math.min(1, dt * 0.5); glass.fit(cockpit.pane); glass.step(dt, Math.min(1.3, N.rain) * air, N.snow * air, sim.speed, N.fog * air * (1 - Math.min(1, N.rain + N.snow)), running ? accF / 9.81 : 0, running ? accL / 9.81 : 0); cockpit.wipe(glass.th); camera.updateMatrixWorld(); glass.look(g, camera, car.body, mood.dir, sunny, sun.color, fogged, _amb); } else { g.gQ.value.x = 0; if (inCar) cockpit.wipe(0); } const sm = running && !photo.on && blurOn && fx.smear, h = camera.position.y - carY; SMEAR.set(g, camera, dt, sim.vx, (carY - (smY ?? carY)) / Math.max(dt, 0.008), sim.vz, h, Math.cos(sim.psi), -Math.sin(sim.psi), inCar && sm ? 1 : 0, film ? 0.021 : 0.014, side.u > 0.5 ? 9 : 7); smY = carY; g.mblur.value = sm && !inCar && camMode !== 3 ? Math.max(0, Math.min(1, (sim.speed - 17) / 45)) * 0.034 : 0; g.look.value = photo.on ? photo.look : 0; }
+  if (grade) { const g = grade.uniforms; g.t.value = (t * 7.31) % 100; g.asp.value = camera.aspect; g.drops.value = 0; if (inCar && quality !== 'low' && cockpit.pane) { const N = atm.now, snow = Math.max(N.snow, snowK), air = 1 - tunF, sunny = atm.lightK * (1 - N.gloom) * (1 - atm.n) * air * (mood.dir.y > 0.02 ? 1 : 0); fogged += (Math.min(1, N.fog * 0.62 + N.rain * 0.3 + snow * 0.42) * (0.75 + 0.25 * atm.dark) - fogged) * Math.min(1, dt * 0.5); glass.fit(cockpit.pane); glass.step(dt, Math.min(1.3, N.rain) * air, snow * air, sim.speed, N.fog * air * (1 - Math.min(1, N.rain + snow)), running ? accF / 9.81 : 0, running ? accL / 9.81 : 0); cockpit.wipe(glass.th); camera.updateMatrixWorld(); glass.look(g, camera, car.body, mood.dir, sunny, sun.color, fogged, _amb); } else { g.gQ.value.x = 0; if (inCar) { const air = 1 - tunF; glass.beat(dt, Math.min(1.3, atm.now.rain) * air, Math.max(atm.now.snow, snowK) * air); cockpit.wipe(glass.th); } } const sm = running && !photo.on && blurOn && fx.smear, h = camera.position.y - carY; SMEAR.set(g, camera, dt, sim.vx, (carY - (smY ?? carY)) / Math.max(dt, 0.008), sim.vz, h, Math.cos(sim.psi), -Math.sin(sim.psi), inCar && sm ? 1 : 0, film ? 0.021 : 0.014, side.u > 0.5 ? 9 : 7); smY = carY; g.mblur.value = sm && !inCar && camMode !== 3 ? Math.max(0, Math.min(1, (sim.speed - 17) / 45)) * 0.034 : 0; g.look.value = photo.on ? photo.look : 0; }
   around(dt, inCar);
 }
 
@@ -1126,7 +1126,7 @@ function around(dt, inCar) {
   rain.update(dt, camera, atm.now.rain, scene.fog.color, running ? sim.vx : 0, running ? sim.vz : 0);
   const dark = atm.dark, on = Math.max(0, Math.min(1, (dark - 0.3) / 0.35)), wet = atm.wet; lamps.begin(carY);
   { const L = WX.wxL.value, k = car && (lightsOn || high) ? Math.max(0.02, on) * (high ? 1.7 : 1) : 0; if (k) { const f = Math.sin(sim.psi), c = Math.cos(sim.psi); L.set(sim.x + f * 2, carY + 0.75, sim.z + c * 2, k * 1.15); WX.wxD.value.set(f, -tiltP - 0.012, c).normalize(); } else L.w = 0; }
-  const haze = Math.min(1, 0.16 + 0.75 * atm.now.fog + 0.45 * atm.now.snow + 0.3 * atm.now.rain); lamps.haze(haze * (film ? 0.6 + 0.4 * atm.n : 0.5), film ? 1 : 0.4); lamps.near = loc === 'canyon' && on > 0.02 ? spots.step(dt, walk.on ? walk.x : sim.x, walk.on ? walk.z : sim.z) : null; let dazzle = null, gap = 30;
+  const haze = Math.min(1, 0.16 + 0.75 * atm.now.fog + 0.45 * Math.max(atm.now.snow, snowK) + 0.3 * atm.now.rain); lamps.haze(haze * (film ? 0.6 + 0.4 * atm.n : 0.5), film ? 1 : 0.4); lamps.near = loc === 'canyon' && on > 0.02 ? spots.step(dt, walk.on ? walk.x : sim.x, walk.on ? walk.z : sim.z) : null; let dazzle = null, gap = 30;
   if (lamps.near) for (const e of lamps.near) lamps.street(e.x, e.y - 0.12, e.z, on * Math.min(1, (320 - e.d) / 80), haze);
   if (loc === 'canyon') {
     const cam = camera.position;
@@ -1142,9 +1142,9 @@ function around(dt, inCar) {
   iris += (Math.min(1, ((gap + 2.5) / 19) ** 1.4) - iris) * Math.min(1, dt * 7);
   lens.f = inCar ? 1 : 0.4;
   if (inCar && cockpit?.U) { camera.updateMatrixWorld(); cockpit.U.uRd.value.setRGB(1, 0.92, 0.8).multiplyScalar((lightsOn ? 1 : 0) * Math.max(atm.n, tunF) * (0.16 + 0.5 * atm.white)); _sun.dir = mood.dir; _sun.col = sun.color; _sun.k = sun.intensity / Math.PI * 0.85 * (1 - 0.6 * atm.n); _sun.m = sun.shadow.matrix; cockpit.light(camera, lamps.near || [], on, dazzle, _sun, atm.flash, _skyIn.copy(_amb).multiplyScalar(0.62 * (1 - tunF) * (1 - 0.55 * atm.n))); }
-  if (grade) { const N = atm.now, k = inCar && fx.beam && (lightsOn || high) && quality !== 'low' ? on * Math.min(1, N.fog * 0.85 + N.rain * 0.16 + N.snow * 0.2) * (1 - tunF) * (high ? 1.5 : 1) * 0.06 : 0; run += sim.speed * dt; BEAM.set(grade.uniforms, camera, k, WX.wxL.value, WX.wxD.value, run, high); }
+  if (grade) { const N = atm.now, k = inCar && fx.beam && (lightsOn || high) && quality !== 'low' ? on * Math.min(1, N.fog * 0.85 + N.rain * 0.16 + Math.max(N.snow, snowK) * 0.2) * (1 - tunF) * (high ? 1.5 : 1) * 0.06 : 0; run += sim.speed * dt; BEAM.set(grade.uniforms, camera, k, WX.wxL.value, WX.wxD.value, run, high); }
   if (loc === 'canyon' && (wet > 0.35 || atm.white > 0.35)) wake(dt, wet);
-  roadside(dt); if (car?.beam) car.beam.step(t0b += dt, fx.beam && car.spotOn && !inCar ? on * Math.min(0.5, 0.035 + 0.42 * atm.now.fog + 0.13 * atm.now.rain + 0.1 * atm.now.snow) * (1 - 0.7 * tunF) * (high ? 1.7 : 1) : 0);
+  roadside(dt); if (car?.beam) car.beam.step(t0b += dt, fx.beam && car.spotOn && !inCar ? on * Math.min(0.5, 0.035 + 0.42 * atm.now.fog + 0.13 * atm.now.rain + 0.1 * Math.max(atm.now.snow, snowK)) * (1 - 0.7 * tunF) * (high ? 1.7 : 1) : 0);
   lamps.end(500 + 500 * (1 - atm.now.fog));
   // spray behind the wheels on a wet road
   if (running && wet > 0.35 && sim.speed > 9 && car) { sprayT = Math.min(5, sprayT + dt * (quality === 'high' ? 100 : 55)); const r = () => Math.random() - 0.5, v = Math.min(1, (sim.speed - 9) / 26); while (sprayT > 1) { sprayT--; for (const s of [-1, 1]) { tmpV.set(s * car.track, 0.1, car.rearZ - 0.35).applyMatrix4(car.root.matrixWorld); smoke.emit(tmpV.x + r() * 0.35, carY + 0.1 + Math.random() * 0.15, tmpV.z + r() * 0.35, sim.vx * 0.72 + r() * 1.6, 0.5 + Math.random() * (0.6 + v), sim.vz * 0.72 + r() * 1.6, 0.5 + 0.35 * Math.random(), 2.2 + 1.8 * v, 0.55 + 0.45 * Math.random(), (0.03 + 0.05 * wet) * (0.4 + 0.6 * v), -1); } } }
@@ -1353,13 +1353,13 @@ function update(dt) {
   if (running && adsOn && loc === 'canyon' && meter.tick(dt, camera, canyon.traffic)) store.set(ADKEY, meter.v);
   updateRemotes(dt); if (net.room) { crew.tell(dt, meNow()); net.fps = gov.fps; if ((boardT += dt) > 0.5) { boardT = 0; renderBoard(); } }
 }
-// the driver's mirror shows what is behind: drawn small, every third picture, on the high quality level only
+// the driver's mirrors show what is behind: drawn small, every third picture (every fifth on the middle level, never on the low one)
 let rearRT = null, rearN = 0; const rearCam = new THREE.PerspectiveCamera(18, 3.47, 2.7, 700);
 function mirrorShot() {
   rearRT ||= new THREE.WebGLRenderTarget(416, 120, { type: THREE.HalfFloatType }); cockpit.rear(rearRT.texture); cockpit.rearCam(rearCam); const m = renderer.shadowMap, a = m.autoUpdate, n = m.needsUpdate, t = renderer.getRenderTarget(); m.autoUpdate = m.needsUpdate = false; cockpit.g.visible = false; renderer.setRenderTarget(rearRT); renderer.clear(); renderer.render(scene, rearCam); renderer.setRenderTarget(t); cockpit.g.visible = true; m.autoUpdate = a; m.needsUpdate = n;
 }
 function rearView() {
-  const on = hudCache.incar && quality === 'high' && cockpit?.g; if (!on) { if (cockpit?.g) cockpit.rear(null); return; } if (rearRT && cockpit.rt && ++rearN % 3) return;
+  const on = hudCache.incar && quality !== 'low' && cockpit?.g; if (!on) { if (cockpit?.g) cockpit.rear(null); return; } if (rearRT && cockpit.rt && ++rearN % (quality === 'high' ? 3 : 5)) return;
   mirrorShot();
 }
 function render() { if (refit) fit(); rearView(); if (quality !== 'low') composer.render(); else renderer.render(scene, camera); }

@@ -1,0 +1,12 @@
+Model Information:
+* title:	Rally Car
+* source:	https://sketchfab.com/3d-models/rally-car-e0dfd3b6d19947df85002fd8de0a3a02
+* author:	SpatialNeglect (https://sketchfab.com/jeandiz)
+
+Model License:
+* license type:	CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+* requirements:	Author must be credited. No commercial use.
+
+This work is based on "Rally Car" (https://sketchfab.com/3d-models/rally-car-e0dfd3b6d19947df85002fd8de0a3a02) by SpatialNeglect (https://sketchfab.com/jeandiz) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+
+Changes: the cabin only, out of the same copy: scaled to this body, a panel with the instruments of the road car drawn by the game in place of the racing display, the steering wheel a little higher, a handbrake lever by this game, partly the game's own materials, shading baked in. The mirror overhead comes from "BMW E36 318ti" by Nothing Software (https://sketchfab.com/3d-models/bmw-e36-318ti-f1097224b2c240e3903b20ec46d471b5), CC BY-NC 4.0.

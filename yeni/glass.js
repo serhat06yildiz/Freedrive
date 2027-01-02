@@ -74,14 +74,17 @@ export class Glass {
   _fan(o, a0, a1, b0 = 1, b1 = 1) {      // both blades, from angle a0 to a1
     const P = o.geometry.attributes.position, H = o.geometry.attributes.h, N = this.N; for (let w = 0; w < 2; w++) { const px = this.px[w], l = this.L[w], l0 = this.r0[w]; for (let i = 0; i < N; i++) { const f = i / (N - 1), t = a0 + (a1 - a0) * f, c = -Math.cos(t), s = Math.sin(t), b = b0 + (b1 - b0) * f; for (let j = 0; j < 2; j++) { const r = j ? l : l0, k = w * N * 2 + i * 2 + j; P.setXYZ(k, (px + c * r) / WS + 0.5, (s * r + PY) / WS + 0.004, 0); H.setXY(k, r + w * 3, b); } } } P.needsUpdate = H.needsUpdate = true;
   }
+  // how wet the glass is, and the wipers: how often follows from how much comes down
+  swing(dt, rain, snow, mist) { const fall = rain + snow; this.wet = Math.min(1, this.wet + dt * (rain * 0.5 + snow * 0.15 + mist * 0.04)); if (fall < 0.02) this.wet = Math.max(0, this.wet - dt / 14); this.cover = snow > 0.02 ? Math.min(1, this.cover + dt * snow * 0.3) : Math.max(0, this.cover - dt / 12);
+    this.T = WD + (rain > 0.95 ? 0 : rain > 0.5 ? 0.35 : rain > 0.15 ? 1.6 : snow > 0.5 ? 1.0 : snow > 0.1 ? 2.2 : 4.5); const s0 = this.s; this.s += dt; if (this.s >= this.T && (fall > 0.05 || this.wet > 0.25 || this.cover > 0.1)) { this.s = 0; } this.th = this.angle(); this.hum = this.s < WD || s0 < WD ? 1 : 0; }
+  // the blades alone, for the low quality level where nothing is painted on the glass
+  beat(dt, rain, snow) { if (rain + snow < 0.02 && this.wet < 0.01 && this.cover < 0.01 && this.s > WD) { this.hum = 0; return; } this.swing(Math.min(dt, 0.1), rain, snow, 0); }
   // rain, snow 0..1.3; v: speed over ground; ax, ay: how hard the car speeds up and is pulled to its left, in g
   step(dt, rain, snow, v, mist, ax = 0, ay = 0) {
     const fall = rain + snow; this.ticks = 0; if (!this.pane) return; if (fall < 0.02 && mist < 0.3 && this.wet < 0.01 && this.cover < 0.01 && this.s > WD && !this.Q.c) { if (!this.dusty) this._dust(); this.busy = false; return; }
     this.busy = true; this.acc += Math.min(dt, 0.1); if (this.acc < 0.0125) return; dt = this.acc; this.acc = 0;
     const r = this.r, old = r.getRenderTarget(), ac = r.autoClear, W = this.pane, D = this.drops, Q = this.Q, air = Math.min(1, v / 26), rate = (q) => { const n = q * dt, i = Math.floor(n); return i + (rnd() < n - i ? 1 : 0); }; r.autoClear = false; this.dusty = false;
-    this.wet = Math.min(1, this.wet + dt * (rain * 0.5 + snow * 0.15 + mist * 0.04)); if (fall < 0.02) this.wet = Math.max(0, this.wet - dt / 14); this.cover = snow > 0.02 ? Math.min(1, this.cover + dt * snow * 0.3) : Math.max(0, this.cover - dt / 12);
-    // ---- the wipers: how often follows from how much comes down
-    this.T = WD + (rain > 0.95 ? 0 : rain > 0.5 ? 0.35 : rain > 0.15 ? 1.6 : snow > 0.5 ? 1.0 : snow > 0.1 ? 2.2 : 4.5); const s0 = this.s, a0 = this.angle(); this.s += dt; if (this.s >= this.T && (fall > 0.05 || this.wet > 0.25 || this.cover > 0.1)) { this.s = 0; } const a1 = this.angle(), moving = this.s < WD || s0 < WD, up = this.s < WD / 2; this.th = a1; this.hum = moving ? 1 : 0;
+    const s0 = this.s, a0 = this.angle(); this.swing(dt, rain, snow, mist); const a1 = this.th, moving = this.hum > 0, up = this.s < WD / 2;
     // ---- what comes down: the faster the car, the more of it, and the finer
     Q.grid(); const fine = 1 - 0.28 * air; for (let n = rate(360 * rain * (0.5 + 1.5 * air)); n > 0; n--) this._land(0, (rnd() - 0.5) * 2 * W.w, rnd() * W.h, (0.0015 + 0.0008 * Math.min(1, rain) + 0.0062 * rnd() ** 2.7) * fine); for (let n = rate(mist * 70); n > 0; n--) this._land(0, (rnd() - 0.5) * 2 * W.w, rnd() * W.h, 0.0011 + 0.0011 * rnd());
     for (let p = 1; p < 3; p++) for (let n = rate(150 * rain * (0.4 + 0.9 * air)); n > 0; n--) this._land(p, rnd() * SS, rnd() * W.sh, (0.0017 + 0.0058 * rnd() ** 2.5) * fine);

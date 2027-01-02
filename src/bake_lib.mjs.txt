@@ -4,12 +4,12 @@ export const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDepend
 export { S };
 // every primitive in metres, in the game's axes, as { node, mat, P, N, U, I }
 export async function parts(file, { k = 1, flip = false, keepU = true } = {}) {
-  const d = await io.read(file), out = []; const walk = (n, name) => {
+  const d = await io.read(file), out = []; const walk = (n, name, top) => {
     const nm = n.getName() || name, m = n.getMesh(); if (m) for (const p of m.listPrimitives()) {
       const W = n.getWorldMatrix(), a = p.getAttribute('POSITION'), b = p.getAttribute('NORMAL'), c = p.getAttribute('TEXCOORD_0'), n_ = a.getCount(), P = new Float32Array(n_ * 3), N = new Float32Array(n_ * 3), U = new Float32Array(n_ * 2), v = [0, 0, 0], s = flip ? -1 : 1;
       for (let i = 0; i < n_; i++) { a.getElement(i, v); for (let j = 0; j < 3; j++) P[i * 3 + j] = (W[j] * v[0] + W[4 + j] * v[1] + W[8 + j] * v[2] + W[12 + j]) * k * (j === 1 ? 1 : s); if (b) { b.getElement(i, v); const q = [0, 1, 2].map((j) => (W[j] * v[0] + W[4 + j] * v[1] + W[8 + j] * v[2]) * (j === 1 ? 1 : s)), l = Math.hypot(...q) || 1; for (let j = 0; j < 3; j++) N[i * 3 + j] = q[j] / l; } if (c) { c.getElement(i, v); U[i * 2] = v[0]; U[i * 2 + 1] = v[1]; } }
-      out.push({ node: nm, mat: p.getMaterial()?.getName() || '', P, N, U, I: Uint32Array.from(p.getIndices() ? p.getIndices().getArray() : Array.from({ length: n_ }, (_, i) => i)) });
-    } for (const c of n.listChildren()) walk(c, nm); }; for (const s of d.getRoot().listScenes()) for (const n of s.listChildren()) walk(n, ''); return { doc: d, parts: out };
+      out.push({ top: top.getName(), at: top.getTranslation(), node: nm, mat: p.getMaterial()?.getName() || '', P, N, U, I: Uint32Array.from(p.getIndices() ? p.getIndices().getArray() : Array.from({ length: n_ }, (_, i) => i)) });
+    } for (const c of n.listChildren()) walk(c, nm, top); }; for (const s of d.getRoot().listScenes()) for (const n of s.listChildren()) walk(n, '', n); return { doc: d, parts: out };
 }
 export const pick = (q, keep) => { const M = new Map(), I = []; for (let t = 0; t < q.I.length; t += 3) if (keep(q.I[t], q.I[t + 1], q.I[t + 2], t / 3)) for (let j = 0; j < 3; j++) { const i = q.I[t + j]; if (!M.has(i)) M.set(i, M.size); I.push(M.get(i)); } const n = M.size, o = { ...q, P: new Float32Array(n * 3), N: new Float32Array(n * 3), U: new Float32Array(n * 2), I: Uint32Array.from(I) }; if (q.C) o.C = new Float32Array(n); for (const [i, j] of M) { o.P.set(q.P.subarray(i * 3, i * 3 + 3), j * 3); o.N.set(q.N.subarray(i * 3, i * 3 + 3), j * 3); o.U.set(q.U.subarray(i * 2, i * 2 + 2), j * 2); if (q.C) o.C[j] = q.C[i]; } return o; };
 export const merge = (L) => { let n = 0, m = 0; for (const q of L) { n += q.P.length / 3; m += q.I.length; } const o = { ...L[0], P: new Float32Array(n * 3), N: new Float32Array(n * 3), U: new Float32Array(n * 2), I: new Uint32Array(m) }; let a = 0, b = 0; for (const q of L) { o.P.set(q.P, a * 3); o.N.set(q.N, a * 3); o.U.set(q.U, a * 2); for (let i = 0; i < q.I.length; i++) o.I[b + i] = q.I[i] + a; a += q.P.length / 3; b += q.I.length; } return o; };

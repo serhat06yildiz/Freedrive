@@ -9,4 +9,4 @@ Model License:
 
 This work is based on "Mazda RX-7 FD" (https://sketchfab.com/3d-models/mazda-rx-7-fd-d35ff630df614771b82e7b2f59035b1e) by Lexyc16 (https://sketchfab.com/Lexyc16) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
-Changes: fewer triangles, smaller pictures, shading baked in, lamps that rise, tail lamps and plate by this game; seats and dashboard seen through the windows come from the Civic model (tiedtke, CC BY 4.0).
+Changes: fewer triangles, smaller pictures, shading baked in, lamps that rise, tail lamps and plate by this game; wheels and tyres brought to the sizes of the real car. The wipers, and the seats and dashboard seen through the windows, come from "Mazda rx-7" by danok98 (see ruzgar_cabin_license.txt).
