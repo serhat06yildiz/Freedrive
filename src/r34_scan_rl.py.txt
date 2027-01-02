@@ -1,0 +1,38 @@
+# reliefs: a height picture cut out along a smooth line becomes a mesh with a rim
+import numpy as np, cv2
+from scipy.sparse import csr_matrix, diags
+from scipy.sparse.linalg import spsolve
+def skin(r,bad,lam,cuts=(),w=None,f=4,hcuts=()):   # what is missing or noisy is stretched over like a skin; may fold along upright (column, from, to) and level (row, from, to) lines
+    h,W=r.shape; a=np.where(bad,0,np.nan_to_num(r)).astype(np.float32); Wg=(~bad).astype(np.float32)*(1 if w is None else w); sz=(W//f,h//f); A=cv2.resize(a*Wg,sz,interpolation=cv2.INTER_AREA); M=cv2.resize(Wg,sz,interpolation=cv2.INTER_AREA); A=np.where(M>1e-4,A/np.maximum(M,1e-6),0); n=A.size; hh,w2=A.shape; idx=np.arange(n).reshape(hh,w2)
+    i,j,k=idx[:,:-2],idx[:,1:-1],idx[:,2:]; kp=np.ones_like(i,bool); i2,j2,k2=idx[:-2],idx[1:-1],idx[2:]; kq=np.ones_like(i2,bool)
+    for c,a0,a1 in cuts: J=np.arange(w2-2); m=(J+.5<=c/f)&(c/f<=J+2.5); kp[int(a0/f):int(a1/f)][:,m]=False
+    for c,a0,a1 in hcuts: J=np.arange(hh-2); m=np.where((J+.5<=c/f)&(c/f<=J+2.5))[0]; kq[m,int(a0/f):int(a1/f)]=False
+    D2=lambda i,j,k:(lambda m:csr_matrix((np.concatenate([np.ones(m),-2*np.ones(m),np.ones(m)]),(np.tile(np.arange(m),3),np.concatenate([i,j,k]))),(m,n)))(len(i))
+    L1=D2(i[kp],j[kp],k[kp]); L2=D2(i2[kq],j2[kq],k2[kq]); m=hh*(w2-1); E=csr_matrix((np.concatenate([np.ones(m),-np.ones(m)]),(np.tile(np.arange(m),2),np.concatenate([idx[:,:-1].ravel(),idx[:,1:].ravel()]))),(m,n))
+    x=spsolve(((L1.T@L1+L2.T@L2)*lam+E.T@E*1e-6+diags(M.ravel().astype(float)+1e-9)).tocsc(),(A*M).ravel()).reshape(hh,w2).astype(np.float32); return cv2.GaussianBlur(cv2.resize(x,(W,h),interpolation=cv2.INTER_CUBIC),(0,0),f*.55)
+def field(P,shape,s=1.,blur=3.,sup=4):   # a closed outline -> smooth field, above 0 inside
+    m=np.zeros(shape,np.uint8); cv2.fillPoly(m,[np.round(np.array(P)*s*16).astype(np.int32)],255,cv2.LINE_AA,4); return cv2.GaussianBlur(m.astype(np.float32)/255,(0,0),blur)-.5
+def mesh(Q,S,UV=None,step=1,rim=None):   # Q: h x w x 3 points, S: field; keeps S > 0, cut exactly on the line; rim: way the edge goes down (3 numbers), a second mesh
+    Q=Q[::step,::step]; S=S[::step,::step].copy(); S[S==0]=1e-6; h,w=S.shape; UV=np.stack(np.meshgrid(np.arange(w)*step,np.arange(h)*step),-1).astype(np.float32) if UV is None else UV[::step,::step]; V=Q.reshape(-1,3).astype(np.float64); T=UV.reshape(-1,2).astype(np.float64); s=S.ravel(); idx=np.arange(h*w).reshape(h,w); a,b,c,d=idx[:-1,:-1].ravel(),idx[:-1,1:].ravel(),idx[1:,:-1].ravel(),idx[1:,1:].ravel(); F=np.concatenate([np.stack([a,c,b],1),np.stack([b,c,d],1)]); pos=s[F]>0; k=pos.sum(1); out=[F[k==3]]; nv=[V];nt=[T]; n=len(V); edges=[]
+    for cnt,lone in ((1,True),(2,False)):
+        G=F[k==cnt]; p=pos[k==cnt]; i=np.argmax(p if lone else ~p,1); R=np.arange(len(G)); A,B,C=G[R,i],G[R,(i+1)%3],G[R,(i+2)%3]; t1=s[A]/(s[A]-s[B]); t2=s[A]/(s[A]-s[C]); nv+=[V[A]+(V[B]-V[A])*t1[:,None],V[A]+(V[C]-V[A])*t2[:,None]]; nt+=[T[A]+(T[B]-T[A])*t1[:,None],T[A]+(T[C]-T[A])*t2[:,None]]; m=len(G); i1=n+np.arange(m); i2=i1+m; n+=2*m
+        if lone: out.append(np.stack([A,i1,i2],1)); edges.append(np.stack([i1,i2],1))
+        else: out+= [np.stack([i1,B,C],1),np.stack([i1,C,i2],1)]; edges.append(np.stack([i2,i1],1))
+    V=np.concatenate(nv);T=np.concatenate(nt);F=np.concatenate(out); E=np.concatenate(edges); _,u,inv=np.unique(np.round(V*2e5).astype(np.int64),axis=0,return_index=True,return_inverse=True); inv=inv.ravel(); V,T,F,E=V[u],T[u],inv[F],inv[E]; F=F[(F[:,0]!=F[:,1])&(F[:,1]!=F[:,2])&(F[:,0]!=F[:,2])]; use=np.unique(F); mp=np.full(len(V),-1); mp[use]=np.arange(len(use)); M={'P':V[use],'U':T[use],'I':mp[F]}
+    if rim is None: return M
+    E=E[E[:,0]!=E[:,1]]; q=V[E]; n=len(E); P=np.concatenate([q[:,0],q[:,1],q[:,1]+rim,q[:,0]+rim]); i=np.arange(n); return M,{'P':P,'U':np.concatenate([T[E[:,0]],T[E[:,1]]]*2)[np.r_[0:2*n,n:2*n,0:n]],'I':np.concatenate([np.stack([i,i+n,i+2*n],1),np.stack([i,i+2*n,i+3*n],1)])}
+def normals(M,out=None):
+    P,I=M['P'],M['I']; f=np.cross(P[I[:,1]]-P[I[:,0]],P[I[:,2]]-P[I[:,0]])
+    if out is not None and (f@np.array(out)).sum()<0: I=M['I']=I[:,[0,2,1]]; f=-f
+    N=np.zeros_like(P)
+    for j in range(3): np.add.at(N,I[:,j],f)
+    M['N']=N/(np.linalg.norm(N,axis=1,keepdims=True)+1e-15); return M
+def detail(I,sig,lo=.3,hi=2.6,sat=.75,wb=(.80,1.0,1.17),mask=None):   # print and joints without the light that fell on them
+    I=np.clip(I.astype(np.float32)/np.array(wb,np.float32),2,255); L=I@np.array([.3,.55,.15],np.float32); l=np.minimum(np.log(L),np.log(205)); m=np.ones_like(l) if mask is None else mask.astype(np.float32); lp=cv2.GaussianBlur(l*m,(0,0),sig)/np.maximum(cv2.GaussianBlur(m,(0,0),sig),1e-3); ch=I/L[...,None]; return np.clip(np.exp(l-lp),lo,hi),np.clip(1+(ch-1)*sat,.3,2.5)
+def save(parts,f):   # {name: mesh} -> one file the bake script reads
+    import json; H=[];B=b''
+    for n,M in parts.items():
+        e={'name':n}
+        for k,t in (('P','f4'),('N','f4'),('U','f4'),('I','u4')): a=np.ascontiguousarray(M[k],t).tobytes(); e[k]=[len(B),len(a)//4]; B+=a
+        H.append(e)
+    open(f+'.bin','wb').write(B); open(f+'.json','w').write(json.dumps(H))

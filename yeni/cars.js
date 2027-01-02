@@ -14,7 +14,7 @@ export const CARS = [
   {
     // R34 GT-R: 1540 kg, 55/45, wheelbase 2.665 m; the 2.6 twin-turbo really gave some 330 hp; Getrag's six gears with 3.545 behind them;
     // four-wheel drive that pulls with the rear wheels alone until they slip
-    metal: 0.3, id: 'sahin', glb: true, name: 'Midnight R34', engine: '2.6 straight-six, twin-turbo', hp: 330, kg: 1540, color: 0x123f9c,
+    metal: 0.3, id: 'sahin', glb: true, cabin: true, name: 'Midnight R34', engine: '2.6 straight-six, twin-turbo', hp: 330, kg: 1540, color: 0x123f9c,
     plate: '34 GTR 34', awd: true,
     body: { stations: [[-2.35, 0.808, 0.29, 0.91, 0.99], [-1.322, 0.883, 0.2, 0.91, 1.0], [0, 0.878, 0.2, 0.902, 0.95], [1.322, 0.878, 0.2, 0.84, 0.92], [2.25, 0.768, 0.22, 0.7, 0.76]] },
     glass: { ws0: 0.894, ws1: 0.236, rf1: -0.979, rb: -1.621, roof: 1.335, gw: 0.735 },
@@ -28,7 +28,7 @@ export const CARS = [
       drive: 1.5, turbo: 1.15, whistle: [2200, 0.3], bov: 1.1, flutter: 0.8, gain: 1.0, popRate: 0.9 },
   },
   {
-    metal: 0.45, id: 'kuzgun', glb: true, name: 'Raven GT', engine: '3.0 straight-six, twin-turbo', hp: 420, kg: 1510, color: 0xa80c14,
+    metal: 0.45, id: 'kuzgun', glb: true, cabin: true, name: 'Raven GT', engine: '3.0 straight-six, twin-turbo', hp: 420, kg: 1510, color: 0xa80c14,
     plate: '34 GT 2030',
     body: { stations: [[-2.26, 0.749, 0.3, 0.885, 0.95], [-1.235, 0.899, 0.2, 0.885, 0.96], [0, 0.875, 0.2, 0.885, 0.9], [1.3, 0.9, 0.2, 0.8, 0.88], [2.26, 0.736, 0.19, 0.6, 0.66]] },
     glass: { ws0: 0.77, ws1: 0.04, rf1: -0.91, rb: -1.78, roof: 1.262, gw: 0.735 },
@@ -42,7 +42,7 @@ export const CARS = [
       drive: 1.3, turbo: 1.7, whistle: [1850, 0.24], bov: 1.35, flutter: 0.85, gain: 1.15, popRate: 0.7 },
   },
   {
-    id: 'ruzgar', glb: true, pop: [0.715, 1.52, -0.74, true], name: 'Buzzsaw R2', engine: '1.3 twin-rotor Wankel, twin-turbo', hp: 300, kg: 1290, color: 0xe8b510,
+    id: 'ruzgar', glb: true, cabin: true, pop: [0.715, 1.52, -0.74, true], name: 'Buzzsaw R2', engine: '1.3 twin-rotor Wankel, twin-turbo', hp: 300, kg: 1290, color: 0xe8b510,
     plate: '34 BZ 213',
     body: { stations: [[-2.2, 0.72, 0.33, 0.83, 0.9], [-1.2175, 0.895, 0.2, 0.83, 0.93], [0, 0.869, 0.2, 0.828, 0.87], [1.2175, 0.882, 0.2, 0.74, 0.79], [2.06, 0.567, 0.23, 0.5, 0.55]] },
     glass: { ws0: 0.7, ws1: -0.027, rf1: -0.907, rb: -1.7, roof: 1.232, gw: 0.71 },
@@ -56,7 +56,7 @@ export const CARS = [
       drive: 2.2, turbo: 1.0, whistle: [2600, 0.27], bov: 1.0, flutter: 0.25, gain: 0.85, popRate: 1.5 },
   },
   {
-    metal: 0.55, id: 'kartal', glb: true, name: 'Outlaw GTS', engine: '3.2 straight-six, naturally aspirated', hp: 321, kg: 1460, color: 0x3c2f74,
+    metal: 0.55, id: 'kartal', glb: true, cabin: true, name: 'Outlaw GTS', engine: '3.2 straight-six, naturally aspirated', hp: 321, kg: 1460, color: 0x3c2f74,
     plate: '34 GTS 32',
     body: { stations: [[-2.3, 0.744, 0.27, 0.86, 0.96], [-1.338, 0.858, 0.2, 0.86, 0.96], [0, 0.87, 0.17, 0.847, 0.89], [1.338, 0.854, 0.2, 0.76, 0.83], [2.12, 0.669, 0.15, 0.6, 0.64]] },
     glass: { ws0: 0.866, ws1: 0.095, rf1: -1.19, rb: -1.807, roof: 1.295, gw: 0.712 },

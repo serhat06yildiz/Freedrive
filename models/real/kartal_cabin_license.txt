@@ -1,0 +1,11 @@
+The cabin in kartal_cabin.glb
+
+* title:	BMW E36 318ti
+* source:	https://sketchfab.com/3d-models/bmw-e36-318ti-f1097224b2c240e3903b20ec46d471b5
+* author:	Nothing Software (https://sketchfab.com/nothingsoftware)
+* license type:	CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+* requirements:	Author must be credited. No commercial use.
+
+This work is based on "BMW E36 318ti" (https://sketchfab.com/3d-models/bmw-e36-318ti-f1097224b2c240e3903b20ec46d471b5) by Nothing Software (https://sketchfab.com/nothingsoftware) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+
+Changes: the cabin only: fewer triangles, fitted to this body, the game's own materials, needle instruments, radio display and mirror picture, several small pictures put on one sheet, shading baked in.

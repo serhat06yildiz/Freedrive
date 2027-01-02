@@ -1,0 +1,36 @@
+# the scan of the real R34 cabin: loading, turning into the car's axes (mirrored to left-hand drive), looking at it along straight rays
+import trimesh, numpy as np, cv2, sys
+from PIL import Image
+Image.MAX_IMAGE_PIXELS=None
+TEX=np.asarray(Image.open('/home/claude/dl/mod/m/r34in/tex.png')); S0=0.0687
+def load():
+    s=trimesh.load('/home/claude/dl/mod/m/r34in/a.glb',process=False); V=[];F=[];U=[];n=0
+    for name,g in s.geometry.items():
+        for node in s.graph.nodes_geometry:
+            T,gn=s.graph[node]
+            if gn==name: P=trimesh.transform_points(g.vertices,T)
+        uv=getattr(g.visual,'uv',None)
+        if uv is None: continue          # the colourless filler
+        V.append(P);F.append(g.faces+n);U.append(uv);n+=len(P)
+    V=np.vstack(V);F=np.vstack(F);U=np.vstack(U); return V,F,U
+def rot(rx,ry,rz):
+    a,b,c=rx,ry,rz; X=np.array([[1,0,0],[0,np.cos(a),-np.sin(a)],[0,np.sin(a),np.cos(a)]]);Y=np.array([[np.cos(b),0,np.sin(b)],[0,1,0],[-np.sin(b),0,np.cos(b)]]);Z=np.array([[np.cos(c),-np.sin(c),0],[np.sin(c),np.cos(c),0],[0,0,1]]); return X@Y@Z
+class Scan:
+    def __init__(s,R=np.eye(3),k=S0,t=(0,0,0),drop=None):
+        V,F,U=load(); V=V*np.array([1,1,-1])*k; V=V@R.T+np.array(t); F=F[:,[0,2,1]]; s.V,s.F,s.U=V,F,U
+        if drop is not None: s.F=F[~drop(V[F].mean(1),V[F])]
+        s.m=trimesh.Trimesh(V,s.F,process=False); s.r=trimesh.ray.ray_pyembree.RayMeshIntersector(s.m)
+    def cast(s,o,d):   # -> distance, colour, normal, face
+        o=np.asarray(o,float).reshape(-1,3); d=np.asarray(d,float).reshape(-1,3); d=d/np.linalg.norm(d,axis=1,keepdims=True); f=s.r.intersects_first(o,d); hit=f>=0; n=len(o); D=np.full(n,np.nan); C=np.zeros((n,3),np.float32); N=np.zeros((n,3)); i=np.where(hit)[0]; T=s.V[s.F[f[i]]]; nn=np.cross(T[:,1]-T[:,0],T[:,2]-T[:,0]); dn=(nn*d[i]).sum(1); dn[np.abs(dn)<1e-15]=1e-15; t=((T[:,0]-o[i])*nn).sum(1)/dn; P=o[i]+d[i]*t[:,None]; D[i]=t
+        b=trimesh.triangles.points_to_barycentric(T,P); uv=(s.U[s.F[f[i]]]*np.clip(b,0,1)[:,:,None]).sum(1); h,w=TEX.shape[:2]; x=np.clip(uv[:,0]*w,0,w-1).astype(int); y=np.clip((1-uv[:,1])*h,0,h-1).astype(int); C[i]=TEX[y,x]; l=np.linalg.norm(nn,axis=1); N[i]=nn/np.maximum(l,1e-15)[:,None]; return D,C,N,f
+def ortho(s,org,ax,ay,ad,w,h,px):   # picture of w x h metres, px pixels a metre; org: middle
+    W,H=int(w*px),int(h*px); u=(np.arange(W)+.5)/px-w/2; v=h/2-(np.arange(H)+.5)/px; uu,vv=np.meshgrid(u,v); o=np.array(org)+uu[...,None]*np.array(ax)+vv[...,None]*np.array(ay); D,C,N,f=s.cast(o.reshape(-1,3),np.broadcast_to(ad,(W*H,3))); return D.reshape(H,W),C.reshape(H,W,3),N.reshape(H,W,3)
+def grid(img,org,ax,ay,w,h,px,step=.1):
+    im=img.copy(); ix=int(np.argmax(np.abs(ax)));iy=int(np.argmax(np.abs(ay))); H,W=im.shape[:2]
+    for sgn,i,L,isx in ((ax[ix],ix,w,1),(ay[iy],iy,h,0)):
+        a=org[i]-L/2;b=org[i]+L/2
+        for q in np.arange(np.ceil(a/step),np.floor(b/step)+1)*step:
+            k=(q-org[i])*sgn
+            if isx: x=int((k+w/2)*px); cv2.line(im,(x,0),(x,H),(0,200,255),1); cv2.putText(im,'%.1f'%q,(x+2,12),0,.4,(0,255,255),1)
+            else: y=int((h/2-k)*px); cv2.line(im,(0,y),(W,y),(0,200,255),1); cv2.putText(im,'%.1f'%q,(2,y-2),0,.4,(0,255,255),1)
+    return im

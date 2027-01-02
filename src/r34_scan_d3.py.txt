@@ -1,0 +1,24 @@
+exec(open('d2.py').read().split('med=np.where')[0])
+from scipy.interpolate import PchipInterpolator as Pch
+# ---- the hood's lip over the instruments: a clean arch; its height is known left and right of the tear
+lipC=np.array([84,92,108,130,160,200,260,330,385,420,440,452,458]); lipR=np.array([560,536,518,505,495,488,482,481,487,500,516,536,560])
+lip=Pch(lipC,lipR)(np.arange(84,459)); lr=Pch([84,110,140,180,230,290,350,400,430,458],[.318,.352,.38,.398,.408,.411,.407,.392,.36,.305])(np.arange(84,459))
+bad|=(xx>=84)&(xx<=458)&(yy>np.interp(xx[0],np.arange(84,459),lip)[None]-26)&(yy<600)
+fix=np.zeros((h,w),bool); rf=r.copy()
+for c in range(84,459):
+    q=int(round(lip[c-84])); fix[q-6:q+3,c]=True; rf[q-6:q+3,c]=lr[c-84]
+def skin2(r,bad,lam,cuts=(),w8=None,f=4):   # as skin(), but may fold sharply along the given upright lines (column, from row, to row)
+    a=r.copy(); a[bad]=0; W8=(~bad).astype(np.float32)*(1 if w8 is None else w8); A=cv2.resize(a*W8,(w//f,h//f),interpolation=cv2.INTER_AREA); M=cv2.resize(W8,(w//f,h//f),interpolation=cv2.INTER_AREA); A=np.where(M>1e-4,A/np.maximum(M,1e-6),0); n=A.size; hh,w2=A.shape; idx=np.arange(n).reshape(hh,w2)
+    i,j,k=idx[:,:-2],idx[:,1:-1],idx[:,2:]; keep=np.ones_like(i,bool)
+    for c,a0,a1 in cuts: cc=c/f; J=np.arange(w2-2); m=(J+.5<=cc)&(cc<=J+2.5); keep[int(a0/f):int(a1/f)][:,m]=False
+    def D2(i,j,k): m=len(i); return csr_matrix((np.concatenate([np.ones(m),-2*np.ones(m),np.ones(m)]),(np.tile(np.arange(m),3),np.concatenate([i,j,k]))),(m,n))
+    L1=D2(i[keep],j[keep],k[keep]); L2=D2(idx[:-2].ravel(),idx[1:-1].ravel(),idx[2:].ravel()); L3=(idx[:,:-1].ravel(),idx[:,1:].ravel()); m=len(L3[0]); E=csr_matrix((np.concatenate([np.ones(m),-np.ones(m)]),(np.tile(np.arange(m),2),np.concatenate(L3))),(m,n))
+    K=(L1.T@L1+L2.T@L2)*lam+E.T@E*1e-6+diags(M.ravel().astype(float)+1e-9); x=spsolve(K.tocsc(),(A*M).ravel()).reshape(hh,w2).astype(np.float32); return x
+cuts=[(452,500,1100),(484,500,930),(694,500,930),(738,500,1100)]
+x=skin2(r,bad,8.,cuts); up=cv2.resize(x,(w,h),interpolation=cv2.INTER_LINEAR); bad2=bad|(np.abs(np.nan_to_num(r)-up)>.022); bad2[fix]=False; rr=np.where(fix,rf,r); w8=np.ones((h,w),np.float32); w8[fix]=12; w8[(yy<470)&~fix]=.045; w8[(xx>745)&(yy<690)]=.045
+w8[(xx>455)&(xx<735)&(yy>470)]=1.5; w8[(yy>690)&((xx<440)|(xx>745))]=.012
+x=skin2(rr,bad2,60.,cuts,w8); base=cv2.resize(x,(w,h),interpolation=cv2.INTER_LINEAR); base=cv2.GaussianBlur(base,(0,0),2.2)
+np.savez('dash3.npz',base=base,x=x,lip=lip,lr=lr)
+def shade(r,name,L=(.3,.75,-.6)):
+    X=np.broadcast_to(xs[::2][None],r.shape); P=ph[::2][:,None]; Y=.5+r*np.sin(P); Zz=.3+r*np.cos(P); Q=np.stack([X,Y,Zz],-1); a=np.gradient(Q,axis=1); b=np.gradient(Q,axis=0); n=np.cross(a,b); n/=np.linalg.norm(n,axis=2,keepdims=True)+1e-12; n*=np.sign((n*np.stack([0*X,np.sin(P)+0*X,np.cos(P)+0*X],-1)).sum(2))[...,None]; l=np.clip(n@np.array(L),0,1)*200+30; cv2.imwrite(name,l.astype(np.uint8))
+shade(base,'s3.jpg'); print('err',np.nanmedian(np.abs(np.where(bad2,np.nan,r-base))))

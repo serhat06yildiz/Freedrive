@@ -1,0 +1,29 @@
+import numpy as np, cv2
+from scipy.ndimage import gaussian_filter as G, median_filter
+from scipy.sparse import lil_matrix, csr_matrix, diags
+from scipy.sparse.linalg import spsolve
+Z=np.load('dash.npz'); R=Z['r'][:,::-1].astype(np.float32); C=Z['c'][:,::-1].astype(np.float32); xs=Z['xs'][::-1]; ph=Z['ph']; H,W=R.shape   # 2 px a 1.25 mm step: coordinates below are in the small picture (1216 x 1100), doubled
+def poly(P,s=1): m=np.zeros((H//(1 if s==2 else 2),W//(1 if s==2 else 2)),np.uint8); cv2.fillPoly(m,[np.round(np.array(P)*s).astype(np.int32)],1); return m>0
+r=R[::2,::2]; h,w=r.shape; yy,xx=np.mgrid[:h,:w]
+bad=~np.isfinite(r)|(r<.1)|(r>.43)
+bad|=((xx-592)/98)**2+((yy-278)/112)**2<1                                # the torn speaker in the middle
+bad|=poly([(905,0),(1216,0),(1216,462),(1118,430),(1040,360),(950,235),(905,150)])  # the sky in the windscreen
+bad|=poly([(0,0),(75,0),(75,110),(66,372),(0,372)])
+bad|=poly([(243,175),(402,175),(402,500),(243,500)])                     # the torn hood over the instruments
+bad|=poly([(180,80),(280,80),(280,170),(180,170)])
+bad|=poly([(84,505),(460,505),(460,612),(84,612)])                       # the instruments' own hole, filled further down
+bad|=poly([(96,580),(300,560),(300,840),(140,840),(140,640),(96,620)])|poly([(300,600),(455,570),(455,625),(300,660)])
+bad|=poly([(486,604),(700,612),(698,712),(486,708)])                     # the open tray
+bad|=poly([(560,780),(622,780),(640,880),(700,890),(700,1100),(480,1100),(480,890),(560,880)])
+bad|=(xx>1172)|(yy>965)|(yy<64)
+bad|=poly([(243,820),(470,820),(470,1100),(243,1100)])
+# what is missing is stretched over like a skin, between what is known (least squares: smooth, and close to the known)
+def skin(r,bad,lam,f=4):
+    a=r.copy(); a[bad]=0; ww=(~bad).astype(np.float32); A=cv2.resize(a*1,(w//f,h//f),interpolation=cv2.INTER_AREA); M=cv2.resize(ww,(w//f,h//f),interpolation=cv2.INTER_AREA); ok=M>.35; A=np.where(ok,A/np.maximum(M,1e-6),0); n=A.size; hh,w2=A.shape; idx=np.arange(n).reshape(hh,w2)
+    def D2(i,j,k): m=len(i); return csr_matrix((np.concatenate([np.ones(m),-2*np.ones(m),np.ones(m)]),(np.tile(np.arange(m),3),np.concatenate([i,j,k]))),(m,n))
+    L1=D2(idx[:,:-2].ravel(),idx[:,1:-1].ravel(),idx[:,2:].ravel()); L2=D2(idx[:-2].ravel(),idx[1:-1].ravel(),idx[2:].ravel()); K=(L1.T@L1+L2.T@L2)*lam+diags(ok.ravel().astype(float)+1e-9); x=spsolve(K.tocsc(),(A*ok).ravel()); return cv2.resize(x.reshape(hh,w2).astype(np.float32),(w,h),interpolation=cv2.INTER_CUBIC)
+med=np.where(bad,np.nan,r); base=skin(r,bad,6.); d=np.where(bad,0,r-base); bad|=np.abs(d)>.03; base=skin(r,bad,1.5); soft=skin(r,bad,25.)
+np.savez('dash2.npz',base=base,soft=soft,bad=bad)
+def shade(r,name):
+    X=np.broadcast_to(xs[::2][None],r.shape); P=ph[::2][:,None]; Y=.5+r*np.sin(P); Zz=.3+r*np.cos(P); Q=np.stack([X,Y,Zz],-1); a=np.gradient(Q,axis=1); b=np.gradient(Q,axis=0); n=np.cross(a,b); n/=np.linalg.norm(n,axis=2,keepdims=True)+1e-12; n*=np.sign((n*np.stack([0*X,np.sin(P)+0*X,np.cos(P)+0*X],-1)).sum(2))[...,None]; l=np.clip(n@(np.array([.3,.75,-.6])/1.01),0,1)*200+30; cv2.imwrite(name,l.astype(np.uint8))
+shade(base,'s_base.jpg'); shade(soft,'s_soft.jpg'); cv2.imwrite('s_bad.jpg',(bad*255).astype(np.uint8))

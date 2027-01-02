@@ -1,0 +1,11 @@
+from sc import *
+k=S0*0.6; X0=.08
+WC=np.array([.305+X0,.69,-.135]); LE=.41; AX=np.array([0,np.sin(LE),np.cos(LE)])   # the wheel's axis, away from the driver (top leans away)
+def drop(c,T):
+    d=c-WC; a=d@AX; r=np.linalg.norm(d-a[:,None]*AX,axis=1); big=np.linalg.norm(T.max(1)-T.min(1),axis=1)>.2; return ((np.abs(a)<.075)&(r<.215))|big
+s=Scan(k=k,t=(X0,0,0),drop=drop)
+C=np.array([.5,.30]) # y, z inside the dash
+px=1600; xs=np.arange(-.80,.72,1/px); ph=np.radians(np.linspace(50,232,2200)); R0=.43
+xx,pp=np.meshgrid(xs,ph); o=np.stack([xx,C[0]+R0*np.sin(pp),C[1]+R0*np.cos(pp)],-1); d=np.stack([0*xx,-np.sin(pp),-np.cos(pp)],-1)
+D,Co,N,f=s.cast(o.reshape(-1,3),d.reshape(-1,3)); H,W=xx.shape; r=R0-D.reshape(H,W); Co=Co.reshape(H,W,3); np.savez('dash.npz',r=r,c=Co.astype(np.uint8),xs=xs,ph=ph,C=C)
+r2=np.where(np.isfinite(r)&(r>0),r,0); cv2.imwrite('d_c.jpg',Co[:,::-1,::-1]); cv2.imwrite('d_r.jpg',(np.clip(r2/.43,0,1)*255).astype(np.uint8)[:,::-1]); print(H,W,np.isfinite(r).mean())

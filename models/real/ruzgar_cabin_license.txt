@@ -1,0 +1,19 @@
+The cabin in ruzgar_cabin.glb
+
+* title:	Mazda rx-7
+* source:	https://sketchfab.com/3d-models/mazda-rx-7-d9f736f66ee24544bec4326ee9b135b9
+* author:	danok98 (https://sketchfab.com/danok98)
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+This work is based on "Mazda rx-7" (https://sketchfab.com/3d-models/mazda-rx-7-d9f736f66ee24544bec4326ee9b135b9) by danok98 (https://sketchfab.com/danok98) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+* title:	BMW E36 318ti
+* source:	https://sketchfab.com/3d-models/bmw-e36-318ti-f1097224b2c240e3903b20ec46d471b5
+* author:	Nothing Software (https://sketchfab.com/nothingsoftware)
+* license type:	CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+* requirements:	Author must be credited. No commercial use.
+
+This work is based on "BMW E36 318ti" (https://sketchfab.com/3d-models/bmw-e36-318ti-f1097224b2c240e3903b20ec46d471b5) by Nothing Software (https://sketchfab.com/nothingsoftware) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+
+Changes: the cabin only (the mirror overhead comes from the 318ti): scaled to this body, darker pedals, a slightly larger steering wheel, instruments and radio display drawn by the game, partly the game's own materials, smaller pictures, shading baked in.

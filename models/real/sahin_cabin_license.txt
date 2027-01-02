@@ -1,0 +1,19 @@
+The cabin in sahin_cabin.glb
+
+* title:	NISSAN SKYLINE 34 INTERIOR
+* source:	https://sketchfab.com/3d-models/nissan-skyline-34-interior-ffc851b1743a473ca6917245e70cd5bb
+* author:	Quore (https://sketchfab.com/Quoreder)
+* license type:	CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+* requirements:	Author must be credited. No commercial use.
+
+This work is based on "NISSAN SKYLINE 34 INTERIOR" (https://sketchfab.com/3d-models/nissan-skyline-34-interior-ffc851b1743a473ca6917245e70cd5bb) by Quore (https://sketchfab.com/Quoreder) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+
+* title:	BMW E36 318ti
+* source:	https://sketchfab.com/3d-models/bmw-e36-318ti-f1097224b2c240e3903b20ec46d471b5
+* author:	Nothing Software (https://sketchfab.com/nothingsoftware)
+* license type:	CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+* requirements:	Author must be credited. No commercial use.
+
+This work is based on "BMW E36 318ti" (https://sketchfab.com/3d-models/bmw-e36-318ti-f1097224b2c240e3903b20ec46d471b5) by Nothing Software (https://sketchfab.com/nothingsoftware) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+
+Changes: dashboard, console, doors, seats and steering wheel are made from the scan of the real car: turned to left-hand drive, gaps closed and surfaces smoothed, the light of the photographs taken out of the pictures, instruments and radio display drawn by the game; roof, pillars, visors, mirror, pedals and rear bench come from the 318ti, bent to this body; lever and column by this game.

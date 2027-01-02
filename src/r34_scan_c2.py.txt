@@ -1,0 +1,17 @@
+from sc import *
+k=S0*.6; X0=.08
+def big(c,T): return np.linalg.norm(T.max(1)-T.min(1),axis=1)>.16
+s=Scan(k=k,t=(X0,0,0),drop=big); P=s.V[np.unique(s.F)]
+# the plane of the rim
+q=P[(np.abs(P[:,0]-.385)<.23)&(np.abs(P[:,1]-.69)<.22)&(P[:,2]>-.27)&(P[:,2]<0)]; 
+c0=np.array([.381,.694,-.144]); n=np.array([0,-np.sin(.25),np.cos(.25)])
+for it in range(30):
+    u=np.cross(n,[1,0,0]); u/=np.linalg.norm(u); u*=np.sign(u[1]); e=np.cross(u,n); d=q-c0; h=d@n; x,y=d@e,d@u; r=np.hypot(x,y); w=.045 if it<12 else .024; m=(np.abs(r-.186)<(.03 if it<12 else .02))&(np.abs(h)<w)&(h<w); Pm=q[m]; cc=Pm.mean(0); U,S_,Vt=np.linalg.svd(Pm-cc,full_matrices=False); n2=Vt[2]*np.sign(Vt[2][2]); n=n*.5+n2*.5; n[0]=0; n/=np.linalg.norm(n); A=np.c_[2*x[m],2*y[m],np.ones(m.sum())]; sol=np.linalg.lstsq(A,x[m]**2+y[m]**2,rcond=None)[0]; c0=c0+(e*sol[0]+u*sol[1])*.5+n*np.median(h[m])*.5
+LE=float(np.arcsin(-n[1])); Rw=float(np.sqrt(sol[2]+sol[0]**2+sol[1]**2)); WC=c0; print('wheel',WC,LE,Rw,m.sum()); AX=np.array([0,-np.sin(LE),np.cos(LE)]); up=np.array([0,np.cos(LE),np.sin(LE)])
+np.save('wheel.npy',np.r_[WC,LE,Rw])
+D,C,N=ortho(s,WC-AX*.09,(-1,0,0),up,AX,.44,.44,2400); np.savez('whl.npz',D=D-.09,C=C.astype(np.uint8)); im=cv2.resize(C[...,::-1].astype(np.uint8),(800,800)); dd=np.clip((np.nan_to_num(D-.09,nan=.1)+.05)/.12,0,1)*255; cv2.imwrite('whl.jpg',np.hstack([im,cv2.cvtColor(cv2.resize(dd.astype(np.uint8),(800,800)),cv2.COLOR_GRAY2BGR)]))
+# the driver's seat, looked at from above the windscreen
+a=.86; ad=np.array([0,-np.sin(a),-np.cos(a)]); ay=np.array([0,np.cos(a),-np.sin(a)]); org=np.array([.385,.33,-.62])-ad*.9
+def dr(c,T): d=c-WC; h=d@AX; r=np.linalg.norm(d-h[:,None]*AX,axis=1); return big(c,T)|((np.abs(h)<.09)&(r<.23))|(c[:,2]>-.06)
+s3=Scan(k=k,t=(X0,0,0),drop=dr); D,C,N=ortho(s3,org,(1,0,0),ay,ad,.85,1.15,1600); np.savez('seat.npz',D=D[::2,::2],C=C.astype(np.uint8),org=org,ad=ad,ay=ay); print(D.shape)
+dd=np.clip((np.nan_to_num(D[::2,::2],nan=1.6)-.5)/.9,0,1)*255; cv2.imwrite('seat.jpg',np.hstack([cv2.resize(C[...,::-1].astype(np.uint8),None,fx=.5,fy=.5),cv2.cvtColor(dd.astype(np.uint8),cv2.COLOR_GRAY2BGR)]))

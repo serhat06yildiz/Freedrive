@@ -1,0 +1,11 @@
+The cabin in kuzgun_cabin.glb
+
+* title:	JDM style Drift Car
+* source:	https://sketchfab.com/3d-models/jdm-style-drift-car-67613c6c3f8941479fb38b2c3506d319
+* author:	SpatialNeglect (https://sketchfab.com/jeandiz)
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+This work is based on "JDM style Drift Car" (https://sketchfab.com/3d-models/jdm-style-drift-car-67613c6c3f8941479fb38b2c3506d319) by SpatialNeglect (https://sketchfab.com/jeandiz) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Changes: the cabin only, out of the lighter copy in github.com/VictorCarvalho16/drift-test-opus: turned to left-hand drive, the writing turned back so that it reads, scaled to this body, the game draws the racing display and the needles, partly the game's own materials, shading baked in.

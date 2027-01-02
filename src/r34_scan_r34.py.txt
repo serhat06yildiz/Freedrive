@@ -1,0 +1,89 @@
+# The real R34's cabin (Quore's scan, CC BY-NC 4.0) as clean parts: dashboard, console, door card, seat, steering wheel. Works in the scan's metres, mirrored to left-hand drive
+from rl import *; import sys
+exec(open('d3.py').read().split("def shade")[0].replace("exec(open('d2.py').read().split('med=np.where')[0])","exec(open('d2.py').read().split('med=np.where')[0])"))
+skin=__import__('rl').skin; PARTS={}; AT=np.full((2048,2048,3),38.5,np.float32); HG=np.zeros((2048,2048),np.float32); BASE=np.array([38.6,38.4,39.2])
+def put(img,hgt,x,y):   # a piece of picture (and of its relief) onto the sheet
+    h,w=img.shape[:2]; AT[y:y+h,x:x+w]=img; HG[y:y+h,x:x+w]=hgt; return lambda u,v:np.stack([(x+.5+u)/2048,(y+.5+v)/2048],-1)
+def paint(k,ch,a=1.): return BASE*(1+(k[...,None]*np.where((k==1)[...,None],1.,ch)-1)*a)
+c_=C; Hh,Ww=c_.shape[:2]; W2,H2=Ww//2,Hh//2
+def outw(M):   # walls round a cut-out look away from its middle
+    normals(M); c=M['P'].mean(0)
+    if ((M['P']-c)*M['N']).sum()<0: M['I']=M['I'][:,[0,2,1]]; M['N']=-M['N']
+    return M
+# ======== dashboard: the skin 'base' (small pixels of 1.25 mm); what is open gets its depth
+top=np.interp(xx[0],[0,66,130,200,270,360,470,560,660,760,820,930,1040,1130,1216],[172,142,124,106,92,80,64,58,54,64,78,98,118,140,172])-34
+Zb=base.copy(); hole=field(np.r_[np.c_[lipC,lipR+2.5],[[456,585],[449,597],[95,597],[88,585]]],(h,w),blur=1.1); Zb-=np.clip((hole+.5)*1.35-.17,0,1)*np.maximum(Zb-.20,0)
+tray=field([(497,621),(694,628),(689,698),(499,692)],(h,w),blur=1.1); tq=np.clip((tray+.5)*1.35-.17,0,1); Zb-=tq*.075
+P_=ph[::2][:,None]; X_=np.broadcast_to(xs[::2][None],(h,w)); Q=np.stack([X_,.5+Zb*np.sin(P_),.3+Zb*np.cos(P_)],-1)
+S=field([(c,t) for c,t in zip(range(0,1186,15),top[::15])]+[(1188,965),(708,965),(700,930),(478,930),(470,965),(-20,965),(-20,172)],(h,w),blur=1.)
+M=normals(mesh(Q,S,step=2),(0,1,-1))
+# ---- the middle (turned back so that its writing reads), with the gear lever's picture painted out
+def warp(I,src,dst,size,sc=2.): return cv2.warpPerspective(I,cv2.getPerspectiveTransform(np.float32(src)*sc,np.float32(dst)),size,flags=cv2.INTER_AREA if 0 else cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE)
+CW,CH=440,856; Tq=[(707,489),(483,489),(490,899),(690,899)]; Sq=[(487,478),(707,500),(684,905),(497,893)]; D_=[(CW,0),(0,0),(0,CH),(CW,CH)]   # Sq -> picture (flipped); Tq: the same corners on the dashboard
+cen=warp(c_,Sq,D_,(CW,CH)); ok=np.ones((CH,CW),bool); sy=CH/856
+k,ch=detail(cen,24,lo=.28,hi=2.4,sat=.7); cp=paint(k,ch,1.)
+
+yy2,xx2=np.mgrid[:CH,:CW]; leg=cv2.GaussianBlur(((yy2>436)&(yy2<762)&(xx2>38)&(xx2<415)).astype(np.float32),(0,0),6); k=np.minimum(k,1.32+1.2*leg); cp=paint(k,ch)
+def box_(a,b,c,d,v,soft=1.2): m=np.zeros((CH,CW),np.float32); m[b:d,a:c]=1; m=cv2.GaussianBlur(m,(0,0),soft)[...,None]; global cp; cp=cp*(1-m)+np.array(v)*m
+box_(8,240,436,412,(9,9,10),2.); cp[612:624,140:300]=cp[612:624,300:301]; box_(176,588,268,626,cp[596:606,60:140].mean((0,1)),3.)
+cp[676:726,120:360]=cp[676:726,140:141]; box_(150,630,286,672,(13,13,14)); box_(132,684,352,717,(46,45,30)); cp[722:746,184:262]=cp[722:746,264:342]; cp[745:776,150:300]=cp[745:776,306:307]; cp[774:856,124:262]=cp[774:856,262:400][:,::-1]; cp[774:856,0:124]=cp[774:856,402:403]; cp[774:856,182:204]=cp[774:856,160:182]
+hg=lambda p:cv2.GaussianBlur(np.log(np.clip(p@np.array([.3,.55,.15]),6,90)).astype(np.float32),(0,0),.9)
+uv=put(cp.astype(np.float32),hg(cp),8,8)
+Hc=cv2.getPerspectiveTransform(np.float32(Tq),np.float32(D_)); pr=lambda H,x,y:(lambda w:((H[0,0]*x+H[0,1]*y+H[0,2])/w,(H[1,0]*x+H[1,1]*y+H[1,2])/w))(H[2,0]*x+H[2,1]*y+H[2,2])
+def patch(name,P,uvf,S0=S,blur=1.):   # cuts a field out of the dashboard for a picture
+    global rest; f=field(P,(h,w),blur=blur); PARTS[name]=normals(mesh(Q,np.minimum(S0,f),UV=uvf,step=2),(0,1,-1)); rest=np.minimum(rest,-f)
+Q0=np.stack([X_,.5+base*np.sin(P_),.3+base*np.cos(P_)],-1); S=np.minimum(S,-(hole+.44)); rest=S.copy(); u,v=pr(Hc,xx.astype(np.float32),yy.astype(np.float32)); patch('d_mid',[(706,490),(484,490),(491,898),(689,898)],uv(u,v))
+def piece(name,x0,y0,x1,y1,ax,ay,P=None,hi=1.35,sig=22,a=1.,fix_=None):
+    im=c_[y0*2:y1*2,x0*2:x1*2]; k,ch=detail(im,sig,lo=.25,hi=hi,sat=.2); p=paint(k,ch,a).astype(np.float32); (fix_ or (lambda q:None))(p); u_=put(p,hg(p),ax,ay); patch(name,P or [(x0+1.5,y0+1.5),(x1-1.5,y0+1.5),(x1-1.5,y1-1.5),(x0+1.5,y1-1.5)],u_((xx-x0)*2.,(yy-y0)*2.))
+
+def plainTop(p): f=np.clip((np.arange(p.shape[0])-128)/8.,0,1)[:,None,None]; p[:]=BASE*(1-f)+p*f
+piece('d_vl',0,370,74,664,460,8,[(-9,372),(66,376),(71,400),(70,655),(62,662),(-9,662)],fix_=plainTop); piece('d_vr',1086,462,1176,694,620,8,[(1092,470),(1160,478),(1172,500),(1172,680),(1160,692),(1096,682)]); piece('d_sw',28,684,154,764,460,610,hi=1.6)
+low=field([(-20,668),(452,668),(452,1100),(-20,1100)],(h,w),blur=1.); low2=field([(740,676),(1216,676),(1216,1100),(740,1100)],(h,w),blur=1.); lo=np.maximum(low,low2); R=rest.copy(); PARTS['d_low']=normals(mesh(Q,np.minimum(R,lo),step=2),(0,1,-1)); PARTS['d_up']=normals(mesh(Q,np.minimum(R,-lo),step=2),(0,1,-1))
+# seams: fine dark lines lying on the skin
+ga=np.gradient(Q,axis=1); gb=np.gradient(Q,axis=0); Nq=np.cross(ga,gb); Nq/=np.linalg.norm(Nq,axis=2,keepdims=True)+1e-12; Nq*=np.sign(Nq[...,1:2]+1e-9-Nq[...,2:3])
+def seam(L,wd=.0011):
+    from scipy.interpolate import splprep,splev; L=np.array(L,float); t,_=splprep(L.T,s=0,k=min(3,len(L)-1)); u=np.linspace(0,1,40); c,q=splev(u,t); i=np.clip(np.round(q).astype(int),0,h-1);j=np.clip(np.round(c).astype(int),0,w-1); p=np.stack([cv2.remap(Q[...,k_].astype(np.float32),c.astype(np.float32)[None],q.astype(np.float32)[None],cv2.INTER_LINEAR)[0] for k_ in range(3)],-1).astype(float)+Nq[i,j]*.0006; d=np.gradient(p,axis=0); d/=np.linalg.norm(d,axis=1,keepdims=True); s=np.cross(Nq[i,j],d); a=np.concatenate([p-s*wd,p+s*wd]); n=len(p); k=np.arange(n-1); return {'P':a,'U':np.zeros((2*n,2)),'N':np.concatenate([Nq[i,j]]*2),'I':np.concatenate([np.stack([k,k+1,k+n],1),np.stack([k+1,k+n+1,k+n],1)])}
+def join(L):
+    n=0;o={k:[] for k in 'PUNI'}
+    for m in L:
+        for k in 'PUN': o[k].append(m[k])
+        o['I'].append(m['I']+n); n+=len(m['P'])
+    return {k:np.concatenate(v) for k,v in o.items()}
+PARTS['seam']=join([seam([(764,300),(770,360),(786,399),(880,398),(1000,402),(1062,405),(1086,392),(1100,340),(1106,290)]),seam([(516,318),(518,380),(522,436)]),seam([(690,350),(682,410),(672,464)]),seam([(455,664),(470,666),(482,668)]),seam([(694,690),(706,690),(718,690)])])
+# ======== console, seen from above
+Zc=np.load('con.npz'); D=Zc['D']; cc=Zc['C'].astype(np.float32); hc,wc=D.shape; yc,xc=np.mgrid[:hc,:wc]; Yc=.72-D
+pol=lambda P,sh:(lambda m:(cv2.fillPoly(m,[np.round(np.array(P)).astype(np.int32)],1),m>0)[1])(np.zeros(sh,np.uint8))
+bd=~np.isfinite(Yc)|~pol([(122,70),(298,70),(292,280),(286,330),(286,440),(296,470),(294,600),(170,600),(162,440),(150,330),(130,260)],D.shape)|pol([(96,190),(140,190),(160,285),(205,300),(215,345),(214,372),(198,425),(145,440),(110,330)],D.shape)|pol([(158,86),(272,86),(272,266),(158,266)],D.shape)
+Yb=skin(Yc,bd,25.); dv=np.abs(np.nan_to_num(Yc)-Yb)>.012; Yb=skin(Yc,bd|dv,60.); Yb-=.012*np.clip((field([(166,95),(262,95),(264,252),(250,260),(168,256)],D.shape,blur=1.2)+.5)*1.2-.1,0,1)
+cx=165; Sx=field([(100,76),(302,76),(302,600),(290,628),(112,628),(100,600)],D.shape,blur=1.6); edge=np.clip((np.abs(xc-201)-84)/17,0,1); Yb-=.012*edge**2   # rounded shoulders
+Qc=np.stack([.25-(xc+.5)/800,Yb,.09-(yc+.5)/800],-1)
+k,ch=detail(cc,24,lo=.35,hi=1.3,sat=.15,mask=cv2.resize((~bd).astype(np.uint8),(cc.shape[1],cc.shape[0]))); k=np.where(cv2.resize((pol([(96,190),(140,190),(160,285),(205,300),(215,345),(214,372),(198,425),(145,440),(110,330)],D.shape)|(xc<118)|(xc>300)|(yc>600)).astype(np.uint8),(cc.shape[1],cc.shape[0]))>0,1,k); pc=paint(k,ch).astype(np.float32); bm=cv2.GaussianBlur(cv2.resize(pol([(166,95),(262,95),(264,252),(250,260),(168,256)],D.shape).astype(np.float32),(cc.shape[1],cc.shape[0])),(0,0),1.5)[...,None]; pc=pc*(1-bm)+np.array([20,20,21])*bm; pc=cv2.GaussianBlur(pc,(0,0),.6)[140:1270,190:620]; uvc=put(pc,hg(pc),820,8)
+PARTS['console'],PARTS['con_s']=mesh(Qc,Sx,UV=uvc(xc*2.-190,yc*2.-140),step=2,rim=np.array([0,-.24,0])); normals(PARTS['console'],(0,1,0)); outw(PARTS['con_s'])
+# ======== door card
+Zd=np.load('door.npz'); D=Zd['D']; cd=Zd['C'].astype(np.float32); hd,wd=D.shape; yd,xd=np.mgrid[:hd,:wd]
+sill=np.interp(xd[0],[0,60,130,300,420,600,700,760],[232,247,262,268,268,265,262,258]); bd=~np.isfinite(D)|(yd<sill+5)|pol([(0,290),(68,370),(120,390),(165,470),(205,530),(205,800),(0,800)],D.shape)|(xd>726)|pol([(200,585),(440,600),(520,615),(560,640),(560,800),(200,800)],D.shape)|(yd>640)
+Xb=skin(D,bd,6.); dv=np.abs(np.nan_to_num(D)-Xb)>.02; Xb=skin(D,bd|dv,70.); Xb+=.03*np.clip(1-(yd-sill)/22,0,1)**2   # the top rolls over to the glass
+Sd=field([(c,t) for c,t in zip(range(-20,761,20),np.interp(range(-20,761,20),xd[0],sill))]+[(760,690),(-20,690)],D.shape,blur=1.2); Qd=np.stack([-(.5+(.35+Xb-.5)*.64),1.05-(yd+.5)/800,-.8+(xd+.5)/800],-1)
+k,ch=detail(cd,26,lo=.3,hi=1.35,sat=.15,mask=cv2.resize((~bd).astype(np.uint8),(cd.shape[1],cd.shape[0]))); big=lambda m:cv2.resize(m.astype(np.float32),(cd.shape[1],cd.shape[0]),interpolation=cv2.INTER_LINEAR); k=np.where(big(pol([(0,290),(68,370),(112,384),(165,470),(205,530),(205,800),(0,800)],D.shape)|(yd<sill+3)|(yd>600)|(xd>735))>.5,1,k); pd=paint(k,ch)
+fab=cv2.GaussianBlur(big(pol([(0,372),(112,386),(300,391),(636,404),(630,425),(570,478),(500,474),(360,484),(200,496),(90,500),(0,504)],D.shape)|pol([(690,410),(713,414),(742,470),(690,478)],D.shape)),(0,0),1.6)[...,None]; pd=(pd*(1+fab*np.array([.62,.66,.74]))).astype(np.float32); pd=cv2.resize(pd[450:1400,0:1540],None,fx=.78,fy=.78,interpolation=cv2.INTER_AREA); uvd=put(pd,hg(pd),8,920)
+PARTS['door'],PARTS['door_s']=mesh(Qd,Sd,UV=uvd(xd*2*.78,(yd*2-450)*.78),step=2,rim=np.array([-.075,.02,0])); normals(PARTS['door'],(1,0,0)); outw(PARTS['door_s'])
+# ======== seat
+Zs=np.load('seat.npz'); D=Zs['D']; cs=Zs['C'].astype(np.float32); hs,ws=D.shape; ys,xs_=np.mgrid[:hs,:ws]; out=[(112,92),(108,200),(104,330),(122,420),(126,500),(122,560),(126,650),(152,752),(300,772),(400,766),(505,742),(552,690),(560,600),(548,520),(540,440),(546,360),(538,230),(515,110),(470,70),(380,58),(200,62)]
+bd=~np.isfinite(D)|~pol(out,D.shape)|pol([(300,612),(428,612),(424,696),(300,696)],D.shape)|pol([(440,430),(530,400),(530,480),(440,520)],D.shape); Ds=skin(D,bd,40.); Ds=skin(D,bd|(np.abs(np.nan_to_num(D)-Ds)>.03),150.); Ss=field(out,D.shape,blur=5.); rim=np.clip(1-Ss/.5,0,1); Ds=Ds+.03*rim**2
+u_=-.425+(xs_+.5)/800; v_=.575-(ys+.5)/800; Qs=Zs['org'][None,None]+u_[...,None]*np.array([1,0,0])+v_[...,None]*Zs['ay'][None,None]+Ds[...,None]*Zs['ad'][None,None]; k,ch=detail(cs,150,lo=.3,hi=2.2,sat=.3); mz=lambda m:cv2.resize(m.astype(np.float32),(cs.shape[1],cs.shape[0]),interpolation=cv2.INTER_LINEAR); ins=cv2.GaussianBlur(mz(pol([(196,160),(225,128),(385,128),(418,170),(428,235),(470,285),(482,350),(480,420),(450,490),(470,745),(300,768),(206,764),(212,490),(204,470),(206,300)],D.shape)),(0,0),3.)[...,None]
+kd,_=detail(cs,9,lo=.6,hi=1.5,sat=0); ps=(np.array([40,42,48])*(1-ins)+np.array([88,90,97])*ins)*(1+(kd[...,None]-1)*.8); hm=cv2.GaussianBlur(mz(pol([(292,606),(436,600),(434,704),(292,704)],D.shape)),(0,0),4.)[...,None]; ps=ps*(1-hm)+np.roll(ps,214,0)*hm; ps=cv2.resize(ps[110:1560,190:1136].astype(np.float32),None,fx=.66,fy=.66,interpolation=cv2.INTER_AREA); uvs=put(ps,hg(ps),1270,8)
+PARTS['seat'],PARTS['seat_s']=mesh(Qs,Ss,UV=uvs((xs_*2-190)*.66,(ys*2-110)*.66),step=2,rim=np.array([0,-.10,-.05])); normals(PARTS['seat'],(0,1,1)); outw(PARTS['seat_s'])
+# ======== steering wheel, in its own plane: x to the left, y up, z away from the driver
+Zw=np.load('whl.npz'); D=Zw['D']; cw=Zw['C'].astype(np.float32); n=D.shape[0]; yw,xw=np.mgrid[:n,:n]; rho=np.hypot(xw-n/2+.5,yw-n/2+.5)/2400; ok=np.isfinite(D)&(np.abs(np.nan_to_num(D,nan=9))<.045)&(rho<.172); best=None
+for a in np.arange(-14,14.1,.5):
+    A=cv2.getRotationMatrix2D((n/2-.5,n/2-.5),a,1); m=cv2.warpAffine(ok.astype(np.float32),A,(n,n)); q=(np.abs(m-m[:,::-1])*(rho<.16)).sum()
+    if best is None or q<best[0]: best=(q,a,A)
+print('wheel turned by',best[1]); A=best[2]; rt=lambda I,f=cv2.INTER_LINEAR:cv2.warpAffine(I,A,(n,n),flags=f); m=rt(ok.astype(np.float32)); Dz=rt(np.where(ok,np.nan_to_num(D),0).astype(np.float32))/np.maximum(m,.3); sym=(m+m[:,::-1])/2; Dy=(Dz*m+(Dz*m)[:,::-1])/np.maximum(m+m[:,::-1],.1); Dh=skin(Dy,(m+m[:,::-1])<.6,30.); Sw=cv2.GaussianBlur((sym>.5).astype(np.float32),(0,0),9)-.5; Sw=np.where(rho>.1735,-1,Sw); lab=cv2.connectedComponents((Sw>0).astype(np.uint8))[1]; Sw=np.where(lab==lab[n//2,n//2],Sw,-np.abs(Sw)-1e-3)
+ci=rt(cw,cv2.INTER_CUBIC)[:,::-1]; mm=m[:,::-1]; k,ch=detail(ci,40,lo=.35,hi=1.5,sat=.1,mask=mm>.9); k2,_=detail(ci[:,::-1],40,lo=.35,hi=1.5,sat=.1,mask=m>.9); tx=cv2.GaussianBlur(((np.hypot(xw-n/2,yw-n/2)<135)|((np.abs(xw-n/2)<80)&(yw>n/2+190)&(yw<n/2+290))).astype(np.float32),(0,0),6); kk=np.where((mm>.9)&(m>.9),np.sqrt(k*k2),np.where(mm>.9,k,k2)); k=np.minimum(k*tx+kk**.6*(1-tx),1.18+.34*tx); mm=np.maximum(m,mm); pw=paint(k,ch); pw=np.where((mm>.9)[...,None],pw,BASE).astype(np.float32); a0,a1=n//2-430,n//2+430; pw=cv2.resize(pw[a0:a1,a0:a1],(700,700),interpolation=cv2.INTER_AREA); uvw=put(pw,hg(pw),1240,1100)
+Qw=np.stack([-(xw-n/2+.5)/2400.,-(yw-n/2+.5)/2400.,Dh],-1); s_=700/860
+PARTS['hub'],PARTS['hub_s']=mesh(Qw,Sw,UV=uvw((xw-a0)*s_,(yw-a0)*s_),step=4,rim=np.array([0,0,.022])); normals(PARTS['hub'],(0,0,-1)); outw(PARTS['hub_s'])
+Hi=np.linalg.inv(Hc); bl=lambda A,c,q:np.array([cv2.remap(A[...,k_].astype(np.float32),np.float32([[c]]),np.float32([[q]]),cv2.INTER_LINEAR)[0,0] for k_ in range(3)]); pt=lambda x,y:bl(Q,*pr(Hi,x,y)); print('radio',pt(242,700),'left',pt(132,700),'right',pt(352,700),'up',pt(242,684),'down',pt(242,717),'climate',pt(215,479))
+PARTS={k:v for k,v in PARTS.items() if len(v['I'])}; import json
+lp=np.array([bl(Q0,c,q-3.) for c,q in zip(np.linspace(86,457,60),np.interp(np.linspace(86,457,60),lipC,lipR))]); json.dump(lp.round(4).tolist(),open('r34lip.json','w')); save(PARTS,'r34parts'); print({k:len(v['I']) for k,v in PARTS.items()})
+gx=cv2.Sobel(HG,cv2.CV_32F,1,0,ksize=3)*.55; gy=cv2.Sobel(HG,cv2.CV_32F,0,1,ksize=3)*.55; gx,gy=np.clip(gx,-1.2,1.2),np.clip(gy,-1.2,1.2); nn=np.sqrt(gx*gx+gy*gy+1); Nn=np.stack([-gx/nn,gy/nn,1/nn],-1)*.5+.5
+cv2.imwrite('r34_map.png',np.clip(AT,0,255).astype(np.uint8)[...,::-1]); cv2.imwrite('r34_nor.png',(Nn*255).astype(np.uint8)[...,::-1]); cv2.imwrite('r34_prev.jpg',np.clip(AT*1.9,0,255).astype(np.uint8)[...,::-1])
